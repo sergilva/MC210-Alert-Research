@@ -1,0 +1,43 @@
+name: Export MERCUSYS APKM for analysis
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/export-apkm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-apkm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository and download Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="com.mercusys.halo.apkm"
+          test -s "$FILE"
+          SIZE="$(stat -c '%s' "$FILE")"
+          SHA256="$(sha256sum "$FILE" | awk '{print $1}')"
+          echo "Size: $SIZE bytes"
+          echo "SHA-256: $SHA256"
+          test "$SIZE" = "252989286"
+          test "$SHA256" = "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2"
+
+      - name: Upload original APKM as a short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-2.4.931-apkm
+          path: com.mercusys.halo.apkm
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
