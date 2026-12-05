@@ -1,0 +1,74 @@
+name: Export MERCUSYS base.apk and JADX 1.5.7
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/export-base-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract base.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then
+            echo "Git LFS pointer was checked out instead of the binary object."
+            exit 1
+          fi
+          echo "Bundle SHA-256:"
+          sha256sum com.mercusys.halo.apkm
+          echo "Expected: fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2"
+          mkdir -p export
+          unzip -l com.mercusys.halo.apkm > export/bundle-contents.txt
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              candidates = [n for n in z.namelist() if Path(n).name.lower() == "base.apk"]
+              if not candidates:
+                  candidates = [n for n in z.namelist() if n.lower().endswith(".apk") and "base" in Path(n).name.lower()]
+              if not candidates:
+                  raise SystemExit("base.apk not found")
+              chosen = next((n for n in candidates if Path(n).name.lower() == "base.apk"), candidates[0])
+              Path("export/base.apk").write_bytes(z.read(chosen))
+              Path("export/extraction.txt").write_text(
+                  "APKM member: " + chosen + "\nBytes: " + str(Path("export/base.apk").stat().st_size) + "\n",
+                  encoding="utf-8"
+              )
+              print("Extracted", chosen)
+          PY
+          sha256sum export/base.apk > export/base-apk-sha256.txt
+
+      - name: Download JADX 1.5.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output export/jadx-1.5.7.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  export/jadx-1.5.7.zip" | sha256sum --check
+          unzip -p export/jadx-1.5.7.zip jadx-1.5.7/bin/jadx 2>/dev/null | head -n 2 || true
+
+      - name: Upload base.apk and JADX 1.5.7
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-base-apk-plus-jadx-1.5.7
+          path: export/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
