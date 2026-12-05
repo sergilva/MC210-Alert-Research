@@ -1,0 +1,126 @@
+name: Decompile MERCUSYS base.apk (JADX 1.5.7)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "com.mercusys.halo.apkm"
+      - ".github/workflows/decompile-base-apk.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify the MERCUSYS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then
+            echo "Git LFS pointer was checked out instead of the binary object."
+            exit 1
+          fi
+          echo "Bundle size:"
+          stat -c '%s bytes' com.mercusys.halo.apkm
+          echo "Bundle SHA-256:"
+          sha256sum com.mercusys.halo.apkm
+          echo "Expected LFS SHA-256: fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2"
+          echo "Actual file listing:"
+          unzip -l com.mercusys.halo.apkm | tee bundle-contents.txt
+
+      - name: Extract base.apk from APKMirror bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p analysis-input analysis-output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          archive = Path("com.mercusys.halo.apkm")
+          with zipfile.ZipFile(archive) as z:
+              candidates = [n for n in z.namelist() if Path(n).name.lower() == "base.apk"]
+              if not candidates:
+                  candidates = [n for n in z.namelist() if n.lower().endswith(".apk") and "base" in Path(n).name.lower()]
+              if not candidates:
+                  raise SystemExit("No base.apk was found in the APKM archive. See bundle-contents.txt.")
+              # Prefer the exact base.apk entry; otherwise select the first explicit base split candidate.
+              selected = next((n for n in candidates if Path(n).name.lower() == "base.apk"), candidates[0])
+              target = Path("analysis-input/base.apk")
+              target.write_bytes(z.read(selected))
+              Path("analysis-output/extraction.txt").write_text(
+                  "Selected APKM member: " + selected + "\n" +
+                  "Extracted bytes: " + str(target.stat().st_size) + "\n",
+                  encoding="utf-8"
+              )
+              print("Extracted", selected, "->", target, target.stat().st_size, "bytes")
+          PY
+          sha256sum analysis-input/base.apk | tee analysis-output/base-apk-sha256.txt
+          cp bundle-contents.txt analysis-output/
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download JADX 1.5.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output jadx-1.5.7.zip
+          unzip -q jadx-1.5.7.zip -d jadx-dist
+          test -x jadx-dist/bin/jadx
+          chmod +x jadx-dist/bin/jadx
+          jadx-dist/bin/jadx --version | tee analysis-output/jadx-version.txt
+
+      - name: Decompile base.apk with JADX 1.5.7
+        shell: bash
+        env:
+          JAVA_OPTS: "-Xms512m -Xmx5g"
+        run: |
+          set -o pipefail
+          jadx-dist/bin/jadx \
+            --threads-count 2 \
+            --show-bad-code \
+            --escape-unicode \
+            -d analysis-output/jadx-base \
+            analysis-input/base.apk \
+            2>&1 | tee analysis-output/jadx.log
+
+      - name: Record decompilation inventory
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "JADX 1.5.7 output inventory"
+            echo "==========================="
+            find analysis-output -maxdepth 4 -type f -printf '%p\t%s bytes\n' | sort
+            echo
+            echo "Java source count:"
+            find analysis-output/jadx-base/sources -type f -name '*.java' 2>/dev/null | wc -l
+            echo "Resource file count:"
+            find analysis-output/jadx-base/resources -type f 2>/dev/null | wc -l
+          } > analysis-output/inventory.txt
+
+      - name: Upload decompilation artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-base-apk-jadx-1.5.7
+          path: analysis-output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
