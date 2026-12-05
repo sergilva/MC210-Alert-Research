@@ -35,6 +35,13 @@ $out.Add("Nota: não foram guardadas linhas brutas nem credenciais.")
 $out.Add("")
 
 foreach ($line in $raw) {
+    # Estas mensagens incluem NatBean/endereços; guardar apenas o resultado,
+    # nunca a linha original nem os detalhes do endpoint.
+    if ($line -match '(?i)Video Download P2P creates successfully') { $out.Add("Gestor de ligação: P2P estabelecido."); continue }
+    if ($line -match '(?i)Video Download Relay creates successfully') { $out.Add("Gestor de ligação: Relay estabelecido."); continue }
+    if ($line -match '(?i)Video Download P2P creates failed') { $out.Add("Gestor de ligação: tentativa P2P falhou."); continue }
+    if ($line -match '(?i)Video Download Relay creates failed') { $out.Add("Gestor de ligação: tentativa Relay falhou."); continue }
+
     # Não mostrar linhas que possam conter credenciais, tokens, nonces, chaves,
     # respostas Digest, endereços de rede ou identificadores de dispositivo.
     if ($line -match '(?i)password|passwd|authorization|www-authenticate|digest:|x-token|token=|nonce|salt|aes.?key|aes.?iv|hmac|psk|mac[:=]|device.?id|natbean|https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b') {
