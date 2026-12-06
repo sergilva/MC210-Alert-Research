@@ -1,89 +1,112 @@
-# Captura segura de diagnóstico do download MERCUSYS
-# Requer ADB e um Pixel ligado por USB com depuração USB autorizada.
-# Não guarda linhas brutas do logcat: só emite estados e códigos não secretos.
+# Safe diagnostics for a MERCUSYS playback download.
+# ASCII-only source for compatibility with Windows PowerShell 5.1.
+# Raw logcat lines are never written to the report.
 
 $ErrorActionPreference = "Stop"
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-if (-not (Test-Path $adb)) {
+
+$adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
+if (-not (Test-Path -LiteralPath $adb)) {
     $cmd = Get-Command adb -ErrorAction SilentlyContinue
-    if ($cmd) { $adb = $cmd.Source }
+    if ($null -ne $cmd) {
+        $adb = $cmd.Source
+    }
 }
-if (-not (Test-Path $adb)) {
-    throw "ADB não encontrado. Instala/indica o Android SDK Platform-Tools."
+if (-not (Test-Path -LiteralPath $adb)) {
+    throw "ADB not found. Install Android SDK Platform-Tools or add adb to PATH."
 }
 
+Write-Host ""
+Write-Host "Connected Android devices:"
 & $adb devices
-if ($LASTEXITCODE -ne 0) { throw "Falha ao executar adb devices." }
+if ($LASTEXITCODE -ne 0) {
+    throw "adb devices failed."
+}
 
 Write-Host ""
-Write-Host "1. A limpar o logcat."
+Write-Host "Clearing Android logcat..."
 & $adb logcat -c
-if ($LASTEXITCODE -ne 0) { throw "Não foi possível limpar o logcat." }
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not clear logcat."
+}
 
 Write-Host ""
-Write-Host "2. Abre a MERCUSYS e efectua UM download Playback da MC210 por dados móveis."
-Write-Host "3. Depois de o download terminar (ou falhar), regressa aqui e prime ENTER."
+Write-Host "Now open MERCUSYS and complete ONE MC210 Playback clip download using mobile data."
+Write-Host "When the download has completed (or failed), return here and press ENTER."
 [void](Read-Host)
 
 $raw = & $adb logcat -d -v time
-if ($LASTEXITCODE -ne 0) { throw "Falha ao ler logcat." }
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not read logcat."
+}
 
 $out = New-Object System.Collections.Generic.List[string]
-$out.Add("MC210 Alert - diagnóstico sanitizado de download")
-$out.Add("Data local: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
-$out.Add("Nota: não foram guardadas linhas brutas nem credenciais.")
+$out.Add("MC210 Alert - sanitized download diagnostics")
+$out.Add("Local time: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+$out.Add("Raw log lines and credentials are not included.")
 $out.Add("")
 
+# Extract only fixed, non-sensitive status messages. Do not output source lines.
 foreach ($line in $raw) {
-    # Estas mensagens incluem NatBean/endereços; guardar apenas o resultado,
-    # nunca a linha original nem os detalhes do endpoint.
-    if ($line -match '(?i)Video Download P2P creates successfully') { $out.Add("Gestor de ligação: P2P estabelecido."); continue }
-    if ($line -match '(?i)Video Download Relay creates successfully') { $out.Add("Gestor de ligação: Relay estabelecido."); continue }
-    if ($line -match '(?i)Video Download P2P creates failed') { $out.Add("Gestor de ligação: tentativa P2P falhou."); continue }
-    if ($line -match '(?i)Video Download Relay creates failed') { $out.Add("Gestor de ligação: tentativa Relay falhou."); continue }
-
-    # Não mostrar linhas que possam conter credenciais, tokens, nonces, chaves,
-    # respostas Digest, endereços de rede ou identificadores de dispositivo.
-    if ($line -match '(?i)password|passwd|authorization|www-authenticate|digest:|x-token|token=|nonce|salt|aes.?key|aes.?iv|hmac|psk|mac[:=]|device.?id|natbean|https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b') {
-        # Algumas linhas contêm um estado útil e também dados secretos; extrair
-        # apenas os campos numéricos/booleanos conhecidos.
-        if ($line -match '(?i)code\s+(\d+)\s+contype\s+(\d+)\s+isUseLAT:\s*(true|false)\s+isEncryptV3:\s*(true|false)') {
-            $out.Add("Resposta stream: HTTP=$($Matches[1]); connectionType=$($Matches[2]); LAT=$($Matches[3]); EncryptV3=$($Matches[4])")
-        }
+    if ($line -match '(?i)Video Download P2P creates successfully') {
+        $out.Add("Connection manager: P2P established.")
+        continue
+    }
+    if ($line -match '(?i)Video Download Relay creates successfully') {
+        $out.Add("Connection manager: Relay established.")
+        continue
+    }
+    if ($line -match '(?i)Video Download P2P creates failed') {
+        $out.Add("Connection manager: P2P attempt failed.")
+        continue
+    }
+    if ($line -match '(?i)Video Download Relay creates failed') {
+        $out.Add("Connection manager: Relay attempt failed.")
         continue
     }
 
-    if ($line -match '(?i)Video Download P2P creates successfully') { $out.Add("Gestor de ligação: P2P estabelecido."); continue }
-    if ($line -match '(?i)Video Download Relay creates successfully') { $out.Add("Gestor de ligação: Relay estabelecido."); continue }
-    if ($line -match '(?i)Video Download P2P creates failed') { $out.Add("Gestor de ligação: tentativa P2P falhou."); continue }
-    if ($line -match '(?i)Video Download Relay creates failed') { $out.Add("Gestor de ligação: tentativa Relay falhou."); continue }
-
+    # This log format includes a numeric status and connection type.
+    # Capture only those four validated scalar fields.
     if ($line -match '(?i)code\s+(\d+)\s+contype\s+(\d+)\s+isUseLAT:\s*(true|false)\s+isEncryptV3:\s*(true|false)') {
-        $out.Add("Resposta stream: HTTP=$($Matches[1]); connectionType=$($Matches[2]); LAT=$($Matches[3]); EncryptV3=$($Matches[4])")
+        $out.Add("Stream response: code=$($Matches[1]); connectionType=$($Matches[2]); LAT=$($Matches[3]); EncryptV3=$($Matches[4])")
         continue
     }
-    if ($line -match '(?i)Video Download Stream.*(success|failed|error)|Video Download Stream.*(成功|失败|异常)') {
-        if ($line -match '(?i)(success|成功)') { $out.Add("Video stream: ligação estabelecida.") }
-        elseif ($line -match '(?i)(failed|失败)') { $out.Add("Video stream: ligação falhou.") }
-        else { $out.Add("Video stream: ocorreu uma excepção.") }
+
+    if ($line -match '(?i)Video Download Stream.*success') {
+        $out.Add("Video stream: connection established.")
         continue
     }
-    if ($line -match '(?i)VideoDataFetch.*(failed|finish|start)') {
-        if ($line -match '(?i)failed') { $out.Add("Recepção de vídeo: erro.") }
-        elseif ($line -match '(?i)finish') { $out.Add("Recepção de vídeo: terminou.") }
-        else { $out.Add("Recepção de vídeo: iniciada.") }
+    if ($line -match '(?i)Video Download Stream.*failed|Video Download Stream.*error') {
+        $out.Add("Video stream: connection failed or returned an error.")
         continue
     }
-    if ($line -match '(?i)stream_status.*finished') { $out.Add("Estado do stream: finished."); continue }
+    if ($line -match '(?i)VideoDataFetch.*failed') {
+        $out.Add("Video receive: error.")
+        continue
+    }
+    if ($line -match '(?i)VideoDataFetch.*finish') {
+        $out.Add("Video receive: finished.")
+        continue
+    }
+    if ($line -match '(?i)VideoDataFetch.*start') {
+        $out.Add("Video receive: started.")
+        continue
+    }
+    if ($line -match '(?i)stream_status.*finished') {
+        $out.Add("Stream status: finished.")
+        continue
+    }
 }
 
 if ($out.Count -le 4) {
-    $out.Add("Não foram encontrados eventos de diagnóstico reconhecíveis.")
-    $out.Add("Possível causa: a versão instalada não emite estes logs no nível activo.")
+    $out.Add("No recognized diagnostic events were found.")
+    $out.Add("The app may not emit these messages at the current log level.")
 }
-$path = Join-Path (Get-Location) "mc210-download-diagnostics.txt"
-$out | Set-Content -Path $path -Encoding UTF8
+
+$reportPath = Join-Path (Get-Location) "mc210-download-diagnostics.txt"
+$out | Set-Content -LiteralPath $reportPath -Encoding ASCII
+
 Write-Host ""
-Write-Host "Relatório sanitizado criado: $path"
+Write-Host "Sanitized report created:"
+Write-Host $reportPath
 Write-Host ""
-Get-Content $path
+Get-Content -LiteralPath $reportPath
