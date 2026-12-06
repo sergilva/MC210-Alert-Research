@@ -53,7 +53,7 @@ jobs:
               print(f"Extracted {selected}: {Path('input/base.apk').stat().st_size} bytes")
           PY
           sha256sum input/base.apk | tee output/base-apk-sha256.txt
-          unzip -l input/base.apk | grep -E 'classes([0-9]+)?\\.dex$' | tee output/dex-index/dex-files.txt
+          unzip -l input/base.apk | grep -E 'classes([0-9]+)?\.dex$' | tee output/dex-index/dex-files.txt
 
       - name: Index relevant DEX strings (names only)
         shell: bash
