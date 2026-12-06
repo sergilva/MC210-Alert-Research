@@ -114,3 +114,48 @@ Para um único download remoto, recolher apenas:
 5. formato dos blocos recebidos (MPEG-TS) e conclusão `finished`.
 
 O objectivo é validar o ramo real utilizado pela MC210, não contornar autenticação nem recolher credenciais. A implementação independente deverá guardar os segredos apenas no Android Keystore/armazenamento seguro e manter a verificação TLS, Digest e HMAC.
+
+
+## 8. Resultado da descompilação selectiva (JADX 1.5.7)
+
+Data: 2026-12-06. Workflow GitHub Actions: [run 47677103252](https://github.com/sergilva/MC210-Alert-Research/actions/runs/47677103252), concluído com sucesso. Artefacto: `mercusys-selective-jadx-1.5.7`.
+
+Foram descompiladas com sucesso as classes:
+- `rc1.b` — `VideoStreamConnection`;
+- `i41.c` — `StreamConnection`;
+- `eb1.a` — `HttpMediaClient`;
+- `qc1.c` — `VideoConnectionManager`;
+- `pc1.f0` — `VideoDataFetcher`;
+- `pc1.g0` — `VideoDownLoader`;
+- `wn.s` — tentativa com erros de descompilação; o ficheiro-fonte foi emitido, mas deve ser tratado como parcial.
+
+Os nomes descritivos de classes como `XQuicRelayClient`, `GetDownloadRequest`, `GetDownloadParams`, `GetDownloadResponse` e `PlaybackClipPlayViewModel` não foram aceites pelo JADX como nomes de classes. Isto não significa que essas classes não existam: os nomes reais podem estar ofuscados ou localizados noutros DEX/pacotes. A análise deve usar os tipos importados, referências e callsites.
+
+### 8.1. Evidência directa do transporte do stream
+
+A classe `i41.c`, método `s(int,int)`, instancia directamente `eb1.a` (`HttpMediaClient`) e escolhe o `ConnectParameter` segundo o tipo de ligação:
+- tipo `0` (Relay) ou `16` (P2P): `ConnectParameter("TCP")`;
+- tipo `17` (UPnP): TLS 1.2 com PSK e cipher suite `TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA`;
+- outros tipos: configuração de segurança obtida a partir do dispositivo.
+
+Em `eb1.a.d(...)`, o ramo TCP executa `Socket.connect(InetSocketAddress(host,port),timeout)`; o ramo PSK cria um socket TLS e liga-o ao mesmo host/porta. O cliente escreve directamente no socket um pedido HTTP/1.1 `POST /stream{suffix}`, com `Content-Type: multipart/mixed`, boundary `----client-stream-boundary--` e `Connection: Keep-Alive`.
+
+A classe `rc1.b` herda de `i41.c`, define `StatStreamType.DOWNLOAD_VIDEO`, executa o processo de autenticação Digest e consome a resposta multipart. O corpo de vídeo chega com `Content-Type: video/mp2t`; os blocos são encaminhados para o pipeline de dados. A resposta de controlo é descodificada como `GetDownloadResponse`, de onde é obtido o `session_id`. O pedido de download é enviado pela mesma ligação de stream depois da preparação da sessão.
+
+**Conclusão com suporte directo no código:** o percurso de `VideoStreamConnection` para download de vídeo utiliza `HttpMediaClient` e HTTP/1.1 sobre socket. Nas vias P2P e Relay, o protocolo do socket é explicitamente TCP. Na via UPnP, o socket é TLS-PSK. Portanto, o percurso de download de vídeo descompilado não é um cliente QUIC/HTTP3.
+
+### 8.2. Relação com QUIC
+
+A presença de `XQuicRelayClient`, `XQuicLongNative`, `XQuicShortNative` e da biblioteca nativa `libxquic.so` na aplicação continua a ser evidência de que o APK inclui uma implementação QUIC/HTTP3 para algum percurso de rede/relay.
+
+No entanto, as classes efectivamente descompiladas para `VideoStreamConnection` e `StreamConnection` não fazem chamadas a essas classes. Em vez disso, a ligação é criada por `new eb1.a(...)`, com socket TCP ou socket TLS-PSK. Assim, não há evidência de que QUIC seja usado para a transferência do vídeo de Playback da MC210. A conclusão rigorosa é que **QUIC não participa no caminho de download de vídeo identificado**; não se exclui que seja usado noutros serviços da aplicação, incluindo outros percursos de relay ou controlo.
+
+### 8.3. O que continua por determinar
+
+- Qual dos tipos P2P (`16`) ou Relay (`0`) é efectivamente seleccionado pela MC210 no download remoto por dados móveis. O gestor implementa ambos e escolhe com base em estado/capacidades/flags; o APK, isoladamente, não revela a escolha de uma sessão concreta.
+- Os parâmetros concretos da sessão e o sufixo `/stream{suffix}`.
+- O ramo Digest e os parâmetros de cifragem negociados na sessão MC210.
+- O preenchimento integral do `GetDownloadRequest` para a gravação seleccionada.
+- A recuperação independente e segura dos dados de autenticação necessários no Android.
+
+O artefacto da descompilação selectiva tem fontes de seis classes principais e um ficheiro parcial de `wn.s`; não constitui uma descompilação integral do APK.
