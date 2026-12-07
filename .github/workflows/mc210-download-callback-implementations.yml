@@ -150,14 +150,16 @@ jobs:
             "",
             "IMPLEMENTERS:"
           ]
-          lines += ["  "+c["class"]+" ("+c["dex"]+") interfaces="+", ".join(c["interfaces"])
+          lines += ["  "+c["name"]+" ("+c["dex"]+") interfaces="+", ".join(c["interfaces"])
                     for c in implementers]
           lines += ["","CALLERS:"]
           lines += ["  "+x["class"]+"->"+x["name"]+x["descriptor"] for x in callers]
           Path("output/callback-summary.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
           print("\n".join(lines))
           if not implementers and not signature_impl:
-              raise RuntimeError("No direct implementer or matching callback signature found; inspect DEX/API assumptions.")
+              lines += ["", "WARNING: no direct implementer or exact callback-signature method found; this is a search result, not proof that no implementation exists."]
+              Path("output/callback-summary.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+              print("WARNING: no direct implementer or exact callback-signature method found; artifact retained for inspection.")
           PY
       - uses: actions/upload-artifact@v4
         with:
