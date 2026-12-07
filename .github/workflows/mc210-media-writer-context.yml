@@ -49,7 +49,7 @@ jobs:
           exact={
             "Lzc1/e;","Lt71/a;","Lzc1/b;","Lzc1/f;","Lcd1/g;",
             "Lrc1/c;","Lcb1/t1;","Lcb1/f1;","Lcb1/g1;",
-            "Lpc1/f0;","Lpc1/i0;","Liy0/a;","Lad1/b;",
+            "Lpc1/f0;","Lpc1/i0;","Liy0/a;"
             "Lcom/tplink/libtpappcommonmedia/bean/stream/StreamMediaData;"
           }
           methods=[]
@@ -69,14 +69,20 @@ jobs:
                         "ins_size":code.get_ins_size(),"outs_size":code.get_outs_size(),"instructions":ins})
           found={m["class"] for m in methods}
           missing=sorted(exact-found)
-          if missing: raise RuntimeError("Missing classes: "+", ".join(missing))
+          print("Requested classes not present (non-fatal):",missing)
+          candidates=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(p.read_bytes())
+              candidates.extend(c.get_name() for c in dex.get_classes()
+                                if c.get_name().startswith(("Lt71/","Lzc1/","Lad1/")))
+          Path("output/candidate-class-index.txt").write_text("\n".join(sorted(set(candidates)))+"\n")
           Path("output/media-context.json").write_text(json.dumps(methods,indent=2,ensure_ascii=False))
           with open("output/media-context.txt","w") as f:
               for m in sorted(methods,key=lambda x:(x["class"],x["method"],x["descriptor"])):
-                  f.write("\\n"+"="*100+"\\n")
-                  f.write(f'{m["class"]}->{m["method"]}{m["descriptor"]}\\n')
+                  f.write("\n"+"="*100+"\n")
+                  f.write(f'{m["class"]}->{m["method"]}{m["descriptor"]}\n')
                   for x in m["instructions"]:
-                      f.write(f'  {x["offset"]:04x}: {x["opcode"]} {x["output"]}\\n')
+                      f.write(f'  {x["offset"]:04x}: {x["opcode"]} {x["output"]}\n')
           print("Methods:",len(methods))
           for c in sorted(found):
               print(c,sum(1 for m in methods if m["class"]==c))
@@ -99,7 +105,7 @@ jobs:
               if hits:
                   out.append(m["class"]+"->"+m["method"]+m["descriptor"])
                   out.extend("  "+i["output"] for i in hits)
-          Path("output/media-writer-index.txt").write_text("\\n".join(out))
+          Path("output/media-writer-index.txt").write_text("\n".join(out)+"\n")
           print("Indexed entries:",len(out))
           PY
       - uses: actions/upload-artifact@v4
