@@ -106,7 +106,7 @@ jobs:
                   if "->" in o and o.startswith("v"):
                       # Dalvik invoke output contains the referenced method descriptor.
                       import re
-                      mm=re.search(r"(L[^;]+;)->([^ (]+)(\\([^)]*\\).+)",o)
+                      mm=re.search(r"(L[^;]+;)->([^ (]+)(\([^)]*\).+)",o)
                       if mm: callees.add((mm.group(1),mm.group(2),mm.group(3)))
           for cls,name,desc in callees:
               for m in index.get(cls,[]):
