@@ -1,0 +1,98 @@
+name: MC210 notification to recording event trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-notification-event-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dexes=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(dexes))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace notification payload, event identity and SnapshotBean lookup
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          terms=("notification","firebase","messaging","push","snapshot","event","alarm","playback","record","camera")
+          api_terms=("Landroid/app/NotificationManager;","Landroidx/core/app/NotificationManagerCompat;",
+            "Lcom/google/firebase/messaging/","Lcom/google/firebase/iid/",
+            "Landroid/app/PendingIntent;","Landroid/content/Intent;->putExtra",
+            "Landroid/content/Intent;->getStringExtra","Landroid/os/Bundle;->get",
+            "Landroid/os/Bundle;->getString","SnapshotBean","GetDownloadParams",
+            "Lcom/tplink/")
+          key_re=re.compile(r"(event.?id|event.?type|snapshot.?id|device.?id|camera.?id|start.?time|end.?time|timestamp|alarm|motion|person|notification|file.?id|record.?id)",re.I)
+          classes=[]; string_hits=[]; api_hits=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+            dex=DEX(dp.read_bytes())
+            for s in dex.get_strings():
+              if key_re.search(str(s)) or any(x in str(s).lower() for x in ("movimento foi detectado","pessoa detectada","person detected","motion detected")):
+                string_hits.append({"dex":dp.name,"string":str(s)[:500]})
+            for c in dex.get_classes():
+              cn=c.get_name()
+              class_relevant=any(t in cn.lower() for t in terms)
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; off=0; relevant=class_relevant
+                for x in code.get_bc().get_instructions():
+                  out=x.get_output()
+                  hit=any(t.lower() in out.lower() for t in api_terms)
+                  if hit: relevant=True
+                  if hit or (class_relevant and (x.get_name().startswith("const-string") or "SnapshotBean" in out)):
+                    ins.append({"offset":off,"opcode":x.get_name(),"output":out[:1000]})
+                  off+=x.get_length()
+                if relevant and ins:
+                  item={"dex":dp.name,"class":cn,"method":m.get_name(),
+                        "descriptor":m.get_descriptor(),"instructions":ins}
+                  classes.append(item)
+                  for i in ins:
+                    if any(t.lower() in i["output"].lower() for t in api_terms):
+                      api_hits.append({"class":cn,"method":m.get_name(),
+                        "descriptor":m.get_descriptor(),"instruction":i})
+          out={"counts":{"methods_selected":len(classes),"api_hits":len(api_hits),
+                         "string_hits":len(string_hits)},
+               "string_hits":string_hits,"api_hits":api_hits,"selected_methods":classes}
+          Path("output/notification-event-trace.json").write_text(json.dumps(out,indent=2,ensure_ascii=False),encoding="utf-8")
+          lines=[f"Selected methods: {len(classes)}",f"API hits: {len(api_hits)}",
+                 f"String hits: {len(string_hits)}","\nSTRINGS:"]
+          lines += [f"[{x['dex']}] {x['string']}" for x in string_hits]
+          lines += ["\nMETHODS:"]
+          for m in classes:
+            lines.append(f"### {m['class']}->{m['method']}{m['descriptor']} [{m['dex']}]")
+            lines += [f"{i['offset']:04d} {i['opcode']:<20} {i['output']}" for i in m["instructions"]]
+          Path("output/notification-event-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:1600]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-event-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
