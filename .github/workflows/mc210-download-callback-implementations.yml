@@ -1,0 +1,167 @@
+name: MC210 download callback implementation trace
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-download-callback-implementations.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dexes=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes:
+                  Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(dexes))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Find pc1.a implementations, callback injection and downstream consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+
+          IFACE="Lpc1/a;"
+          CALLBACK="Lpc1/a;->a(Ljava/lang/String;J)V"
+          F0="Lpc1/f0;"
+          G0="Lpc1/g0;"
+          TARGETS=(IFACE,F0,G0,"Lpc1/j0;","Lwn/s;","Lpc1/i0;","Liy0/a;","Lzc1/e;")
+          classes=[]
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  try: interfaces=list(cls.get_interfaces() or [])
+                  except Exception: interfaces=[]
+                  methods=[]
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      ins=[]; off=0
+                      if code is not None:
+                          for x in code.get_bc().get_instructions():
+                              out=x.get_output()
+                              ins.append({"offset":off,"opcode":x.get_name(),"output":out,"length":x.get_length()})
+                              off+=x.get_length()
+                      methods.append({"name":m.get_name(),"descriptor":m.get_descriptor(),
+                                      "access":m.get_access_flags_string(),"instructions":ins})
+                  classes.append({"dex":dex_path.name,"name":cn,"interfaces":interfaces,"methods":methods})
+
+          implementers=[c for c in classes if IFACE in c["interfaces"]]
+          # Include methods that implement the callback signature even if interface
+          # metadata is indirect/obfuscated, and every method invoking the interface.
+          signature_impl=[]
+          callers=[]
+          ctor_edges=[]
+          manager_edges=[]
+          for c in classes:
+              for m in c["methods"]:
+                  outs=[i["output"] for i in m["instructions"]]
+                  if m["descriptor"]=="(Ljava/lang/String;J)V" and m["name"]=="a":
+                      signature_impl.append({"class":c["name"],"dex":c["dex"],"method":m})
+                  hits=[i for i in m["instructions"] if CALLBACK in i["output"]]
+                  if hits:
+                      callers.append({"class":c["name"],"dex":c["dex"],"method":m,"callback_invokes":hits})
+                  if c["name"] in (F0,G0) or any(t in o for o in outs for t in (F0,G0)):
+                      if c["name"] not in (F0,G0) and not any(t in o for o in outs for t in (F0,G0)):
+                          continue
+                      ctor_edges.append({"class":c["name"],"dex":c["dex"],"method":m})
+                  if any(t in o for o in outs for t in ("Lwn/s;","Lpc1/j0;","Lpc1/g0;","Lpc1/f0;")):
+                      manager_edges.append({"class":c["name"],"dex":c["dex"],"method":m})
+
+          # Keep only useful context: all methods for interface implementers, all
+          # exact callback-signature implementations, direct callback invoke sites,
+          # plus constructor/manager edges touching the downloader types.
+          selected={}
+          def keep(cn, method):
+              selected.setdefault(cn,[]).append(method)
+          by_name={c["name"]:c for c in classes}
+          for c in implementers:
+              for m in c["methods"]: keep(c["name"],m)
+          for item in signature_impl: keep(item["class"],item["method"])
+          for item in callers: keep(item["class"],item["method"])
+          for item in ctor_edges:
+              if item["class"] in (F0,G0):
+                  keep(item["class"],item["method"])
+          for item in manager_edges:
+              if item["class"] in ("Lwn/s;","Lpc1/j0;","Lpc1/g0;"):
+                  keep(item["class"],item["method"])
+
+          # Remove duplicate method records while preserving deterministic order.
+          for cn,ms in list(selected.items()):
+              seen=set(); unique=[]
+              for m in ms:
+                  k=(m["name"],m["descriptor"])
+                  if k not in seen: seen.add(k); unique.append(m)
+              selected[cn]=unique
+
+          out={
+            "interface":IFACE,
+            "callback_method_reference":CALLBACK,
+            "implementers":[{"dex":c["dex"],"class":c["name"],"interfaces":c["interfaces"],
+                             "method_count":len(c["methods"])} for c in implementers],
+            "matching_signature_methods":[{"class":x["class"],"dex":x["dex"],
+                                           "name":x["method"]["name"],
+                                           "descriptor":x["method"]["descriptor"]}
+                                          for x in signature_impl],
+            "callback_invoke_sites":[{"class":x["class"],"dex":x["dex"],
+                                      "name":x["method"]["name"],
+                                      "descriptor":x["method"]["descriptor"],
+                                      "instructions":x["callback_invokes"]}
+                                     for x in callers],
+            "selected_class_methods":selected,
+            "counts":{"classes_scanned":len(classes),"implementers":len(implementers),
+                      "signature_methods":len(signature_impl),"callback_callers":len(callers),
+                      "selected_classes":len(selected)}
+          }
+          Path("output/callback-implementation-trace.json").write_text(
+              json.dumps(out,indent=2,ensure_ascii=False),encoding="utf-8")
+          lines=[
+            "DEX classes scanned: "+str(len(classes)),
+            "Direct interface implementers: "+str(len(implementers)),
+            "Methods with callback signature: "+str(len(signature_impl)),
+            "Exact interface callback invoke sites: "+str(len(callers)),
+            "Selected classes: "+str(len(selected)),
+            "",
+            "IMPLEMENTERS:"
+          ]
+          lines += ["  "+c["class"]+" ("+c["dex"]+") interfaces="+", ".join(c["interfaces"])
+                    for c in implementers]
+          lines += ["","CALLERS:"]
+          lines += ["  "+x["class"]+"->"+x["name"]+x["descriptor"] for x in callers]
+          Path("output/callback-summary.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          if not implementers and not signature_impl:
+              raise RuntimeError("No direct implementer or matching callback signature found; inspect DEX/API assumptions.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-download-callback-implementations
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
