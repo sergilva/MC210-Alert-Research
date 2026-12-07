@@ -19,12 +19,9 @@ The callback artifact did not include the bytecode for `Lwn/q;`. The next workfl
 - `Lwn/s;.h(DownloadBean)Z`: same callback injection for a prebuilt download.
 - `Liy0/a;.a(String,long)V`: constructs the success result and calls `jy0.c.a(Liy0/b)`.
 
-
 ## Trace execution
 
 The workflow is configured to run on updates to this report. Awaiting the resulting whole-DEX artifact before drawing conclusions about the concrete receiver implementation.
 
 
-Retry marker: trigger receiver trace after correcting workflow startup configuration.
-
-Smoke-test trigger.
+Retry marker: Actions operational retry 2026-12-07T20:27Z.
