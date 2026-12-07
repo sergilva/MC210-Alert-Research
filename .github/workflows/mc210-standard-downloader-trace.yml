@@ -1,0 +1,135 @@
+name: MC210 standard downloader deep trace
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-standard-downloader-trace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract base DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dexes=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes:
+                  Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(dexes))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Disassemble downloader, transport, request and output classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          exact={
+            "Lpc1/f0;","Lpc1/i0;","Lpc1/g0;","Lpc1/j0;","Lpc1/j;",
+            "Lwc1/b;","Lrc1/b;","Li41/c;","Liy0/a;","Lzc1/e;",
+            "Lk41/i0;","Lcb1/t1;","Lcb1/f1;","Lcb1/g1;"
+          }
+          tokens=("VideoStreamConnection","VideoDataFetcher","GetDownloadParams",
+                  "GetDownloadRequest","GetDownloadResponse","DOWNLOAD_VIDEO",
+                  "X-Data-Sequence","X-Session-Id","MP4DataOutput","video/mp2t")
+          all_methods=[]
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for item in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"opcode":item.get_name(),
+                                      "output":item.get_output(),"length":item.get_length()})
+                          off+=item.get_length()
+                      blob="\n".join(x["output"] for x in ins)
+                      all_methods.append({"dex":dex_path.name,"class":cn,
+                          "method":m.get_name(),"descriptor":m.get_descriptor(),
+                          "registers":code.get_registers_size(),"ins_size":code.get_ins_size(),
+                          "outs_size":code.get_outs_size(),"instructions":ins,
+                          "_blob":blob})
+          # Keep complete target classes and all methods that call into them or
+          # mention protocol/output markers. This finds constructors and callbacks
+          # outside the obvious obfuscated packages as well.
+          target_descriptors=tuple(x for x in exact)
+          selected=[]
+          for m in all_methods:
+              blob=m["_blob"]
+              direct=(any(x in blob for x in target_descriptors) or
+                      any(t in blob for t in tokens))
+              if m["class"] in exact or direct:
+                  m.pop("_blob",None)
+                  selected.append(m)
+          Path("output/downloader-trace.json").write_text(
+              json.dumps(selected,indent=2,ensure_ascii=False),encoding="utf-8")
+          with open("output/downloader-trace.txt","w",encoding="utf-8") as f:
+              f.write(f"Selected methods: {len(selected)}\\n")
+              for m in sorted(selected,key=lambda x:(x["class"],x["method"],x["descriptor"])):
+                  f.write("\\n"+"="*100+"\\n")
+                  f.write(f'{m["dex"]} {m["class"]}->{m["method"]}{m["descriptor"]}\\n')
+                  f.write(f'registers={m["registers"]} ins={m["ins_size"]} outs={m["outs_size"]}\\n')
+                  for x in m["instructions"]:
+                      f.write(f'  {x["offset"]:04x}: {x["opcode"]} {x["output"]}\\n')
+          required={"Lpc1/f0;","Lwc1/b;","Lrc1/b;","Li41/c;","Liy0/a;","Lzc1/e;"}
+          found={m["class"] for m in selected}
+          missing=sorted(required-found)
+          if missing:
+              raise RuntimeError("Missing required classes: "+", ".join(missing))
+          print("Selected methods:",len(selected))
+          print("Classes:",", ".join(sorted(found)))
+          print("Target class method counts:")
+          for c in sorted(exact):
+              print(c,sum(1 for m in selected if m["class"]==c))
+          PY
+      - name: Build protocol and call-site index
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          data=json.loads(Path("output/downloader-trace.json").read_text())
+          terms=("GetDownload","DOWNLOAD_VIDEO","VideoStreamConnection","X-Data-Sequence",
+                 "X-Session-Id","X-Data-Window-Size","video/mp2t","MP4DataOutput",
+                 "wc1/b;","rc1/b;","i41/c;","zc1/e;","start_time","end_time",
+                 "file_id","session_id","stream_sequence","stream_status")
+          out=[]
+          for m in data:
+              hits=[i for i in m["instructions"] if any(t.lower() in i["output"].lower() for t in terms)]
+              if hits:
+                  out.append("\\n"+m["class"]+"->"+m["method"]+m["descriptor"])
+                  out.extend("  "+i["output"] for i in hits)
+          Path("output/protocol-callsite-index.txt").write_text("\\n".join(out))
+          print("Indexed methods:",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-standard-downloader-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
