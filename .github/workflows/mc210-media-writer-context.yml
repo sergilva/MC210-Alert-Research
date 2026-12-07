@@ -1,0 +1,106 @@
+name: MC210 media writer and playback context deep trace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Extract full writer, context and callback classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          exact={
+            "Lzc1/e;","Lt71/a;","Lzc1/b;","Lzc1/f;","Lcd1/g;",
+            "Lrc1/c;","Lcb1/t1;","Lcb1/f1;","Lcb1/g1;",
+            "Lpc1/f0;","Lpc1/i0;","Liy0/a;","Lad1/b;",
+            "Lcom/tplink/libtpappcommonmedia/bean/stream/StreamMediaData;"
+          }
+          methods=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(p.read_bytes())
+              for c in dex.get_classes():
+                  if c.get_name() not in exact: continue
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"opcode":x.get_name(),"output":x.get_output(),"length":x.get_length()})
+                          off+=x.get_length()
+                      methods.append({"dex":p.name,"class":c.get_name(),"method":m.get_name(),
+                        "descriptor":m.get_descriptor(),"registers":code.get_registers_size(),
+                        "ins_size":code.get_ins_size(),"outs_size":code.get_outs_size(),"instructions":ins})
+          found={m["class"] for m in methods}
+          missing=sorted(exact-found)
+          if missing: raise RuntimeError("Missing classes: "+", ".join(missing))
+          Path("output/media-context.json").write_text(json.dumps(methods,indent=2,ensure_ascii=False))
+          with open("output/media-context.txt","w") as f:
+              for m in sorted(methods,key=lambda x:(x["class"],x["method"],x["descriptor"])):
+                  f.write("\\n"+"="*100+"\\n")
+                  f.write(f'{m["class"]}->{m["method"]}{m["descriptor"]}\\n')
+                  for x in m["instructions"]:
+                      f.write(f'  {x["offset"]:04x}: {x["opcode"]} {x["output"]}\\n')
+          print("Methods:",len(methods))
+          for c in sorted(found):
+              print(c,sum(1 for m in methods if m["class"]==c))
+          PY
+      - name: Build writer and context symbol index
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path("output/media-context.json").read_text())
+          terms=("MediaMuxer","MediaCodec","setOutputFile","start()","stop()","release()",
+                 "presentationTimeUs","writeSampleData","FileDescriptor","FileOutputStream",
+                 "setVideoEncoder","setAudioEncoder","video/avc","audio/mp4a-latm",
+                 "getStartTime","getEndTime","setStartTime","setEndTime","setEventType",
+                 "setStreams","setMediaType","setClientId","setAudioConfig","getVod",
+                 "GetDownloadResponse","setDownload","session_id","image_list","seq_image_lens")
+          out=[]
+          for m in d:
+              hits=[i for i in m["instructions"] if any(t.lower() in i["output"].lower() for t in terms)]
+              if hits:
+                  out.append(m["class"]+"->"+m["method"]+m["descriptor"])
+                  out.extend("  "+i["output"] for i in hits)
+          Path("output/media-writer-index.txt").write_text("\\n".join(out))
+          print("Indexed entries:",len(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-writer-context
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
