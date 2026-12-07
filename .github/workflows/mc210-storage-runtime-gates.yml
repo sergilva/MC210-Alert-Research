@@ -1,0 +1,90 @@
+name: MC210 storage permission and legacy-state trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-storage-runtime-gates.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK and DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Decode manifest and exact storage gates
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from androguard.core.apk import APK
+          from pathlib import Path
+          import json, xml.etree.ElementTree as ET
+          apk=APK("work/base.apk")
+          manifest={
+            "package":apk.get_package(),
+            "version_name":apk.get_androidversion_name(),
+            "version_code":apk.get_androidversion_code(),
+            "min_sdk":apk.get_min_sdk_version(),
+            "target_sdk":apk.get_target_sdk_version(),
+            "permissions":sorted(apk.get_permissions()),
+            "application_attributes":{}
+          }
+          root=ET.fromstring(apk.get_android_manifest_xml())
+          ns="{http://schemas.android.com/apk/res/android}"
+          app=root.find("application")
+          if app is not None:
+            for k in ("requestLegacyExternalStorage","preserveLegacyExternalStorage","allowBackup","usesCleartextTraffic"):
+              if ns+k in app.attrib: manifest["application_attributes"][k]=app.attrib[ns+k]
+          (Path("output/manifest-storage.json")).write_text(json.dumps(manifest,indent=2))
+          targets={"Li80/a;","Lr81/b;","Lm0/e;","Lci0/c;"}
+          result=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              if c.get_name() not in targets: continue
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; off=0
+                for x in code.get_bc().get_instructions():
+                  ins.append({"offset":off,"opcode":x.get_name(),"output":x.get_output()})
+                  off+=x.get_length()
+                result.append({"dex":p.name,"class":c.get_name(),"method":m.get_name(),
+                               "descriptor":m.get_descriptor(),"instructions":ins})
+          (Path("output/storage-gate-methods.json")).write_text(json.dumps(result,indent=2))
+          lines=["MANIFEST",json.dumps(manifest,indent=2)]
+          for m in result:
+            lines += [f'### {m["class"]}->{m["method"]}{m["descriptor"]} [{m["dex"]}]']
+            for i in m["instructions"]:
+              lines.append(f'{i["offset"]:04d} {i["opcode"]:<22} {i["output"]}')
+          (Path("output/storage-gate-methods.txt")).write_text("\n".join(lines)+"\n")
+          print("\n".join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-storage-runtime-gates
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
