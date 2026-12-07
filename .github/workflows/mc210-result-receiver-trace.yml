@@ -1,0 +1,162 @@
+name: MC210 result receiver and export trace
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-result-receiver-trace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dexes=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes:
+                  Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(dexes))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace jy0.c receiver, result consumers and file export paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          IFACE="Ljy0/c;"
+          CALL="Ljy0/c;->a(Liy0/b;)V"
+          RESULT="Liy0/b;"
+          TARGET_CLASSES={"Lwn/q;","Lwn/s;","Liy0/a;","Liy0/b;"}
+          classes=[]
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  try: interfaces=list(cls.get_interfaces() or [])
+                  except Exception: interfaces=[]
+                  methods=[]
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      ins=[]; off=0
+                      if code is not None:
+                          for x in code.get_bc().get_instructions():
+                              out=x.get_output()
+                              ins.append({"offset":off,"opcode":x.get_name(),"output":out,"length":x.get_length()})
+                              off+=x.get_length()
+                      methods.append({"name":m.get_name(),"descriptor":m.get_descriptor(),
+                                      "access":m.get_access_flags_string(),"instructions":ins})
+                  classes.append({"dex":dex_path.name,"name":cn,"interfaces":interfaces,"methods":methods})
+
+          implementers=[c for c in classes if IFACE in c["interfaces"]]
+          callers=[]
+          result_consumers=[]
+          file_api=[]
+          selected={}
+          def add(c,m):
+              selected.setdefault(c["name"],[]).append(m)
+          for c in classes:
+              for m in c["methods"]:
+                  outs=[i["output"] for i in m["instructions"]]
+                  call_hits=[i for i in m["instructions"] if CALL in i["output"]]
+                  result_hits=[i for i in m["instructions"] if RESULT in i["output"]]
+                  file_hits=[i for i in m["instructions"] if any(t in i["output"] for t in (
+                      "Landroid/provider/MediaStore;","Landroid/content/ContentResolver;",
+                      "Landroidx/core/content/FileProvider;","Ljava/io/File;->",
+                      "Landroid/content/Intent;->","Landroid/net/Uri;->",
+                      "Landroid/media/MediaScannerConnection;","Landroid/os/Environment;"))]
+                  if call_hits:
+                      callers.append({"class":c["name"],"dex":c["dex"],"method":m,"hits":call_hits})
+                      add(c,m)
+                  if result_hits:
+                      result_consumers.append({"class":c["name"],"dex":c["dex"],"method":m,
+                                               "hits":result_hits})
+                      add(c,m)
+                  if file_hits:
+                      file_api.append({"class":c["name"],"dex":c["dex"],"method":m,"hits":file_hits})
+                      # retain file API callsites only if they also mention download/result domain,
+                      # or are in the media/gallery/export namespaces
+                      if any(x in c["name"].lower() for x in ("download","playback","gallery","media","video","album")):
+                          add(c,m)
+                  if c["name"] in TARGET_CLASSES:
+                      add(c,m)
+
+          # Include complete implementation classes for the receiver interface.
+          for c in implementers:
+              for m in c["methods"]: add(c,m)
+          # Include selected methods from result model and manager even if no exact
+          # method reference is emitted by the disassembler.
+          for c in classes:
+              if c["name"] in TARGET_CLASSES:
+                  for m in c["methods"]: add(c,m)
+
+          for cn,ms in list(selected.items()):
+              seen=set(); unique=[]
+              for m in ms:
+                  k=(m["name"],m["descriptor"])
+                  if k not in seen: seen.add(k); unique.append(m)
+              selected[cn]=unique
+
+          out={
+            "interface":IFACE,
+            "callback_reference":CALL,
+            "implementers":[{"dex":c["dex"],"class":c["name"],"interfaces":c["interfaces"],
+                             "method_count":len(c["methods"])} for c in implementers],
+            "receiver_callers":[{"class":x["class"],"dex":x["dex"],"name":x["method"]["name"],
+                                 "descriptor":x["method"]["descriptor"],"hits":x["hits"]}
+                                for x in callers],
+            "result_consumers":[{"class":x["class"],"dex":x["dex"],"name":x["method"]["name"],
+                                 "descriptor":x["method"]["descriptor"],"hits":x["hits"]}
+                                for x in result_consumers],
+            "file_api_call_sites":[{"class":x["class"],"dex":x["dex"],"name":x["method"]["name"],
+                                    "descriptor":x["method"]["descriptor"],"hits":x["hits"]}
+                                   for x in file_api],
+            "selected_class_methods":selected,
+            "counts":{"classes_scanned":len(classes),"receiver_implementers":len(implementers),
+                      "receiver_callers":len(callers),"result_consumers":len(result_consumers),
+                      "file_api_methods":len(file_api),"selected_classes":len(selected)}
+          }
+          Path("output/result-receiver-trace.json").write_text(json.dumps(out,indent=2,ensure_ascii=False),encoding="utf-8")
+          lines=[f"DEX classes scanned: {len(classes)}",
+                 f"Direct jy0.c implementers: {len(implementers)}",
+                 f"jy0.c callback call sites: {len(callers)}",
+                 f"Liy0.b result consumers: {len(result_consumers)}",
+                 f"File API methods (broad scan): {len(file_api)}",
+                 f"Selected classes: {len(selected)}","","IMPLEMENTERS:"]
+          lines += [f"  {c['name']} ({c['dex']}) interfaces={','.join(c['interfaces'])}" for c in implementers]
+          lines += ["","CALLERS:"]
+          lines += [f"  {x['class']}->{x['method']['name']}{x['method']['descriptor']}" for x in callers]
+          lines += ["","RESULT CONSUMERS:"]
+          lines += [f"  {x['class']}->{x['method']['name']}{x['method']['descriptor']}" for x in result_consumers]
+          Path("output/result-receiver-summary.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-result-receiver-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
