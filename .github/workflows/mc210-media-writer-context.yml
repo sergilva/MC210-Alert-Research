@@ -49,7 +49,7 @@ jobs:
           exact={
             "Lzc1/e;","Lt71/a;","Lzc1/b;","Lzc1/f;","Lcd1/g;",
             "Lrc1/c;","Lcb1/t1;","Lcb1/f1;","Lcb1/g1;",
-            "Lpc1/f0;","Lpc1/i0;","Liy0/a;"
+            "Lpc1/f0;","Lpc1/i0;","Liy0/a;",
             "Lcom/tplink/libtpappcommonmedia/bean/stream/StreamMediaData;"
           }
           methods=[]
