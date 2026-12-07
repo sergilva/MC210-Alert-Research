@@ -1,0 +1,97 @@
+name: Focused Playback ViewModel and request decompilation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/playback-focused-decompile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then exit 1; fi
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output/classes
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          PY
+
+      - name: Set up Java and JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jre-headless
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+          work/jadx/bin/jadx --version > output/jadx-version.txt
+
+      - name: Decompile exact Playback and request classes
+        shell: bash
+        env:
+          JAVA_OPTS: "-Xms256m -Xmx4g"
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          classes=(
+            "com.tplink.camera.tmp.viewmodel.play.PlaybackClipPlayViewModel"
+            "com.tplink.libtpcommonstream.stream.control.request.GetDownloadRequest"
+            "com.tplink.libtpcommonstream.stream.control.request.param.GetDownloadParams"
+            "com.tplink.libtpcommonstream.stream.control.response.GetDownloadResponse"
+            "iy0.a" "iy0.b" "pc1.i0" "pc1.w" "pc1.j"
+            "wn.s" "pc1.g0" "pc1.f0" "rc1.b" "qc1.c"
+          )
+          : > output/classes/class-results.txt
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.:$' '___')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c" | tee -a output/classes/class-results.txt
+            else
+              echo "NOT FOUND/FAILED $c" | tee -a output/classes/class-results.txt
+            fi
+          done
+
+      - name: Index request construction and playback differences
+        if: always()
+        shell: bash
+        run: |
+          {
+            cat output/classes/class-results.txt 2>/dev/null || true
+            echo
+            grep -RniE 'GetDownload|requestDownload|new rc1|VideoStreamConnection|download|playback|startTime|endTime|fileId|mediaType|eventType|sessionId|set[A-Z]' output/classes --include='*.java' || true
+            echo
+            find output/classes -type f -name '*.java' -printf '%p %s bytes\n' | sort
+          } > output/focused-index.txt
+
+      - name: Upload focused sources
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-playback-focused-sources
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
