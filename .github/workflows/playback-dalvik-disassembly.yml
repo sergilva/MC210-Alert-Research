@@ -82,14 +82,19 @@ jobs:
                           continue
                       ins=[]
                       try:
+                          offset = 0
                           for item in code.get_bc().get_instructions():
                               ins.append({
-                                  "offset": item.get_idx(),
+                                  "offset": offset,
                                   "opcode": item.get_name(),
-                                  "output": item.get_output()
+                                  "output": item.get_output(),
+                                  "length": item.get_length()
                               })
+                              offset += item.get_length()
+                          if not ins:
+                              raise RuntimeError("No instructions decoded")
                       except Exception as e:
-                          ins=[{"error":str(e)}]
+                          raise RuntimeError(f"Failed to disassemble {cn}->{m.get_name()}{m.get_descriptor()}: {e}")
                       blob="\n".join(x.get("output","") for x in ins)
                       descriptor=m.get_descriptor()
                       signature=f"{cn}->{m.get_name()}{descriptor}"
@@ -125,6 +130,8 @@ jobs:
                       else:
                           f.write(f'  {ins["offset"]:04x}: {ins["opcode"]} {ins["output"]}\n')
                   f.write("\n")
+          if not methods or any("error" in i for m in methods for i in m["instructions"]):
+              raise SystemExit("Disassembly incomplete; refusing to publish an apparently successful artifact")
           print("Selected methods:",len(methods))
           for m in sorted(methods,key=lambda x:(x["class"],x["method"])):
               print(m["class"],m["method"],m["descriptor"])
