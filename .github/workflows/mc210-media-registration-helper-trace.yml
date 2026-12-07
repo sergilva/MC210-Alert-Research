@@ -1,0 +1,153 @@
+name: MC210 media registration helper trace
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-media-registration-helper-trace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace registration helpers and Memories URI resolver
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          TARGETS=("Lr71/g;->Q","Lr71/g;->P","Lzk/a;->n")
+          MEMORIES="Lcom/tplink/camera/tmp/viewmodel/memories/a;->y"
+          FRAMEWORK=("MediaStore","ContentResolver","FileProvider","MediaScannerConnection",
+                     "ACTION_SEND","ACTION_VIEW","EXTRA_STREAM","createChooser",
+                     "getExternalFilesDir","getFilesDir","getCacheDir","renameTo",
+                     "copyTo","copyFile","openOutputStream","insert","getUriForFile",
+                     "content://","FileCategory","RECORD_VIDEO","getAbsolutePath",
+                     "getCanonicalPath","delete")
+          classes=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"opcode":x.get_name(),"output":x.get_output(),"length":x.get_length()})
+                          off+=x.get_length()
+                      classes.append({"dex":p.name,"class":c.get_name(),"name":m.get_name(),
+                                      "descriptor":m.get_descriptor(),"instructions":ins})
+          index={}
+          for m in classes:
+              index.setdefault(m["class"],[]).append(m)
+          selected={}
+          def add(m,reason):
+              key=(m["class"],m["name"],m["descriptor"])
+              if key not in selected:
+                  selected[key]={**m,"reasons":[]}
+              selected[key]["reasons"].append(reason)
+          # Direct callers of Q/P/n and Memories.y; retain their complete methods.
+          for m in classes:
+              outs=[i["output"] for i in m["instructions"]]
+              for t in TARGETS:
+                  if any(t in o for o in outs): add(m,"direct call to "+t)
+              if any(MEMORIES in o for o in outs): add(m,"call to Memories URI resolver y")
+              if m["class"]=="Lcom/tplink/camera/tmp/viewmodel/memories/a;" and m["name"] in ("y","g","m"):
+                  add(m,"Memories resolver/consumer method")
+          # Include complete target methods Q/P/n and methods in their owning helper classes.
+          helper_classes=set()
+          for m in list(selected.values()):
+              for i in m["instructions"]:
+                  for t in TARGETS:
+                      if t in i["output"]:
+                          owner=t.split("->")[0]
+                          helper_classes.add(owner)
+          for m in classes:
+              if m["class"] in helper_classes and m["name"] in ("Q","P","n"):
+                  add(m,"target helper implementation")
+          # Include one hop of direct helper callees from selected helper methods.
+          helper_method_keys={(m["class"],m["name"],m["descriptor"]) for m in selected.values()}
+          callees=set()
+          for m in list(selected.values()):
+              if m["class"] not in helper_classes and not (m["class"]=="Lcom/tplink/camera/tmp/viewmodel/memories/a;" and m["name"] in ("y","g","m")):
+                  continue
+              for i in m["instructions"]:
+                  o=i["output"]
+                  if "->" in o and o.startswith("v"):
+                      # Dalvik invoke output contains the referenced method descriptor.
+                      import re
+                      mm=re.search(r"(L[^;]+;)->([^ (]+)(\\([^)]*\\).+)",o)
+                      if mm: callees.add((mm.group(1),mm.group(2),mm.group(3)))
+          for cls,name,desc in callees:
+              for m in index.get(cls,[]):
+                  if m["name"]==name and m["descriptor"]==desc:
+                      add(m,"one-hop callee of selected helper")
+          # Framework/API/string evidence, with full method bodies and exact offsets.
+          api_hits=[]
+          for m in classes:
+              hits=[i for i in m["instructions"] if any(t.lower() in i["output"].lower() for t in FRAMEWORK)]
+              if hits:
+                  api_hits.append({"dex":m["dex"],"class":m["class"],"method":m["name"],
+                                   "descriptor":m["descriptor"],"hits":hits})
+                  if m["class"] in helper_classes or m["class"]=="Lcom/tplink/camera/tmp/viewmodel/memories/a;":
+                      add(m,"framework/API or file-category evidence")
+          out={"dex_classes_scanned":len(set(m["class"] for m in classes)),
+               "target_calls":TARGETS,"memories_resolver":MEMORIES,
+               "direct_callers":[{"dex":m["dex"],"class":m["class"],"method":m["name"],
+                                  "descriptor":m["descriptor"],"matches":[i for i in m["instructions"]
+                                  if any(t in i["output"] for t in TARGETS+(MEMORIES,))]}
+                                 for m in selected.values() if any("direct call" in r or "Memories URI" in r for r in m["reasons"])],
+               "selected_methods":list(selected.values()),"framework_api_hits":api_hits,
+               "counts":{"methods_scanned":len(classes),"selected_methods":len(selected),
+                         "helper_classes":len(helper_classes),"framework_api_hit_methods":len(api_hits)}}
+          Path("output/media-registration-helper-trace.json").write_text(json.dumps(out,indent=2,ensure_ascii=False))
+          lines=[f"DEX methods scanned: {len(classes)}",
+                 f"Selected methods: {len(selected)}",
+                 f"Helper classes: {len(helper_classes)}",
+                 f"Methods with framework/file API evidence: {len(api_hits)}","",
+                 "DIRECT CALLERS:"]
+          for m in out["direct_callers"]:
+              lines.append(f'{m["class"]}->{m["method"]}{m["descriptor"]} [{m["dex"]}]')
+              for h in m["matches"]: lines.append(f'  @{h["offset"]}: {h["output"]}')
+          lines += ["","SELECTED IMPLEMENTATIONS / CALLEES:"]
+          for m in selected.values():
+              lines.append(f'{m["class"]}->{m["name"]}{m["descriptor"]} [{m["dex"]}] reasons={"; ".join(m["reasons"])}')
+          Path("output/media-registration-helper-summary.txt").write_text("\\n".join(lines)+"\\n")
+          print("\\n".join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-registration-helper-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
