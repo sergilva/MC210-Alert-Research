@@ -160,3 +160,37 @@ The artifact contains both `zc1/b` and `zc1/e` paths. The `zc1/b` implementation
 ### Updated conclusion and remaining gaps
 
 The MP4 container writer and sample-writing/finalisation mechanism are now statically identified. Remaining unknowns are the upstream construction of the destination path/base filename, the exact semantic values of obfuscated request options and stream/event parameters, and the actual runtime connection type selected for the user's MC210 (P2P/Relay/UPnP/Local). No credentials, tokens, cookies, keys, MAC addresses, device IDs or raw sensitive logs were included in the artifact report.
+
+
+## Whole-DEX writer call-site and destination path trace (2026-12-07)
+
+Workflow: [MC210 writer call-site and destination path trace](https://github.com/sergilva/MC210-Alert-Research/actions/runs/47885255276)  
+Commit: `b896e630c60b77e23184046ff15b40e0599d4b40`  
+Job: `146860520751` — completed successfully.  
+Artifact: `mc210-writer-callsite-trace` (914,214 bytes; SHA-256 `62fb0c49776e63dc1af16b8a3e983c67a5f51c04defcbea539810441b6bdf144`).  
+The scan extracted 13.47 MB of JSON Dalvik context across all DEX files. It identifies the writer call sites and path-related methods; the generated plain-text index has escaped newline presentation, so the JSON is authoritative.
+
+### Standard MC210 downloader selects zc1.e (directly confirmed)
+
+The complete constructor of `pc1.f0` shows it creates `wc1.b(1, 0, cameraIdentifier)` and registers it as its media-output interface. In `wc1.b.q()`, selector value 1 instantiates `zc1.e`; selector 3 instantiates `zc1.b`, while selector 2 selects `zc1.f`. Therefore the standard downloader `pc1.f0` uses `zc1.e`, not `zc1.b`. This resolves the earlier uncertainty about the two writer implementations for the standard MC210 path. The alternative `zc1.b` remains present for a different selector/call path.
+
+The `zc1.e` constructor receives the standard path's integer value 0 and booleans derived from the camera identifier. Its own `x` field is explicitly initialised to false. The standard downloader's writer path therefore uses the normal memory directory, not the optional temporary subdirectory selected when `x` is true.
+
+### Destination directory and filename (directly confirmed)
+
+- `k31.c.l()` obtains the application's `getExternalFilesDir("")` directory.
+- `k31.c.m()` creates/returns a child directory named `memory` under that app-specific external-files directory.
+- `k31.c.n()` creates/returns `memory/tmp`; `zc1.e.w()` uses this alternative only when its `x` flag is true. For the standard `pc1.f0` construction, `x=false`.
+- `zc1.e.w()` builds the MP4 destination from the selected directory, the decimal value of `System.currentTimeMillis()`, and the `.mp4` extension. It adds an underscore and the integer held in field `c` when that field is non-negative. The precise runtime value of this field for a given recording is not established by this static scan.
+- It then constructs `t71.a` with that full path. The same worker later calls `t71.a.d()` to stop and release the muxer.
+- `zc1.e.r()` checks available storage using `Environment.getExternalStorageDirectory()` and `StatFs`; `s()` subtracts a 400 MiB reserve. This is a free-space guard, not the output directory selection.
+
+Thus, for the standard MC210 download implementation, the confirmed destination is under the app-specific external-files area, in its `memory` subdirectory, with a timestamp-based MP4 filename (and a possible numeric suffix). This is not a public Movies/DCIM location.
+
+### Alternative zc1.b path
+
+The `zc1.b` implementation is selected by `wc1.b` selector 3, not by the standard `pc1.f0` constructor's selector 1. Its lifecycle differs: it creates a muxer using an upstream-provided base path, closes/renames the output to a collision-avoiding suffix, then creates a fresh writer for the next segment. Do not apply this rename/suffix logic to the standard `zc1.e` path.
+
+### Implementation implications and remaining gaps
+
+A compatible independent implementation does not need to reproduce MERCUSYS's internal destination directory or timestamp filename scheme; it needs to reproduce the media pipeline/container semantics and write to an app-owned location appropriate to the new app. For the user's MC210 Alert, the official app's app-specific external-files directory is private to the MERCUSYS package and is not a viable shared destination for a separate app. The static analysis still does not establish whether the app exposes the completed file through a content URI/export copy step after muxing, nor the complete higher-level retention/deletion policy. The semantic meaning/runtime value of field `c`, actual connection type and obfuscated request option values also remain open.
