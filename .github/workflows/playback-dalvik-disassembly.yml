@@ -1,0 +1,164 @@
+name: Playback Dalvik method disassembly
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/playback-dalvik-disassembly.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  disassemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then
+            echo "Git LFS object not checked out" >&2
+            exit 1
+          fi
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dexes=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes:
+                  Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(dexes))
+          PY
+
+      - name: Install Androguard
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Disassemble target methods and direct callers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          exact_classes = {
+              "Lj41/a;", "Lk41/i0;", "Lcb1/t1;", "Lcb1/f1;", "Lcb1/g1;",
+              "Lcb1/g0;", "Lpc1/g0;", "Lpc1/f0;", "Lpc1/j;", "Lrc1/b;"
+          }
+          class_name_hints = ("PlaybackClipPlayViewModel", "VideoDownloadManager")
+          method_name_hints = {"z2","t1","g1","m1","n0","k","e","z0","y0","x0"}
+          request_hints = (
+              "GetDownloadParams", "GetDownloadRequest", "GetDownloadResponse",
+              "DOWNLOAD_VIDEO", "PlaybackClipPlayViewModel", "VideoDownloadManager",
+              "Lcb1/t1;", "Lk41/i0;", "Lj41/a;"
+          )
+
+          methods=[]
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None:
+                          continue
+                      ins=[]
+                      try:
+                          for item in code.get_bc().get_instructions():
+                              ins.append({
+                                  "offset": item.get_idx(),
+                                  "opcode": item.get_name(),
+                                  "output": item.get_output()
+                              })
+                      except Exception as e:
+                          ins=[{"error":str(e)}]
+                      blob="\n".join(x.get("output","") for x in ins)
+                      descriptor=m.get_descriptor()
+                      signature=f"{cn}->{m.get_name()}{descriptor}"
+                      direct_ref=any(h in blob for h in request_hints)
+                      class_target=cn in exact_classes or any(h in cn for h in class_name_hints)
+                      method_target=(m.get_name() in method_name_hints and
+                                     (cn.startswith(("Lcb1/","Lk41/","Lj41/")) or class_target))
+                      if class_target or direct_ref or method_target:
+                          methods.append({
+                              "dex":dex_path.name, "class":cn, "method":m.get_name(),
+                              "descriptor":descriptor, "signature":signature,
+                              "registers":code.get_registers_size(),
+                              "ins_size":code.get_ins_size(),
+                              "outs_size":code.get_outs_size(),
+                              "instructions":ins
+                          })
+
+          # Deduplicate by full signature and retain only useful methods.
+          unique={x["signature"]:x for x in methods}
+          methods=list(unique.values())
+          Path("output/target-methods.json").write_text(
+              json.dumps(methods,indent=2,ensure_ascii=False),encoding="utf-8")
+
+          with open("output/target-methods.txt","w",encoding="utf-8") as f:
+              f.write(f"Selected methods: {len(methods)}\n\n")
+              for m in sorted(methods,key=lambda x:(x["class"],x["method"],x["descriptor"])):
+                  f.write("="*100+"\n")
+                  f.write(f'{m["dex"]} {m["signature"]}\n')
+                  f.write(f'registers={m["registers"]} ins={m["ins_size"]} outs={m["outs_size"]}\n')
+                  for ins in m["instructions"]:
+                      if "error" in ins:
+                          f.write("DISASSEMBLY ERROR: "+ins["error"]+"\n")
+                      else:
+                          f.write(f'  {ins["offset"]:04x}: {ins["opcode"]} {ins["output"]}\n')
+                  f.write("\n")
+          print("Selected methods:",len(methods))
+          for m in sorted(methods,key=lambda x:(x["class"],x["method"])):
+              print(m["class"],m["method"],m["descriptor"])
+          PY
+
+      - name: Build compact call-chain index
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          p=Path("output/target-methods.json")
+          if not p.exists():
+              raise SystemExit("No disassembly output")
+          data=json.loads(p.read_text(encoding="utf-8"))
+          terms=("GetDownload","DOWNLOAD_VIDEO","PlaybackClipPlayViewModel","VideoDownloadManager",
+                 "Lcb1/t1;","Lk41/i0;","Lj41/a;","setStartTime","setEndTime","setFileId")
+          lines=[]
+          for m in data:
+              hits=[i for i in m["instructions"] if any(t in i.get("output","") for t in terms)]
+              if hits:
+                  lines.append("\n"+m["signature"])
+                  lines.extend("  "+i.get("output","") for i in hits)
+          Path("output/call-chain-index.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("Methods with relevant instructions:",len(lines))
+          PY
+
+      - name: Upload Dalvik disassembly
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-playback-dalvik-disassembly
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
