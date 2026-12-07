@@ -1,0 +1,152 @@
+name: Playback request builder and stream orchestration decompilation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/playback-request-builders.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  builders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then
+            echo "Git LFS object not checked out" >&2
+            exit 1
+          fi
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output/classes
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+
+      - name: Install JADX and Androguard
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jre-headless
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+          work/jadx/bin/jadx --version > output/jadx-version.txt
+
+      - name: Scan callers and request-builder references in DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets = (
+              "Lcom/tplink/libtpcommonstream/stream/control/request/param/GetDownloadParams;",
+              "Lcom/tplink/libtpcommonstream/stream/control/request/GetDownloadRequest;",
+              "Lj41/a;->k(",
+              "Lj41/a;->e(",
+              "Lk41/i0;->z0(",
+              "Lk41/i0;->x0(",
+              "Lk41/i0;->y0(",
+              "Lcb1/t1;",
+              "Lcb1/f1;",
+              "Lcb1/g1;"
+          )
+          out=[]
+          for f in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(f.read_bytes())
+              for cls in d.get_classes():
+                  cn=cls.get_name()
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      hits=[]
+                      for ins in m.get_instructions():
+                          s=ins.get_output()
+                          if any(t in s for t in targets):
+                              hits.append(s[:700])
+                      if hits:
+                          out.append({"dex":f.name,"class":cn,"method":m.get_name(),
+                                      "descriptor":m.get_descriptor(),"references":hits})
+          Path("output/request-builder-callsites.json").write_text(json.dumps(out,indent=2),encoding="utf-8")
+          print("methods with relevant references:",len(out))
+          for row in out:
+              print(row["dex"],row["class"],row["method"],row["descriptor"])
+              for hit in row["references"]: print("  ",hit)
+          PY
+
+      - name: Decompile exact request builders and orchestration classes
+        shell: bash
+        env:
+          JAVA_OPTS: "-Xms256m -Xmx4g"
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          classes=(
+            "j41.a" "k41.i0"
+            "cb1.t1" "cb1.t1$f" "cb1.f1" "cb1.g1"
+            "com.tplink.libtpcommonstream.stream.control.request.GetDownloadRequest"
+            "com.tplink.libtpcommonstream.stream.control.request.param.GetDownloadParams"
+            "com.tplink.libtpcommonstream.stream.control.response.GetDownloadResponse"
+            "pc1.g0" "pc1.f0" "pc1.j" "rc1.b"
+          )
+          : > output/classes/class-results.txt
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.:$' '___')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c" | tee -a output/classes/class-results.txt
+            else
+              echo "NOT FOUND/FAILED $c" | tee -a output/classes/class-results.txt
+            fi
+          done
+
+      - name: Build request construction index
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Request-builder callsites"
+            cat output/request-builder-callsites.json 2>/dev/null || true
+            echo
+            echo "Class results"
+            cat output/classes/class-results.txt 2>/dev/null || true
+            echo
+            grep -RniE 'GetDownload|set(StartTime|EndTime|FileId|EventType|PlayerId|MediaType|SnapIds|Streams|Channels)|new GetDownload|requestDownload|StatStreamType.DOWNLOAD_VIDEO' output/classes --include='*.java' || true
+            echo
+            find output/classes -type f -name '*.java' -printf '%p %s bytes\n' | sort
+          } > output/request-builder-index.txt
+
+      - name: Upload request builder sources
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-playback-request-builders
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
