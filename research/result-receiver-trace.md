@@ -26,3 +26,5 @@ The workflow is configured to run on updates to this report. Awaiting the result
 
 
 Retry marker: trigger receiver trace after correcting workflow startup configuration.
+
+Smoke-test trigger.
