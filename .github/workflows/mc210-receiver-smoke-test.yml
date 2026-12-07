@@ -1,0 +1,23 @@
+name: MC210 receiver trace smoke test
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "research/result-receiver-trace.md"
+      - ".github/workflows/mc210-receiver-smoke-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm runner startup
+        run: |
+          echo "GitHub Actions runner started"
+          echo "Commit: ${GITHUB_SHA}"
+          date -u
