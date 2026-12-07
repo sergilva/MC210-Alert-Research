@@ -40,7 +40,7 @@ jobs:
           from androguard.core.dex import DEX
           from androguard.core.apk import APK
           from pathlib import Path
-          import json, xml.etree.ElementTree as ET
+          import json
           apk=APK("work/base.apk")
           manifest={
             "package":apk.get_package(),
@@ -51,13 +51,13 @@ jobs:
             "permissions":sorted(apk.get_permissions()),
             "application_attributes":{}
           }
-          root=ET.fromstring(apk.get_android_manifest_xml())
+          root=apk.get_android_manifest_xml()
           ns="{http://schemas.android.com/apk/res/android}"
           app=root.find("application")
           if app is not None:
             for k in ("requestLegacyExternalStorage","preserveLegacyExternalStorage","allowBackup","usesCleartextTraffic"):
               if ns+k in app.attrib: manifest["application_attributes"][k]=app.attrib[ns+k]
-          (Path("output/manifest-storage.json")).write_text(json.dumps(manifest,indent=2))
+          Path("output/manifest-storage.json").write_text(json.dumps(manifest,indent=2))
           targets={"Li80/a;","Lr81/b;","Lm0/e;","Lci0/c;"}
           result=[]
           for p in sorted(Path("work").glob("classes*.dex")):
@@ -73,13 +73,13 @@ jobs:
                   off+=x.get_length()
                 result.append({"dex":p.name,"class":c.get_name(),"method":m.get_name(),
                                "descriptor":m.get_descriptor(),"instructions":ins})
-          (Path("output/storage-gate-methods.json")).write_text(json.dumps(result,indent=2))
+          Path("output/storage-gate-methods.json").write_text(json.dumps(result,indent=2))
           lines=["MANIFEST",json.dumps(manifest,indent=2)]
           for m in result:
             lines += [f'### {m["class"]}->{m["method"]}{m["descriptor"]} [{m["dex"]}]']
             for i in m["instructions"]:
               lines.append(f'{i["offset"]:04d} {i["opcode"]:<22} {i["output"]}')
-          (Path("output/storage-gate-methods.txt")).write_text("\n".join(lines)+"\n")
+          Path("output/storage-gate-methods.txt").write_text("\n".join(lines)+"\n")
           print("\n".join(lines))
           PY
       - uses: actions/upload-artifact@v4
