@@ -98,3 +98,30 @@ The output helper delegates to media-output components including `zc1.e`. This i
 ### Remaining gap
 
 The successful trace has not yet proved the complete runtime bridge from `pc1.f0` through the intermediate manager/connection orchestration for the MC210. In particular, the exact runtime connection type (P2P/Relay/UPnP/Local) and the precise mapping of the obfuscated `clientId`, `mediaType`, stream list and event array to semantic user-facing choices remain to be confirmed. Continue without capturing credentials, tokens, cookies, keys, MAC addresses, device IDs or raw sensitive logs.
+
+
+## Downloader orchestration and media pipeline findings (2026-12-07)
+
+Based on the successful standard trace artifact (1,165 methods; 6.34 MB JSON), the following additional points are directly visible in Dalvik:
+
+### Orchestration bridge
+
+- `cb1.t1.t1(...)` stores the selected recording parameters in an `rc1.c` context, including two timestamps, the event-type array, the camera parameter, integer request options, audio configuration and a stream list.
+- `cb1.t1.g1(...)` obtains the active `BaseConnection`, constructs `rc1.b`, assigns its IP, port and connection type, installs callbacks, and submits its `Callable` to an executor.
+- It also supplies application/device nonce values and builds a `StreamUriParams` object. These nonce values are sensitive and intentionally not recorded.
+- The response callback `cb1.f1.accept()` casts the result to `GetDownloadResponse` and forwards it to `cb1.t1.n0(...)`; the error callback `cb1.g1.accept()` forwards the throwable to `cb1.t1.A0(...)`.
+- The request builder is called with values read back from `rc1.c`: integer options, start/end timestamps, event array, audio config and streams. This closes the code-level bridge between the playback context and the request builder. Runtime values for those obfuscated integer options and stream list remain unknown.
+
+### Standard downloader media handling
+
+- `pc1.f0.I(StreamMediaData)` sends video and AAC-LATM directly to the media output interface.
+- Opus audio is passed through an Opus-to-audio-frame converter; resulting frames are relabelled as raw audio with the decoded sample frequency and PTS.
+- G.711 μ-law / A-law audio is converted to raw audio before output.
+- `pc1.f0.E(byte[], isIFrame, ptsMs)` groups incoming TS byte chunks by PTS and key-frame status. `pc1.f0.G()` flushes those groups into the TS demultiplexer and then calls the output interface's completion method.
+- The standard output helper `wc1.b` fans each `StreamMediaData` into a distortion-processing component, an ES-buffer component and `zc1.e`. Its `flush()`, `destroy()` and `a()` methods coordinate the respective components' flush, stop and release lifecycle.
+- `zc1.e` maintains a queue and worker thread, uses Android `MediaCodec` output callbacks and forwards encoded audio/video buffers to `t71.a`. It normalises presentation timestamps relative to a starting PTS and calls writer methods for audio and video samples. The class exposes separate audio/video format handling and a start gate that waits for the required formats.
+- This is strong direct evidence that the final MP4 is produced by a MediaCodec + writer/muxer stage, not by simply renaming or concatenating the incoming MPEG-TS bytes. The exact writer class internals, output file creation, muxer start/stop/release, and final filename policy are not in the current artifact and remain under investigation.
+
+### Remaining work
+
+A second targeted workflow, `mc210-media-writer-context.yml`, has been added and triggered to extract the complete `t71.a`, `zc1.e`, `rc1.c`, `cb1.t1` and related class bodies. Its run is pending/in progress at the time of this update. It should establish the writer's container/file lifecycle and clarify the obfuscated playback context fields. The MC210's actual runtime connection type and the semantic values of the request's integer/stream parameters still require a privacy-preserving live observation or further static call-site analysis.
