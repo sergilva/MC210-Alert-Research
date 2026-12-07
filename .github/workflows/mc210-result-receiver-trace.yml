@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/mc210-result-receiver-trace.yml"
+      - "research/result-receiver-trace.md"
 
 permissions:
   contents: read
