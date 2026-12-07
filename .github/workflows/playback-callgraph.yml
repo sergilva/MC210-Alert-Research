@@ -1,0 +1,138 @@
+name: Playback and download call-graph analysis
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  callgraph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository and Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s com.mercusys.halo.apkm
+          if head -c 80 com.mercusys.halo.apkm | grep -q "version https://git-lfs"; then
+            echo "Git LFS object not checked out" >&2
+            exit 1
+          fi
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              candidates=[n for n in z.namelist() if Path(n).name.lower()=="base.apk"]
+              if not candidates: raise SystemExit("base.apk missing")
+              Path("work/base.apk").write_bytes(z.read(candidates[0]))
+          print("base.apk bytes:",Path("work/base.apk").stat().st_size)
+          PY
+          unzip -q work/base.apk 'classes*.dex' -d work/dex
+
+      - name: Install DEX analysis and JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+          work/jadx/bin/jadx --version > output/jadx-version.txt
+
+      - name: Find callers of download and stream constructors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets = {
+              "download_manager_start": ("Lwn/s;", "h"),
+              "download_manager_restore": ("Lwn/s;", "G"),
+              "video_stream_constructor": ("Lrc1/b;", "<init>"),
+              "video_connection_factory": ("Lqc1/c;", "l"),
+          }
+          found = {k: [] for k in targets}
+          for dexfile in sorted(Path("work/dex").glob("classes*.dex")):
+              d = DEX(dexfile.read_bytes())
+              for cls in d.get_classes():
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      for ins in m.get_instructions():
+                          out=ins.get_output()
+                          for key,(desc,name) in targets.items():
+                              if desc in out and name in out:
+                                  found[key].append({
+                                      "dex": dexfile.name,
+                                      "caller_class": m.get_class_name(),
+                                      "caller_method": m.get_name(),
+                                      "caller_descriptor": m.get_descriptor(),
+                                      "instruction": out[:500]
+                                  })
+          Path("output/callsite-scan.json").write_text(json.dumps(found,indent=2),encoding="utf-8")
+          for key, rows in found.items():
+              print(f"## {key}: {len(rows)}")
+              for row in rows[:100]:
+                  print(row["dex"],row["caller_class"],row["caller_method"],row["caller_descriptor"],row["instruction"])
+          PY
+
+      - name: Decompile focused classes
+        shell: bash
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          mkdir -p output/classes
+          classes=(
+            "wn.s" "iy0.a" "iy0.b" "pc1.i0" "pc1.w" "pc1.g0" "pc1.f0"
+            "rc1.b" "i41.c" "qc1.c"
+            "com.tplink.libtpcommonstream.stream.control.request.GetDownloadRequest"
+            "com.tplink.libtpcommonstream.stream.control.request.param.GetDownloadParams"
+            "com.tplink.libtpcommonstream.stream.control.response.GetDownloadResponse"
+          )
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.:$' '___')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c"
+            else
+              echo "NOT FOUND/FAILED $c"
+            fi
+          done
+
+      - name: Create focused index
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Playback/download call graph scan"
+            echo "================================="
+            cat output/callsite-scan.json 2>/dev/null || true
+            echo
+            echo "Decompiled source inventory"
+            find output/classes -type f -name '*.java' -printf '%p %s bytes\n' | sort
+            echo
+            echo "Playback/download request references"
+            grep -RniE 'GetDownload|requestDownload|VideoStreamConnection|new b\(|new i0\(|new a\(' output/classes --include='*.java' || true
+          } > output/focused-index.txt
+
+      - name: Upload call-graph artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercusys-playback-callgraph
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
