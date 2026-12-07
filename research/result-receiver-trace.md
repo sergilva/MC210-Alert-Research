@@ -23,3 +23,6 @@ The callback artifact did not include the bytecode for `Lwn/q;`. The next workfl
 ## Trace execution
 
 The workflow is configured to run on updates to this report. Awaiting the resulting whole-DEX artifact before drawing conclusions about the concrete receiver implementation.
+
+
+Retry marker: trigger receiver trace after correcting workflow startup configuration.
