@@ -125,3 +125,38 @@ Based on the successful standard trace artifact (1,165 methods; 6.34 MB JSON), t
 ### Remaining work
 
 A second targeted workflow, `mc210-media-writer-context.yml`, has been added and triggered to extract the complete `t71.a`, `zc1.e`, `rc1.c`, `cb1.t1` and related class bodies. Its run is pending/in progress at the time of this update. It should establish the writer's container/file lifecycle and clarify the obfuscated playback context fields. The MC210's actual runtime connection type and the semantic values of the request's integer/stream parameters still require a privacy-preserving live observation or further static call-site analysis.
+
+
+## MP4 writer and file lifecycle (2026-12-07)
+
+Workflow: [MC210 media writer context](https://github.com/sergilva/MC210-Alert-Research/actions/runs/47878200811)  
+Commit: `e4b72add487f1f1ae86c392abbf8b6520db4be5a`  
+Job: `146835495172` — completed successfully.  
+Artifact: `mc210-media-writer-context` (232,046 bytes; SHA-256 `787a0438cee9dfa6b9e60b1cc93e666dc91a5f5a02e385f84c54075bc97703a9`).  
+The APKM hash verification, DEX extraction, class extraction, symbol index and artifact upload all passed. The artifact includes 1,936,775-byte JSON Dalvik context, 714,818-byte text context, writer index and candidate-class inventory. An absent optional class (`Lad1/b;`) was correctly treated as non-fatal; the targeted writer classes were extracted.
+
+### Actual MP4 muxer implementation (directly confirmed)
+
+- `t71.a` is the concrete MP4 writer wrapper (log tag `MP4Muxer`). Its constructor creates Android `MediaMuxer(outputPath, MUXER_OUTPUT_MPEG_4)`.
+- It maintains separate track indices for video and audio. `b(MediaFormat)` adds the video track; `a(MediaFormat)` adds the audio track.
+- `c()` starts the muxer.
+- `e(ByteBuffer, BufferInfo)` writes audio samples and `g(ByteBuffer, BufferInfo)` writes video samples. Both delegate to `MediaMuxer.writeSampleData`, with the corresponding track index.
+- The common sample writer `f(...)` respects `BufferInfo.offset` and `size`, skips codec-config buffers (flag 2), and forwards the original presentation timestamp/flags in `BufferInfo`.
+- `d()` stops and releases the muxer, subject to the track-initialisation guard, and catches exceptions around stop/release.
+
+This definitively confirms that the final MP4 container is muxed by Android's native `MediaMuxer`; the incoming MPEG-TS is not merely renamed or concatenated into an MP4.
+
+### File path and naming behaviour (directly confirmed)
+
+- `zc1/b.i(String)` stores the output path and constructs `t71.a` using that path.
+- `zc1/b.p()` generates a collision-avoidance filename by adding an incrementing suffix (`_0`, `_1`, etc.) before the extension. It handles both `.mp4` and `.MP4` spellings.
+- The path passed to the muxer is therefore determined upstream and supplied to `zc1/b`; this artifact does not establish the app-wide directory-selection policy or the original base filename's semantic construction.
+- The writer helper's close path calls `t71.a.d()`, which stops/releases the muxer. The enclosing `zc1/b` lifecycle also resets its recording state and releases decoder/buffer resources.
+
+### Two output implementations and an important distinction
+
+The artifact contains both `zc1/b` and `zc1/e` paths. The `zc1/b` implementation clearly exposes filename collision handling and explicit muxer stop/release. The `zc1/e` implementation is the queued worker path previously traced from `wc1.b`; it registers video/audio formats, starts the muxer once the required formats are available, normalises PTS, and forwards encoded samples to `t71.a`. Do not assume the two implementations are interchangeable or that both are used in every camera/download branch. The established standard MC210 path uses `wc1.b` -> `zc1.e` according to the prior call trace; `zc1/b` is an additional implementation whose exact selection conditions should be checked before using it as the standard downloader's file-naming reference.
+
+### Updated conclusion and remaining gaps
+
+The MP4 container writer and sample-writing/finalisation mechanism are now statically identified. Remaining unknowns are the upstream construction of the destination path/base filename, the exact semantic values of obfuscated request options and stream/event parameters, and the actual runtime connection type selected for the user's MC210 (P2P/Relay/UPnP/Local). No credentials, tokens, cookies, keys, MAC addresses, device IDs or raw sensitive logs were included in the artifact report.
