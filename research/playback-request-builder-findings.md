@@ -194,3 +194,47 @@ The `zc1.b` implementation is selected by `wc1.b` selector 3, not by the standar
 ### Implementation implications and remaining gaps
 
 A compatible independent implementation does not need to reproduce MERCUSYS's internal destination directory or timestamp filename scheme; it needs to reproduce the media pipeline/container semantics and write to an app-owned location appropriate to the new app. For the user's MC210 Alert, the official app's app-specific external-files directory is private to the MERCUSYS package and is not a viable shared destination for a separate app. The static analysis still does not establish whether the app exposes the completed file through a content URI/export copy step after muxing, nor the complete higher-level retention/deletion policy. The semantic meaning/runtime value of field `c`, actual connection type and obfuscated request option values also remain open.
+
+
+## Post-download completion, file hand-off and export scan (2026-12-07)
+
+Workflow: [MC210 post-download completion and export trace](https://github.com/sergilva/MC210-Alert-Research/actions/runs/47891217653)  
+Commit: `5a8ea1f1a65f5d39521f7e8b44982e8b968f3cba`  
+Run: `47891217653` — completed successfully.  
+Job: `146881686884` — all steps successful.  
+Artifact: `mc210-post-download-export-trace`, ID `16092995200`, 6,238,487 bytes; SHA-256 `7aa5832205ed5d9df3e5d7d52d114cb7e003a5ff2bcd5b48649e0d342c2351dc`.  
+The artifact contains whole-DEX callback context (92.1 MB JSON), framework/file API hits (15.2 MB JSON), target caller index and method index. Analysis below is static DEX evidence, not runtime observation.
+
+### Writer completion callback (directly confirmed)
+
+- Standard downloader `pc1.f0` constructs `wc1.b(1, 0, cameraIdentifier)`, then registers itself as the `Lyc1/a` callback through `wc1.b.e(callback)`. Selector 1 creates `zc1.e`.
+- `zc1.e` reports progress through `Lyc1/a.recordProgress(long)`.
+- On successful worker completion, `zc1.e.w()` first closes the MP4 writer with `t71.a.d()` (which stops/releases Android `MediaMuxer`), then invokes `Lyc1/a.c(String, String)`. On failure it invokes `Lyc1/a.d(errorCode, String, String)`.
+- The standard callback implementation is `pc1.f0.c(String, String)`. It schedules the second string argument to `pc1.f0.N(String)`; that method forwards the string and elapsed/download timing to `pc1.a.a(String, long)`. This establishes a post-writer hand-off of a string representing the output location/path to the downloader's higher-level callback. It is not merely a notification that bytes arrived.
+- The worker also removes a failed/too-short output through `k31.c.q(path)` on the relevant error branches. This is a failure cleanup path, not evidence of normal retention policy.
+
+### Download manager and recording metadata (directly confirmed)
+
+- `wn.s.G(Context, SnapshotBean)` finds an existing `DownloadBean` matching the recording identity/timestamps, updates its stream/event metadata and state, and calls the configured `VideoDownloadManager` callback/interface to start or resume the download.
+- `wn.s.F(DownloadBean)` writes the updated `SnapshotBean` to the GreenDAO database, including fields updated from the download bean. This confirms database persistence of recording metadata, but the inspected body alone does not establish that the final filesystem path is retained in that row.
+- The callback `pc1.a.a(path, elapsed)` is the next concrete hand-off after muxer completion. The scan establishes the path string reaches that interface, but the current trace has not yet mapped the concrete runtime implementation of `pc1.a` to a final UI/export action or proved a later copy.
+
+### Export/share/public media API scan — negative result with scope
+
+The whole-DEX scan looked for app-code use of `MediaStore`, `ContentResolver` media insertion/output streams, `FileProvider`, `ACTION_SEND`, `EXTRA_STREAM`, share chooser, media scanner, public URI hand-off, and export/share/save method names. It did not find a relevant app-specific export path tied to the standard playback downloader. The `ContentResolver` occurrence found belongs to an unrelated system-settings/library class; generic file deletion/copy utility hits are not connected to the standard downloader in this artifact.
+
+This is a scoped negative result, not proof that no export feature exists anywhere: an export may use a separately invoked helper, a UI path not connected to the scanned downloader symbols, reflection/native code, or a framework/plugin component. In particular, the static scan does not yet identify a public `content://` URI or a post-mux copy into Movies/DCIM.
+
+### Retention/deletion — what is and is not established
+
+- Directly observed: failure cleanup can delete the generated path via `k31.c.q(path)`.
+- Not established: normal successful-file retention duration, automatic pruning, deletion when the user removes a download, or whether the app copies the completed MP4 elsewhere before exposing it in the UI.
+- GreenDAO persistence of `SnapshotBean` metadata is confirmed; it must not be conflated with proof of a persisted file path or a file-retention policy.
+
+### Consequence for MC210 Alert
+
+The most useful new result is that the standard writer's completion callback receives and forwards the generated output path after muxer finalisation. This strengthens the conclusion that `zc1.e` creates a completed MP4 output, rather than a disposable transport fragment. However, the concrete `pc1.a` callback implementation and the UI/export pathway remain unresolved. The confirmed standard output remains in MERCUSYS's app-specific `getExternalFilesDir("")/memory/` area, so MC210 Alert cannot assume it can read that file directly from its own package sandbox. A separate app-owned output remains the correct design unless a documented, user-mediated share/export URI is identified.
+
+### Next targeted investigation
+
+Trace every whole-DEX implementation/call-site of `pc1.a` and the callback object supplied to `pc1.f0`; follow its `a(String,long)` method into the download manager, model/database update and download-list UI. In parallel, identify the UI action labelled save/export/share and its exact file/URI hand-off. Keep runtime-only behaviour explicitly unresolved and do not collect authentication material or device identifiers.
