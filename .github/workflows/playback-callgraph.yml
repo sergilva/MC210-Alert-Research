@@ -2,6 +2,10 @@ name: Playback and download call-graph analysis
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/playback-callgraph.yml"
 
 permissions:
   contents: read
