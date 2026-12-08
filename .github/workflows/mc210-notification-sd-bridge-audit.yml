@@ -1,0 +1,98 @@
+name: MC210 notification-to-SD playback bridge audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-sd-bridge-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+      - name: Decode verified APK
+        run: |
+          set -euo pipefail
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          test -n "$APKM"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Trace notification to SD playback and downloader
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,json
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          targets=[
+            "NotificationClickHandleEventActivity","NotificationClickActivity",
+            "NotificationClickViewModel","EnumMsgSubscribeType","EnumNotificationMsgType",
+            "TapoPlaybackAndDownloadActivity","PlayBackClipViewModel",
+            "PlayBackControlViewModel","SnapshotBean","VideoDownloadManager",
+            "NotificationClickHandleEventActivity;->","TapoPlaybackAndDownloadActivity;->ld",
+            "PlayBackClipViewModel;->x2","VideoDownloadManager;->h",
+            "fcm_event_time","fcm_device_id","fcm_robot_record_index",
+            "SEARCH_SEARCH_SNAPSHOT","PLAYBACK_SNAPSHOT_LIST"
+          ]
+          call_needles=[
+            "TapoPlaybackAndDownloadActivity;->ld",
+            "PlayBackClipViewModel;->x2",
+            "VideoDownloadManager;->h",
+            "PlayBackControlViewModel;->p5",
+            "SnapshotBean;"
+          ]
+          selected={}; hits=[]; report=[]
+          for p in root.rglob("*.smali"):
+            try: s=p.read_text(errors="replace")
+            except: continue
+            rel=str(p.relative_to(root))
+            lines=s.splitlines()
+            relevant_class=any(t in rel for t in [
+              "NotificationClickHandleEventActivity","NotificationClickActivity",
+              "NotificationClickViewModel","EnumMsgSubscribeType","EnumNotificationMsgType",
+              "TapoPlaybackAndDownloadActivity","PlayBackClipViewModel",
+              "PlayBackControlViewModel","SnapshotBean","VideoDownloadManager",
+              "a2.smali"
+            ])
+            found=[i for i,l in enumerate(lines) if any(n in l for n in call_needles)]
+            if relevant_class or found:
+              selected[rel]=s
+            for i in found:
+              hits.append({"file":rel,"line":i+1,"match":lines[i].strip(),
+                "context":"\n".join(lines[max(0,i-24):min(len(lines),i+40)])})
+            # Extract complete methods which use notification event timestamp/device/index
+            # or call any SD playback/download entry point.
+            blocks=re.split(r"(?=^\\.method )",s,flags=re.M)
+            for block in blocks:
+              if not block.startswith(".method "): continue
+              if any(n in block for n in [
+                "->b:J","->q:I","fcm_event_time","fcm_device_id",
+                "TapoPlaybackAndDownloadActivity;->ld",
+                "PlayBackClipViewModel;->x2","VideoDownloadManager;->h",
+                "PlayBackControlViewModel;->p5"
+              ]):
+                first=block.splitlines()[0]
+                report.append({"file":rel,"method":first,"body":block[:30000]})
+          for rel,s in selected.items():
+            dest=out/"selected"/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_text(s)
+          (out/"hits.json").write_text(json.dumps(hits,indent=2))
+          (out/"methods.json").write_text(json.dumps(report,indent=2))
+          (out/"summary.txt").write_text(
+            f"Selected classes: {len(selected)}\nCallsite hits: {len(hits)}\nMethod bodies: {len(report)}\n"+
+            "\n".join(sorted(selected)))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-sd-bridge-audit
+          path: audit-out/
