@@ -1,0 +1,104 @@
+name: MC210 external integration surface audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-external-integration-surface-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and decode APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and inspect external integration surfaces
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re,xml.etree.ElementTree as ET
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          manifest=root/"AndroidManifest.xml"
+          text=manifest.read_text(errors="ignore")
+          ns={"a":"http://schemas.android.com/apk/res/android"}
+          tree=ET.parse(manifest); mr=tree.getroot(); app=mr.find("application")
+          comps=[]
+          for tag in ("activity","activity-alias","service","receiver","provider"):
+            for el in app.findall(tag):
+              name=el.get("{"+ns["a"]+"}name","")
+              exported=el.get("{"+ns["a"]+"}exported")
+              perm=el.get("{"+ns["a"]+"}permission")
+              filters=[]
+              for f in el.findall("intent-filter"):
+                actions=[x.get("{"+ns["a"]+"}name") for x in f.findall("action")]
+                cats=[x.get("{"+ns["a"]+"}name") for x in f.findall("category")]
+                datas=[]
+                for d in f.findall("data"):
+                  datas.append({k:v for k,v in d.attrib.items()})
+                filters.append({"actions":actions,"categories":cats,"data":datas})
+              comps.append({"type":tag,"name":name,"exported":exported,"permission":perm,"filters":filters})
+          exact=[
+            "Lwn/s;->h(Liy0/a;)Z",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;->x2(Lcom/tplink/libtpmediaother/database/model/SnapshotBean;)V",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->p5(J)Lcom/tplink/libtpmediaother/database/model/SnapshotBean;",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->x5()Ljava/util/List;"
+          ]
+          hits=[]
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            for i,line in enumerate(lines):
+              if any(n in line for n in exact):
+                st=i
+                while st>=0 and not lines[st].startswith(".method "): st-=1
+                en=i
+                while en<len(lines) and not lines[en].startswith(".end method"): en+=1
+                hits.append({"file":rel,"line":i+1,"signature":lines[st] if st>=0 else "",
+                             "match":line.strip(),"method":"\n".join(lines[st:en+1]) if st>=0 else ""})
+          # Capture the relevant intent entry/exit classes and the app manifest verbatim.
+          selected={}
+          wanted=("NotificationClickActivity.smali","NotificationClickHandleEventActivity.smali",
+                  "TapoPlaybackAndDownloadActivity.smali","PlayBackClipViewModel.smali",
+                  "PlayBackControlViewModel.smali","wn/s.smali")
+          for p in files:
+            if any(p.name==w for w in wanted):
+              rel=str(p.relative_to(root)).replace("\\","/")
+              selected[rel]=p.read_text(errors="ignore")
+          out=Path("output/classes")
+          for rel,body in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(body,encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "package":mr.get("{"+ns["a"]+"}package"),"components":comps,"exact_reference_count":len(hits),
+                  "exact_references":hits,"selected_files":list(selected)}
+          Path("output/external-integration-surface.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          Path("output/AndroidManifest.xml").write_text(text,encoding="utf-8")
+          with Path("output/external-integration-surface.txt").open("w",encoding="utf-8") as f:
+            f.write("COMPONENTS\n"+json.dumps(comps,indent=2,ensure_ascii=False)+"\n\nEXACT REFERENCES\n")
+            for h in hits:f.write(f'### {h["file"]}:{h["line"]} {h["signature"]}\n{h["match"]}\n{h["method"]}\n\n')
+          print("components",len(comps),"exact references",len(hits),"selected classes",len(selected))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-external-integration-surface
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
