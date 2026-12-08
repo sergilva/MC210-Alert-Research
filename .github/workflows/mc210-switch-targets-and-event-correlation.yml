@@ -72,23 +72,23 @@ jobs:
                       # payload tables from different switch instructions in one method.
                       payloads={}
                       for i,line in enumerate(body):
-                          m=re.search(r"^\\s*(:[ps]switch_data_[\\w$.-]+)\\s*$",line)
+                          m=re.search(r"^\s*(:[ps]switch_data_[\w$.-]+)\s*$",line)
                           if not m: continue
                           data_label=m.group(1)
                           j=i+1
                           entries=[]
                           base=None
                           while j<len(body) and ".end " not in body[j]:
-                              pm=re.search(r"\\.packed-switch\\s+(0x[0-9a-fA-F]+|-?[0-9]+)",body[j])
+                              pm=re.search(r"\.packed-switch\s+(0x[0-9a-fA-F]+|-?[0-9]+)",body[j])
                               if pm:
                                   base=int(pm.group(1),0)
                               elif ".sparse-switch" in body[j]:
                                   base="sparse"
                               elif base=="sparse":
-                                  sm=re.search(r"(0x[0-9a-fA-F]+|-?[0-9]+)\\s+->\\s+(:[ps]switch_[\\w$.-]+)",body[j])
+                                  sm=re.search(r"(0x[0-9a-fA-F]+|-?[0-9]+)\s+->\s+(:[ps]switch_[\w$.-]+)",body[j])
                                   if sm: entries.append((int(sm.group(1),0),sm.group(2)))
                               elif isinstance(base,int):
-                                  em=re.search(r"(:[ps]switch_[\\w$.-]+)",body[j])
+                                  em=re.search(r"(:[ps]switch_[\w$.-]+)",body[j])
                                   if em:
                                       entries.append((base,em.group(1)))
                                       base+=1
@@ -96,7 +96,7 @@ jobs:
                           payloads[data_label]=dict(entries)
                       switches=[]
                       for i,line in enumerate(body):
-                          sm=re.search(r"(?:packed|sparse)-switch\\s+[^,]+,\\s*(:[ps]switch_data_[\\w$.-]+)",line)
+                          sm=re.search(r"(?:packed|sparse)-switch\s+[^,]+,\s*(:[ps]switch_data_[\w$.-]+)",line)
                           if sm:
                               data_label=sm.group(1)
                               switches.append({"line":i,"instruction":line.strip(),"payload_label":data_label,"payload":payloads.get(data_label,{})})
@@ -140,7 +140,9 @@ jobs:
                   refs.append({"file":str(p.relative_to(root)),"hits":found})
           # Full smali for notification routing, SD playback, and downloader bridge classes.
           for p in selected:
-              (Path("output")/p.name).write_text(p.read_text(errors="ignore"),encoding="utf-8")
+              dest=Path("output/smali")/p.relative_to(root)
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
           result={"switch_reports":report,"global_reference_files":refs,"selected_smali":[p.name for p in selected]}
           Path("output/switch-correlation.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
           lines=[]
