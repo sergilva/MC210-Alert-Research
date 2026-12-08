@@ -1,0 +1,65 @@
+name: MC210 snapshot query entry callers
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-snapshot-query-entry-callers.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify APKM
+        env:
+          APKM_URL: ${{ secrets.MC210_APKM_URL }}
+          EXPECTED_SHA256: fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2
+        run: |
+          test -n "$APKM_URL"
+          curl -L --fail --retry 3 "$APKM_URL" -o mercusys.apkm
+          echo "$EXPECTED_SHA256  mercusys.apkm" | sha256sum -c -
+          unzip -p mercusys.apkm '*.apk' > base.apk
+          test -s base.apk
+      - name: Decode and trace all entry callers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f base.apk -o decoded
+          python3 - <<'PY'
+          import json, pathlib, re
+          root = pathlib.Path("decoded")
+          patterns = [
+              re.compile(r"Lhz0/wh;->va\\(JJII\\)Ltv1/r;"),
+              re.compile(r"Lhz0/wh;->wa\\(JJIILjava/lang/String;Ljava/lang/String;\\)Ltv1/r;")
+          ]
+          hits, methods = [], []
+          for f in root.rglob("*.smali"):
+              try: s = f.read_text(errors="replace")
+              except: continue
+              lines = s.splitlines()
+              starts = [i for i,l in enumerate(lines) if l.startswith(".method ")]
+              for n, st in enumerate(starts):
+                  en = starts[n+1] if n+1 < len(starts) else len(lines)
+                  body = lines[st:en]
+                  joined = "\\n".join(body)
+                  if any(p.search(joined) for p in patterns):
+                      methods.append({"file":str(f.relative_to(root)),"start":st+1,"end":en,"body":joined})
+                      for j,l in enumerate(body):
+                          if any(p.search(l) for p in patterns):
+                              hits.append({"file":str(f.relative_to(root)),"method":body[0],"line":st+j+1,"invoke":l.strip()})
+          out = {"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2","hits":hits,"methods":methods}
+          pathlib.Path("snapshot-query-entry-callers.json").write_text(json.dumps(out,indent=2))
+          with open("snapshot-query-entry-callers.txt","w") as w:
+              for m in methods:
+                  w.write(f"### {m['file']}:{m['start']}-{m['end']}\\n{m['body']}\\n\\n")
+          print(f"Found {len(hits)} direct calls in {len(methods)} methods")
+          if not hits: raise SystemExit("No direct va/wa callers found")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-snapshot-query-entry-callers
+          path: |
+            snapshot-query-entry-callers.json
+            snapshot-query-entry-callers.txt
+          retention-days: 7
