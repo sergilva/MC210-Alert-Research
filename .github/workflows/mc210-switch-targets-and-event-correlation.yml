@@ -67,6 +67,18 @@ jobs:
               "Lcom/tplinkra/camera/network/MediaStreamResponse;",
               "Lcom/tplink/camera/tmp/view/cloudvideo/KasaPlaybackNewViFragment;",
               "Lcom/tplink/camera/tmp/viewmodel/play/KasaPlaybackViewModel;",
+              "Lcom/tplink/hellotp/data/cvr/",
+              "Lcom/tplink/hellotp/domain/cvr/",
+              "Lcom/tplink/hellotp/features/device/detail/camera/cvr/eventlist/",
+              "Lcom/tplinkra/iot/devices/camera/impl/SetDownloadPlaybackRequest;",
+              "Lcom/tplinkra/iot/devices/camera/impl/SetDownloadPlaybackResponse;",
+              "Lcom/tplinkra/iot/devices/camera/impl/ResetPlaybackConnectionRequest;",
+              "Lcom/tplinkra/iot/devices/camera/impl/PlaybackEvent",
+              "Lcom/tplinkra/iot/devices/camera/impl/Playback",
+              "Lcom/tplink/camera/tmp/view/cloudvideo/CVREventViewNewViHolder;",
+              "Lbx/b;",
+              "Lbx/j;",
+              "Lbx/k;"
               "Lcom/tplink/hellotp/features/device/detail/camera/cvr/KasaPlaybackViewModel;",
               "Lcom/tplink/libtapocameraapi/iprovider/kasa/common/iKasaCommonProvider;"
           )
