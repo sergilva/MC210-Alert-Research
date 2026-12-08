@@ -55,7 +55,12 @@ jobs:
               "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;",
               "Lcom/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository;",
               "Lcom/tplink/libtapocameranetwork/model/SnapshotPlaybackItem;",
-              "Lcom/tplink/libtapocameranetwork/model/DetectionList;"
+              "Lcom/tplink/libtapocameranetwork/model/DetectionList;",
+              "Lcom/tplink/hellotp/features/device/detail/camera/cvr/",
+              "Lcom/tplink/camera/tmp/view/cloudvideo/KasaPlaybackNewViFragment;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/KasaPlaybackViewModel;",
+              "Lcom/tplink/hellotp/features/device/detail/camera/cvr/KasaPlaybackViewModel;",
+              "Lcom/tplink/libtapocameraapi/iprovider/kasa/common/iKasaCommonProvider;"
           )
           for p in files:
               s=p.read_text(errors="ignore")
