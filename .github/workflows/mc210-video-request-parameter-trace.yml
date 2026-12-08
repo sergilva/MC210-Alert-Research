@@ -1,0 +1,91 @@
+name: MC210 standard video request parameter end-to-end trace
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-video-request-parameter-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Extract downloader and request parameter chain
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          targets=[
+            "/pc1/f0.smali","/pc1/g0.smali","/pc1/i0.smali","/pc1/j.smali",
+            "/pc1/a.smali","/pc1/w.smali","/rc1/b.smali","/rc1/c.smali",
+            "/cb1/t1.smali","/j41/a.smali","/k41/i0.smali",
+            "/GetDownloadParams.smali","/GetDownloadRequest.smali",
+            "/DownloadBean.smali","/SnapshotBean.smali",
+            "/PlayBackClipViewModel.smali","/VideoInfo.smali",
+            "/WifiCameraParam.smali"
+          ]
+          selected={}
+          needles=[
+            "GetDownloadParams", "GetDownloadRequest", "DOWNLOAD_VIDEO",
+            "setStartTime", "setEndTime", "setEventType", "setFileId",
+            "setPlayerId", "setChannels", "setStreams", "getStartTime",
+            "getEndTime", "getEventType", "getFileId", "MediaMuxer",
+            "MUXER_OUTPUT_MPEG_4", "X-Data-Sequence", "stream_status"
+          ]
+          hits=[]
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            if any(rel.endswith(x) for x in targets):
+              selected[rel]=p
+            lines=p.read_text(errors="ignore").splitlines()
+            method=""
+            for i,line in enumerate(lines):
+              if line.startswith(".method "): method=line.strip()
+              if any(n in line for n in needles):
+                hits.append({"file":rel,"method":method,"line":i+1,"text":line.strip(),
+                  "context":lines[max(0,i-30):min(len(lines),i+45)]})
+                if any(x in rel for x in ["/pc1/f0.smali","/rc1/b.smali","/j41/a.smali","/cb1/t1.smali"]):
+                  selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "selected_file_count":len(selected),"hits":hits}
+          Path("output/video-request-parameters.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/video-request-parameters.txt").open("w",encoding="utf-8") as f:
+            for h in hits:
+              f.write(f'{h["file"]}::{h["method"]}\nL{h["line"]}: {h["text"]}\n')
+              f.write("\n".join("  "+x.strip() for x in h["context"])+"\n\n")
+          print(f'Files selected: {len(selected)}; matching occurrences: {len(hits)}')
+          for h in hits[:800]:
+            print(h["file"],h["method"],h["line"],h["text"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-video-request-parameters
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
