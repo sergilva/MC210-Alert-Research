@@ -1,0 +1,85 @@
+name: MC210 FCM dispatch and notification posting trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-fcm-dispatch-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Dump FCM dispatch and notification posting paths
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          TARGET="Lcom/tplink/mercusys/component/notification/bean/NotificationMessageBean;"
+          needles=("NotificationMessageBean","CloudMessageBean","AppFirebaseMessagingService","Hilt_AppFirebaseMessagingService","FirebaseMessagingService","NotificationManager","NotificationCompat","NotificationClickActivity","onMessageReceived","RemoteMessage","setContentIntent","notify(")
+          out=[]; strings=[]; classes=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for s in d.get_strings():
+                  v=str(s)
+                  if re.search(r"(notification|relatedEventId|recordIndex|pushMsgMethod|onMessageReceived|RemoteMessage|msgId|msgType|localTime)",v,re.I):
+                      strings.append({"dex":dp.name,"value":v[:240]})
+              for c in d.get_classes():
+                  cn=c.get_name(); sup=c.get_superclassname() or ""
+                  if any(n in cn for n in needles) or "FirebaseMessagingService" in sup:
+                      classes.append({"dex":dp.name,"class":cn,"super":sup,"interfaces":[str(x) for x in (c.get_interfaces() or [])]})
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          op=x.get_name(); val=x.get_output()
+                          if (any(n in val for n in needles) or any(n in cn for n in needles)
+                              or (any(n in cn for n in ("notification","FirebaseMessagingService")) and op.startswith(("invoke-","const-string","new-instance","iget","iput","sget","sput")))):
+                              ins.append({"offset":off,"op":op,"out":val[:500]})
+                          off+=x.get_length()
+                      if ins:
+                          out.append({"dex":dp.name,"class":cn,"name":m.get_name(),"desc":m.get_descriptor(),"super":sup,"instructions":ins})
+          data={"class_count":len(classes),"method_count":len(out),"string_count":len(strings),"classes":classes,"methods":out,"strings":strings}
+          Path("output/fcm-dispatch-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Classes: {len(classes)} | methods: {len(out)} | strings: {len(strings)}","\nCLASSES:"]
+          lines += [json.dumps(x,ensure_ascii=False) for x in classes]
+          lines += ["\nMETHODS:"]
+          for m in out:
+              lines.append(f"### {m['dex']} {m['class']}->{m['name']}{m['desc']}")
+              lines += [f"{i['offset']:04d} {i['op']:<18} {i['out']}" for i in m["instructions"]]
+          lines += ["\nSTRINGS:"]+[f"[{x['dex']}] {x['value']}" for x in strings]
+          Path("output/fcm-dispatch-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-fcm-dispatch-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
