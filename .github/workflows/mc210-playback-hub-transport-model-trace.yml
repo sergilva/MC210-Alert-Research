@@ -1,0 +1,84 @@
+name: MC210 playback hub transport and event model trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-playback-hub-transport-model-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace transport implementation and event-to-download model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          dexes=[DEX(p.read_bytes()) for p in sorted(Path("work").glob("classes*.dex"))]
+          classes={}
+          for d in dexes:
+              for c in d.get_classes(): classes[c.get_name()]=c
+          def interfaces(c):
+              try: return list(c.get_interfaces() or [])
+              except Exception: return []
+          interface_impl=[]
+          for cn,c in classes.items():
+              ints=interfaces(c)
+              if any("lz0/a;" in str(x) or "hz0/wh;" in str(x) for x in ints):
+                  interface_impl.append({"class":cn,"interfaces":[str(x) for x in ints],"super":str(c.get_superclassname())})
+          targets=("Lcom/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository;","Llz0/a;","Lhz0/wh;","Lcom/tplink/libtapocameranetwork/model/DetectionList;","Lcom/tplink/libtapocameranetwork/model/SnapshotPlaybackItem;","Lcom/tplink/libtpmediaother/database/model/SnapshotBean;","Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;","Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;","Liy0/a;","Lwn/s;")
+          needles=("Llz0/a;->f(","Lhz0/wh;->O7(","PlaybackHubRepository;->K8(","PlaybackHubRepository;->H8(","PlaybackHubRepository;->d9(","SnapshotBean;-><init>","VideoDownloadManager;")
+          rows=[]
+          for cn,c in classes.items():
+              for m in c.get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  ins=[(x.get_name(),x.get_output()) for x in code.get_bc().get_instructions()]
+                  refs="\n".join(out for _,out in ins)
+                  relevant=(cn in targets or any(t in cn for t in ("Lcz0/b5;","Lcz0/c5;","Lcz0/d5;","Lcz0/j4;"))
+                            or any(t in refs for t in targets+needles))
+                  if relevant:
+                      rows.append({"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),
+                                   "instructions":[{"op":op,"out":out} for op,out in ins]})
+          data={"class_count":len(classes),"interface_implementations":interface_impl,"selected_methods":len(rows),"rows":rows}
+          Path("output/playback-hub-transport-model-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Classes: {len(classes)}",f"Interface implementations: {len(interface_impl)}",f"Selected methods: {len(rows)}"]
+          for x in interface_impl: lines += ["",f"IMPLEMENTER {x}"]
+          for r in rows:
+              lines += ["",f"### {r['class']} -> {r['method']}{r['descriptor']}"]
+              lines += [f"{i['op']:<22} {i['out']}" for i in r["instructions"]]
+          Path("output/playback-hub-transport-model-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("Classes:",len(classes),"interface implementations:",len(interface_impl),"selected methods:",len(rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-hub-transport-model-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
