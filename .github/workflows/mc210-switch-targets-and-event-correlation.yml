@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y apktool
-          apktool d -f -s work/base.apk -o work/decoded
+          apktool d -f work/base.apk -o work/decoded
       - name: Resolve packed-switch targets and notification-to-playback references
         run: |
           set -euo pipefail
