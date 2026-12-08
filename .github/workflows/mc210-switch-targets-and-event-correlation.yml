@@ -62,7 +62,7 @@ jobs:
                               # label offsets are recorded below from payload entries
                               pass
                       for i,line in enumerate(body):
-                          m=re.search(r"[.]packed-switch[[:space:]]+(0x[0-9a-fA-F]+|-?\\d+)",line)
+                          m=re.search(r"[.]packed-switch\s+(0x[0-9a-fA-F]+|-?\\d+)",line)
                           if m:
                               base=int(m.group(1),0)
                               j=i+1
@@ -74,7 +74,7 @@ jobs:
                           if m:
                               j=i+1
                               while j<len(body) and ".end sparse-switch" not in body[j]:
-                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)[[:space:]]+->[[:space:]]+(:sswitch_[[A-Za-z0-9_$.-]+$.-]+)",body[j])
+                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)\s+->\s+(:sswitch_[[A-Za-z0-9_$.-]+$.-]+)",body[j])
                                   if q: labels[int(q.group(1),0)]=q.group(2)
                                   j+=1
                       switches=[]
