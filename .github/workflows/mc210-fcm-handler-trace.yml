@@ -1,0 +1,114 @@
+name: MC210 MERCUSYS FCM handler implementation trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-fcm-handler-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Locate fh.c implementers and DI registration
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          TARGET="Lfh/c;"
+          HINTS=("AppFirebaseMessagingService","handlerList","fh/c;","NotificationMessageBean","com/tplink/mercusys/component/notification","CloudMessageBean","NotificationManager","RemoteMessage")
+          classes={}
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  classes[c.get_name()]={"dex":dp.name,"class":c,"super":c.get_superclassname() or "",
+                    "interfaces":[str(x) for x in (c.get_interfaces() or [])]}
+          implementers={n:v for n,v in classes.items() if TARGET in v["interfaces"]}
+          # Include subclasses of direct implementers.
+          changed=True
+          while changed:
+              changed=False
+              for n,v in classes.items():
+                  if n not in implementers and v["super"] in implementers:
+                      implementers[n]=v; changed=True
+          selected=[]
+          registrations=[]
+          all_methods=[]
+          for n,v in classes.items():
+              c=v["class"]
+              for m in c.get_methods():
+                  code=m.get_code()
+                  if code is None: continue
+                  ins=[]; off=0; relevant=False
+                  for x in code.get_bc().get_instructions():
+                      op=x.get_name(); val=x.get_output()
+                      if n in implementers:
+                          ins.append({"offset":off,"op":op,"out":val})
+                          relevant=True
+                      elif any(h in n or h in val for h in HINTS):
+                          if any(h in val or h in n for h in ("fh/c;","handlerList","AppFirebaseMessagingService","NotificationMessageBean","CloudMessageBean","RemoteMessage","NotificationManager")):
+                              ins.append({"offset":off,"op":op,"out":val[:700]}); relevant=True
+                      off+=x.get_length()
+                  if relevant:
+                      row={"dex":v["dex"],"class":n,"super":v["super"],"interfaces":v["interfaces"],
+                           "method":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      all_methods.append(row)
+                      if n in implementers: selected.append(row)
+                      else: registrations.append(row)
+          # Strings that could identify handler message routing and DI modules.
+          strings=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for s in d.get_strings():
+                  s=str(s)
+                  if any(k.lower() in s.lower() for k in ("handlerList","relatedEventId","recordIndex","pushMsgMethod","msgId","msgType","notificationmessagebean","notification_channel","networkname")):
+                      strings.append({"dex":dp.name,"value":s[:300]})
+          data={"interface":TARGET,"direct_implementer_count":sum(TARGET in v["interfaces"] for v in classes.values()),
+                "implementer_and_subclass_count":len(implementers),"implementers":[{"dex":v["dex"],"class":n,"super":v["super"],"interfaces":v["interfaces"]} for n,v in implementers.items()],
+                "implementer_methods":selected,"registration_and_routing_methods":registrations,"strings":strings}
+          Path("output/fcm-handler-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Direct implementers: {data['direct_implementer_count']} | implementers+subclasses: {len(implementers)}",
+                 "\nIMPLEMENTERS:"]+[json.dumps(x,ensure_ascii=False) for x in data["implementers"]]
+          lines += ["\nIMPLEMENTER METHODS:"]
+          for m in selected:
+              lines.append(f"### {m['dex']} {m['class']}->{m['method']}{m['descriptor']}")
+              lines += [f"{i['offset']:04d} {i['op']:<18} {i['out']}" for i in m["instructions"]]
+          lines += ["\nREGISTRATION / ROUTING METHODS:"]
+          for m in registrations:
+              lines.append(f"### {m['dex']} {m['class']}->{m['method']}{m['descriptor']}")
+              lines += [f"{i['offset']:04d} {i['op']:<18} {i['out']}" for i in m["instructions"]]
+          lines += ["\nSTRINGS:"]+[f"[{x['dex']}] {x['value']}" for x in strings]
+          Path("output/fcm-handler-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:9000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-fcm-handler-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
