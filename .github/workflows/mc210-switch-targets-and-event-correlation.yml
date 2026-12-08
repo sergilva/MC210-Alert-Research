@@ -1,0 +1,143 @@
+name: MC210 notification switch targets and SD event correlation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-switch-targets-and-event-correlation.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Disassemble all DEX to smali
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f -s work/base.apk -o work/decoded
+      - name: Resolve packed-switch targets and notification-to-playback references
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,json
+          root=Path("work/decoded")
+          files=list(root.rglob("*.smali"))
+          targets=[]
+          selected=[]
+          patterns=("Lcom/tplink/iot/view/notification/a2;","Lcom/tplink/iot/view/notification/a2$a;")
+          for p in files:
+              s=p.read_text(errors="ignore")
+              if any(x in s for x in patterns):
+                  selected.append(p)
+                  lines=s.splitlines()
+                  cls=next((x for x in lines if x.startswith(".class ")), "")
+                  method=None; body=[]
+                  def flush():
+                      if not method: return
+                      text="\n".join(body)
+                      if "packed-switch" not in text and "sparse-switch" not in text: return
+                      labels={}
+                      for i,line in enumerate(body):
+                          m=re.search(r"(:pswitch_[\\w$.-]+|:sswitch_[\\w$.-]+)",line.strip())
+                          if m and i+1<len(body):
+                              # label offsets are recorded below from payload entries
+                              pass
+                      for i,line in enumerate(body):
+                          m=re.search(r"\\.packed-switch\\s+(0x[0-9a-fA-F]+|-?\\d+)",line)
+                          if m:
+                              base=int(m.group(1),0)
+                              j=i+1
+                              while j<len(body) and ".end packed-switch" not in body[j]:
+                                  q=re.search(r"(:pswitch_[\\w$.-]+)",body[j])
+                                  if q: labels[base]=q.group(1); base+=1
+                                  j+=1
+                          m=re.search(r"\\.sparse-switch",line)
+                          if m:
+                              j=i+1
+                              while j<len(body) and ".end sparse-switch" not in body[j]:
+                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)\\s+->\\s+(:sswitch_[\\w$.-]+)",body[j])
+                                  if q: labels[int(q.group(1),0)]=q.group(2)
+                                  j+=1
+                      switches=[]
+                      for i,line in enumerate(body):
+                          if "packed-switch" in line or "sparse-switch" in line:
+                              switches.append({"line":i,"instruction":line.strip(),"payload":labels})
+                      if switches:
+                          targets.append({"class":cls,"method":method,"switches":switches,"body":body})
+                  for line in lines:
+                      if line.startswith(".method "):
+                          flush(); method=line.strip(); body=[]
+                      elif line.startswith(".end method"):
+                          flush(); method=None; body=[]
+                      elif method: body.append(line)
+                  flush()
+          # Build mapping of event enum names to switch ordinal and all branch targets in a2.a.
+          enum_text=""
+          for p in files:
+              if p.name=="EnumMsgSubscribeType.smali":
+                  enum_text=p.read_text(errors="ignore")
+                  break
+          report=[]
+          for item in targets:
+              if "Lcom/tplink/iot/view/notification/a2;" not in item["class"]: continue
+              for sw in item["switches"]:
+                  body=item["body"]; labels=sw["payload"]
+                  if not labels: continue
+                  # include the switch instruction and target method label snippets
+                  wanted=[]
+                  for key in (4,10,11):
+                      label=labels.get(key)
+                      if label:
+                          idx=next((i for i,x in enumerate(body) if x.strip()==label),None)
+                          snippet=body[idx:idx+35] if idx is not None else []
+                          wanted.append({"enum_switch_value":key,"target":label,"instructions":snippet})
+                  report.append({"method":item["method"],"switch_instruction":body[sw["line"]],"event_cases":wanted,"all_switch_targets":labels})
+          # Global references to event metadata and SD query/downloader models.
+          refs=[]
+          needles=("fcm_event_time","fcm_uuid","msg_id","recordIndex","relatedEventId","localTime","SEARCH_SEARCH_SNAPSHOT","SnapshotPlaybackFilter","SnapshotPlaybackItem","VideoDownloadManager","PlayBackClipViewModel","GetDownloadParams","record_id")
+          for p in files:
+              s=p.read_text(errors="ignore")
+              found=[n for n in needles if n.lower() in s.lower()]
+              if found:
+                  refs.append({"file":str(p.relative_to(root)),"hits":found})
+          # Full smali for a2 and a2$a plus method caller references for the event handlers.
+          for p in selected:
+              (Path("output")/p.name).write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          result={"switch_reports":report,"global_reference_files":refs,"selected_smali":[p.name for p in selected]}
+          Path("output/switch-correlation.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[]
+          for r in report:
+              lines.append("\\n### "+r["method"]+" / "+r["switch_instruction"])
+              for e in r["event_cases"]:
+                  lines.append(f"CASE {e['enum_switch_value']} -> {e['target']}")
+                  lines.extend(e["instructions"])
+          lines.append("\\n### GLOBAL REFERENCE FILES")
+          for r in refs: lines.append(r["file"]+" :: "+", ".join(r["hits"]))
+          Path("output/switch-correlation.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+          print("\\n".join(lines[:24000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-switch-targets-and-event-correlation
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
