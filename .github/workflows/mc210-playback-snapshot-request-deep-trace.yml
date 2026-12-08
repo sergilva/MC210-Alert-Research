@@ -1,0 +1,82 @@
+name: MC210 playback snapshot request path deep trace
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-playback-snapshot-request-deep-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and extract complete playback methods
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); out=Path("output/smali")
+          targets={
+            "PlayBackRepository.smali": [
+              "X7(","Y7(","V7(","f6(","p7(","q7(","Z7("
+            ],
+            "PlayBackBaseRepository.smali": [
+              "f6(","N5(","q7(","SEARCH_SEARCH_SNAPSHOT","getStream"
+            ],
+            "PlayBackControlViewModel.smali": [
+              "K7(","r7(","b7(","C8(","o9(","x2(","m6("
+            ],
+            "SnapshotBean.smali": ["<init>","getFileId","setFileId"],
+            "DetectionList.smali": ["getDetectionList"],
+            "SnapshotPlaybackItem.smali": ["getFileId","getStartTime","getEndTime"]
+          }
+          files={p.name:p for p in root.rglob("*.smali") if p.name in targets}
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2","methods":[]}
+          for name, needles in targets.items():
+            p=files.get(name)
+            if not p: continue
+            lines=p.read_text(errors="ignore").splitlines()
+            rel=str(p.relative_to(root)).replace("\\","/")
+            dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text("\n".join(lines)+"\n",encoding="utf-8")
+            for i,line in enumerate(lines):
+              if line.startswith(".method ") and any(n in line for n in needles):
+                j=i+1
+                while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+                report["methods"].append({"file":rel,"method":line,"start_line":i+1,"end_line":j+1,
+                  "body":"\n".join(lines[i:j+1])})
+          Path("output/playback-snapshot-request-deep-trace.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/playback-snapshot-request-deep-trace.txt").open("w",encoding="utf-8") as f:
+            for m in report["methods"]:
+              f.write(f'### {m["file"]} {m["method"]} lines {m["start_line"]}-{m["end_line"]}\n')
+              f.write(m["body"]+"\n\n")
+          print("Extracted complete methods:",len(report["methods"]))
+          for m in report["methods"]: print(m["file"],m["method"],m["start_line"],m["end_line"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-snapshot-request-deep-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
