@@ -1,0 +1,102 @@
+name: MC210 playback and download protocol specification
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-playback-download-protocol.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and extract protocol call graph
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded")
+          files=list(root.rglob("*.smali"))
+          targets=[
+            "com/tplink/libtpcommonstream/stream/control/request/param/GetDownloadParams.smali",
+            "com/tplink/libtpcommonstream/stream/control/request/GetDownloadRequest.smali",
+            "k41/i0.smali","j41/a.smali","cb1/t1.smali","rc1/b.smali","i41/c.smali",
+            "pc1/f0.smali","pc1/g0.smali","PlayBackClipViewModel",
+            "PlayBackControlViewModel","SnapshotBean.smali","SnapshotPlaybackItem",
+            "DetectionList","PlaybackHubRepository","SnapshotPlaybackFilter",
+            "PlaybackFilter","SearchSnapshot","StreamControlRequest",
+            "GetDownloadResponse","WifiCameraParam.smali",
+            "VideoOnDemandCameraRequestInitializer.smali",
+            "VideoOnDemandCameraImpl.smali","AbstractVideoOnDemandCamera.smali",
+            "SetDownloadPlaybackRequest.smali"
+          ]
+          selected={}
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            if any(t in rel for t in targets):
+              selected[rel]=p
+          # Add every exact caller of the download builders and the SD search commands.
+          patterns=[
+            "Lk41/i0;->z0(","Lj41/a;->d(","SEARCH_SEARCH_SNAPSHOT",
+            "SnapshotPlaybackFilter","getDetectZoneList","getRecordZoneList",
+            "setDownloadPlayback(","PlayBackClipViewModel;->x2("
+          ]
+          callers=[]
+          for p in files:
+            s=p.read_text(errors="ignore")
+            rel=str(p.relative_to(root)).replace("\\","/")
+            matches=[]
+            lines=s.splitlines()
+            for i,line in enumerate(lines):
+              if any(x in line for x in patterns):
+                matches.append({"line":i+1,"text":line.strip(),"context":lines[max(0,i-24):min(len(lines),i+30)]})
+            if matches:
+              callers.append({"file":rel,"matches":matches})
+              selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            d=out/rel; d.parent.mkdir(parents=True,exist_ok=True)
+            d.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={
+            "apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "selected_file_count":len(selected),
+            "caller_count":len(callers),
+            "callers":callers
+          }
+          Path("output/playback-download-protocol.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          summary=[]
+          for c in callers:
+            summary.append(c["file"])
+            for m in c["matches"]:
+              summary.append("  L"+str(m["line"])+": "+m["text"])
+              summary.extend("    "+x.strip() for x in m["context"])
+          Path("output/playback-download-protocol.txt").write_text("\n".join(summary)+"\n",encoding="utf-8")
+          print("\n".join(summary[:18000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-download-protocol
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
