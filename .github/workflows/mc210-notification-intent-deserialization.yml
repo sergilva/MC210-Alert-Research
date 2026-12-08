@@ -1,0 +1,92 @@
+name: MC210 notification Intent deserialization and bean contract
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-notification-intent-deserialization.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace Intent deserialization, notification bean and intent producers
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets={
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;":{"U9","W9"},
+            "Lcom/tplink/mercusys/component/notification/bean/NotificationMessageBean;":None,
+            "Lcom/tplink/mercusys/util/p;":{"f","a"},
+            "Lcom/tplink/mercusys/component/notification/repository/NotificationRepository;":None
+          }
+          found=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(dp.read_bytes())
+            for c in d.get_classes():
+              names=targets.get(c.get_name(),"__missing__")
+              if names=="__missing__": continue
+              for m in c.get_methods():
+                if names is not None and m.get_name() not in names: continue
+                if m.get_code() is None: continue
+                ins=[]; off=0
+                for i in m.get_code().get_bc().get_instructions():
+                  ins.append({"offset":off,"op":i.get_name(),"out":i.get_output()})
+                  off+=i.get_length()
+                found.append({"class":c.get_name(),"method":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins})
+          # Also capture all direct references to U9 and NotificationMessageBean construction/parcelling.
+          refs=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(dp.read_bytes())
+            for c in d.get_classes():
+              for m in c.get_methods():
+                if m.get_code() is None: continue
+                ins=[]; off=0
+                for i in m.get_code().get_bc().get_instructions():
+                  out=i.get_output()
+                  if "NotificationMessageBean" in out or "NotificationClickActivity;->U9" in out or "notification_message" in out or "notification_data" in out:
+                    refs.append({"class":c.get_name(),"method":m.get_name(),"descriptor":m.get_descriptor(),"offset":off,"op":i.get_name(),"out":out})
+                  off+=i.get_length()
+          result={"methods":found,"references":refs}
+          Path("output/notification-intent-deserialization.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[]
+          for m in found:
+            lines += [f"\n### {m['class']}->{m['method']}{m['descriptor']}"]
+            lines += [f"{i['offset']:04d} {i['op']:<20} {i['out']}" for i in m["instructions"]]
+          lines += ["\n### REFERENCES"]
+          lines += [json.dumps(x,ensure_ascii=False) for x in refs]
+          Path("output/notification-intent-deserialization.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:12000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-intent-deserialization
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
