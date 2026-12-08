@@ -1,0 +1,86 @@
+name: MC210 snapshot query callgraph and runtime arguments
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-snapshot-query-runtime-arguments.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile and trace complete snapshot query callgraph
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=[
+            "Lqz0/xg;->vc(JJII)", "Lqz0/xg;->", "Lqz0/gh;->X3(JJII)",
+            "Lqz0/gh;->Y3(JJIILjava/lang/String;Ljava/lang/String;)",
+            "SnapshotPlaybackFilter;-><init>", "SEARCH_SEARCH_SNAPSHOT",
+            "PlaybackHubRepository", "DetectionList", "SnapshotPlaybackItem",
+            "setStartIndex", "setEndIndex", "getStartIndex", "getEndIndex"
+          ]
+          hits=[]; selected={}
+          for p in files:
+            lines=p.read_text(errors="ignore").splitlines()
+            rel=str(p.relative_to(root)).replace("\\","/")
+            current=""
+            for i,line in enumerate(lines):
+              if line.startswith(".method "): current=line.strip()
+              if any(n in line for n in needles):
+                hits.append({"file":rel,"method":current,"line":i+1,
+                  "text":line.strip(),"context":lines[max(0,i-45):min(len(lines),i+65)]})
+                selected[rel]=p
+          # Include the complete query generator, repository facade, and all discovered callers.
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            if any(k in rel for k in [
+              "/qz0/gh.smali","/qz0/xg.smali","/SnapshotPlaybackFilter.smali",
+              "/DetectionList.smali","/SnapshotPlaybackItem.smali",
+              "/PlaybackHubRepository","/hz0/wh.smali"
+            ]):
+              selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "smali_file_count":len(files),"selected_file_count":len(selected),"hits":hits}
+          Path("output/snapshot-query-callgraph.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          out_lines=[]
+          for h in hits:
+            out_lines += [f'{h["file"]}::{h["method"]}',f'L{h["line"]}: {h["text"]}']
+            out_lines += ["  "+x.strip() for x in h["context"]]
+          Path("output/snapshot-query-callgraph.txt").write_text("\n".join(out_lines)+"\n",encoding="utf-8")
+          print("\n".join(out_lines[:30000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-snapshot-query-callgraph
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
