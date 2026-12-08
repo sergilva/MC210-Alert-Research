@@ -57,7 +57,7 @@ jobs:
                       if "packed-switch" not in text and "sparse-switch" not in text: return
                       labels={}
                       for i,line in enumerate(body):
-                          m=re.search(r"(:pswitch_[[A-Za-z0-9_$.-]+$.-]+|:sswitch_[[A-Za-z0-9_$.-]+$.-]+)",line.strip())
+                          m=re.search(r"(:pswitch_[\w$.-]+|:sswitch_[\w$.-]+)",line.strip())
                           if m and i+1<len(body):
                               # label offsets are recorded below from payload entries
                               pass
@@ -67,14 +67,14 @@ jobs:
                               base=int(m.group(1),0)
                               j=i+1
                               while j<len(body) and ".end packed-switch" not in body[j]:
-                                  q=re.search(r"(:pswitch_[[A-Za-z0-9_$.-]+$.-]+)",body[j])
+                                  q=re.search(r"(:pswitch_[\w$.-]+)",body[j])
                                   if q: labels[base]=q.group(1); base+=1
                                   j+=1
                           m=re.search(r"[.]sparse-switch",line)
                           if m:
                               j=i+1
                               while j<len(body) and ".end sparse-switch" not in body[j]:
-                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)\s+->\s+(:sswitch_[[A-Za-z0-9_$.-]+$.-]+)",body[j])
+                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)\s+->\s+(:sswitch_[\w$.-]+)",body[j])
                                   if q: labels[int(q.group(1),0)]=q.group(2)
                                   j+=1
                       switches=[]
