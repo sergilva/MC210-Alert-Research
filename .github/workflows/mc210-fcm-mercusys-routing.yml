@@ -1,0 +1,108 @@
+name: MC210 FCM Mercusys routing and event payload trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-fcm-mercusys-routing.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX and manifest
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace Mercusys notification routing and payload fields
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from androguard.core.apk import APK
+          from pathlib import Path
+          import json
+          dexes=[(p,DEX(p.read_bytes())) for p in sorted(Path("work").glob("classes*.dex"))]
+          classes={}
+          for p,d in dexes:
+              for c in d.get_classes():
+                  classes[c.get_name()]={"dex":p.name,"class":c,"super":c.get_superclassname() or ""}
+          def ancestors(name):
+              out=[]; seen=set()
+              while name in classes and name not in seen:
+                  seen.add(name); s=classes[name]["super"]; out.append(s); name=s
+              return out
+          # Include Firebase service subclasses, the Mercusys utility predicate, all its call sites,
+          # the concrete camera notification handler, and all CloudMessageBean variants.
+          targets=set()
+          for n,v in classes.items():
+              if "Lcom/google/firebase/messaging/FirebaseMessagingService;" in ancestors(n):
+                  targets.add(n)
+              if n in ("Lcom/tplink/mercusys/util/p;","Lgm1/f;","Lgm1/a;"):
+                  targets.add(n)
+              if "CloudMessageBean;" in n or "NotificationMessageBean;" in n:
+                  targets.add(n)
+          refs=set()
+          for n,v in classes.items():
+              for m in v["class"].get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  for ins in code.get_bc().get_instructions():
+                      o=ins.get_output()
+                      if "Lcom/tplink/mercusys/util/p;->h(" in o or "AppFirebaseMessagingService" in o or "FirebaseMessagingService" in o:
+                          refs.add(n); break
+          targets |= refs
+          rows=[]
+          for n in sorted(targets):
+              if n not in classes: continue
+              v=classes[n]
+              for m in v["class"].get_methods():
+                  code=m.get_code(); ins=[]
+                  if code:
+                      off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                  rows.append({"dex":v["dex"],"class":n,"super":v["super"],"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"instructions":ins})
+          manifest=[]
+          apk=APK("work/base.apk")
+          root=apk.get_android_manifest_xml()
+          for svc in root.xpath(".//service"):
+              name=svc.get("{http://schemas.android.com/apk/res/android}name")
+              actions=[x.get("{http://schemas.android.com/apk/res/android}name") for x in svc.xpath("./intent-filter/action")]
+              if any(a and ("MESSAGING_EVENT" in a or "messaging" in a.lower()) for a in actions) or (name and "Firebase" in name):
+                  manifest.append({"service":name,"actions":actions})
+          data={"manifest_services":manifest,"classes":[{"class":n,"dex":v["dex"],"super":v["super"],"ancestors":ancestors(n)} for n,v in classes.items() if n in targets],"methods":rows}
+          Path("output/fcm-mercusys-routing.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=["MANIFEST FIREBASE SERVICES:",json.dumps(manifest,ensure_ascii=False,indent=2)]
+          for m in rows:
+              lines.append(f"\\n### {m['dex']} {m['class']} extends {m['super']} -> {m['method']}{m['descriptor']}")
+              lines += [f"{i['offset']:04d} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          Path("output/fcm-mercusys-routing.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+          print("\\n".join(lines)[:1000000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-fcm-mercusys-routing
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
