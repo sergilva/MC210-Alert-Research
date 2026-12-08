@@ -28,3 +28,5 @@ jobs:
           name: mc210-alert-poc-debug-apk
           path: mc210-alert-poc/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Rebuild after adding the notification listener service and manifest registration.
