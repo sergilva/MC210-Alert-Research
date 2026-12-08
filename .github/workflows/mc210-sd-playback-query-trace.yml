@@ -1,0 +1,82 @@
+name: MC210 SD playback event query trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-sd-playback-query-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace playback repository and response parsing
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          dexes=[DEX(p.read_bytes()) for p in sorted(Path("work").glob("classes*.dex"))]
+          repo_tokens=("PlayBackRepository","PlayBackBaseRepository","PlaybackHubRepository","SdCardRepository")
+          model_tokens=("SnapshotBean","SnapshotPlaybackItem","ChnEvent","DetectionList","parseSnapshotPlaybackItems")
+          method_tokens=("getDetectionList","getSnapshotEnable","getFileId","getStartTime","getEndTime","getEventTime","getRecord")
+          rows=[]
+          for d in dexes:
+            for c in d.get_classes():
+              cn=c.get_name()
+              class_match=any(t in cn for t in repo_tokens+model_tokens)
+              for m in c.get_methods():
+                code=m.get_code()
+                if not code: continue
+                ins=[]; hits=set(); string_consts=[]
+                for x in code.get_bc().get_instructions():
+                  o=x.get_output()
+                  for t in repo_tokens+model_tokens+method_tokens:
+                    if t in o: hits.add(t)
+                  if x.get_name().startswith("const-string") and '"' in o:
+                    string_consts.append(o)
+                  ins.append({"offset":len(ins),"op":x.get_name(),"out":o})
+                caller_match=bool(hits.intersection(repo_tokens+model_tokens))
+                if class_match or caller_match:
+                  rows.append({"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),
+                    "hits":sorted(hits),"strings":string_consts,"instructions":ins})
+          data={"selected_methods":len(rows),"methods":rows}
+          Path("output/sd-playback-query-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Selected methods: {len(rows)}"]
+          for r in rows:
+            lines.append(f"\n### {r['class']} -> {r['method']}{r['descriptor']} | {','.join(r['hits'])}")
+            if r["strings"]: lines.append("STRINGS: "+" | ".join(r["strings"]))
+            lines += [f"{i['offset']:04d} {i['op']:<22} {i['out']}" for i in r["instructions"]]
+          Path("output/sd-playback-query-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines)[:1000000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-playback-query-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
