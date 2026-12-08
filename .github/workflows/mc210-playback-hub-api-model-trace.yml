@@ -1,0 +1,74 @@
+name: MC210 playback hub API and model path trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-playback-hub-api-model-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace playback hub interfaces, lambdas and callers
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          dexes=[DEX(p.read_bytes()) for p in sorted(Path("work").glob("classes*.dex"))]
+          classes={}
+          for d in dexes:
+              for c in d.get_classes(): classes[c.get_name()]=c
+          targets=("Lcom/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository;","Llz0/a;","Lcz0/b5;","Lcz0/c5;","Lcz0/d5;","Lcz0/j4;","Lcom/tplink/libtapocameranetwork/model/DetectionList;","Lcom/tplink/libtapocameranetwork/model/SnapshotPlaybackItem;","Lcom/tplink/libtpmediaother/database/model/SnapshotBean;")
+          rows=[]
+          for cn,c in classes.items():
+              for m in c.get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  ins=[(x.get_name(),x.get_output()) for x in code.get_bc().get_instructions()]
+                  refs="\n".join(out for _,out in ins)
+                  # Include all target class methods and any callers/references to H8/K8/API interface methods or snapshot construction.
+                  relevant=any(t in cn for t in targets) or any(t in refs for t in targets) or "PlaybackHubRepository;->H8" in refs or "PlaybackHubRepository;->K8" in refs
+                  if relevant:
+                      rows.append({"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),
+                                   "instructions":[{"op":op,"out":out} for op,out in ins]})
+          data={"class_count":len(classes),"class_name_hits":[n for n in classes if any(t.strip("L;") in n for t in ("PlaybackHubRepository","DetectionList","SnapshotPlaybackItem","SnapshotBean","MacTimeKey"))],"selected_methods":len(rows),"rows":rows}
+          Path("output/playback-hub-api-model-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Classes: {len(classes)}",f"Selected methods: {len(rows)}"]
+          for r in rows:
+              lines += ["",f"### {r['class']} -> {r['method']}{r['descriptor']}"]
+              lines += [f"{i['op']:<22} {i['out']}" for i in r["instructions"]]
+          Path("output/playback-hub-api-model-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("Classes:",len(classes),"selected methods:",len(rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-hub-api-model-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
