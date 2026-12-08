@@ -1,0 +1,112 @@
+name: MC210 notification detail API trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-notification-detail-api.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace notification detail repository and model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          dexes=[(p,DEX(p.read_bytes())) for p in sorted(Path("work").glob("classes*.dex"))]
+          classes={}
+          for p,d in dexes:
+              for c in d.get_classes():
+                  classes[c.get_name()]={"dex":p.name,"class":c}
+          prefixes=(
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/repository/TCMessagePushRepository;",
+            "Lcom/tplink/cloud/bean/push/NotificationMsgBean;",
+            "Lcom/tplink/libcloud/bean/NotificationMsgAttachmentBean;",
+            "Lcom/tplink/cloud/bean/push/params/NotificationMsgIdListParams;",
+            "Lcom/tplink/cloud/bean/push/params/NotificationMsgIdParams;",
+            "Lcom/tplink/cloud/bean/push/params/NotificationParams;",
+            "Lcom/tplink/libcloud/bean/NotificationMsgCacheBean;",
+            "Lcom/tplink/libtpnetwork_tapo/enumerate/EnumNotificationMsgType;"
+          )
+          # Collect methods in the key classes, plus classes directly referenced by repository methods.
+          selected=set(n for n in classes if n.startswith(prefixes))
+          repo=classes.get("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/repository/TCMessagePushRepository;")
+          refs=set()
+          if repo:
+              for m in repo["class"].get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  for x in code.get_bc().get_instructions():
+                      for ref in re.findall(r"L[^;]+;",x.get_output()):
+                          if ref in classes: refs.add(ref)
+          selected |= refs
+          rows=[]
+          for n in sorted(selected):
+              v=classes[n]
+              for m in v["class"].get_methods():
+                  code=m.get_code(); ins=[]; off=0
+                  if code:
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()})
+                          off+=x.get_length()
+                  rows.append({"dex":v["dex"],"class":n,"method":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins})
+          # Find every method in the APK that invokes repository detail methods or uses notification attachment models.
+          callers=[]
+          for n,v in classes.items():
+              for m in v["class"].get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  ins=[]; off=0; relevant=False
+                  for x in code.get_bc().get_instructions():
+                      o=x.get_output()
+                      if "TCMessagePushRepository;" in o or "NotificationMsgIdListParams;" in o or "NotificationMsgAttachmentBean;" in o:
+                          relevant=True
+                      if relevant: ins.append({"offset":off,"op":x.get_name(),"out":o})
+                      off+=x.get_length()
+                  if relevant:
+                      callers.append({"dex":v["dex"],"class":n,"method":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins})
+          data={"class_count":len(classes),"selected_class_count":len(selected),"selected_classes":sorted(selected),"methods":rows,"callers":callers}
+          Path("output/notification-detail-api.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Classes: {len(classes)} | selected classes: {len(selected)} | caller methods: {len(callers)}","SELECTED CLASSES: "+", ".join(sorted(selected))]
+          for m in rows:
+              lines.append(f"\n### {m['dex']} {m['class']} -> {m['method']}{m['descriptor']}")
+              lines += [f"{i['offset']:04d} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          for m in callers:
+              lines.append(f"\n### CALLER {m['dex']} {m['class']} -> {m['method']}{m['descriptor']}")
+              lines += [f"{i['offset']:04d} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          Path("output/notification-detail-api.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines)[:1000000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-detail-api
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
