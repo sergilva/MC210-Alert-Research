@@ -36,7 +36,8 @@ public final class MainActivity extends Activity {
         root.addView(note);
 
         deviceId = field(root, "Device ID da MC210", "Introduz o identificador do dispositivo");
-        deviceType = field(root, "Device type", "Valor exacto do tipo de dispositivo");
+        deviceType = field(root, "Device type", "MER.IPCAMERA");
+        deviceType.setText("MER.IPCAMERA");
         eventTime = field(root, "Timestamp do evento (ms)", "Vazio = hora actual", InputType.TYPE_CLASS_NUMBER);
 
         TextView typeLabel = new TextView(this);
@@ -98,7 +99,7 @@ public final class MainActivity extends Activity {
         intent.putExtra("time", timestamp);
         intent.putExtra("deviceId", id);
         intent.putExtra("deviceType", deviceType.getText().toString().trim());
-        intent.putExtra("hasCloudVideo", false);
+        intent.putExtra("hasCloudVideo", "false");
         intent.putExtra("record_id", "-1");
         intent.putExtra("chnId", "0");
         intent.putExtra("category", "camera");
