@@ -1,0 +1,91 @@
+name: MC210 pagination state object trace
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-pagination-state-object.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and trace pagination state
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          targets=("Liz0/l;","Liz0/l")
+          hits=[]; selected={}
+          needles=("Liz0/l;-><init>","Liz0/l;->a()I","Liz0/l;->b()I",
+                   "Liz0/l;->","Liz0/l;")
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            is_state=("Liz0/l" in rel and p.name.endswith(".smali"))
+            if is_state:selected[rel]=p
+            method=""
+            for i,line in enumerate(lines):
+              if line.startswith(".method "):method=line.strip()
+              if any(n in line for n in needles):
+                m=i
+                while m>=0 and not lines[m].startswith(".method "):m-=1
+                e=i
+                while e<len(lines) and not lines[e].startswith(".end method"):e+=1
+                hits.append({"file":rel,"method":method,"line":i+1,"text":line.strip(),
+                  "body":"\n".join(lines[m:e+1]) if m>=0 else ""})
+                selected[rel]=p
+          # Include the complete methods that call the two query-entry methods,
+          # and constructors/callers involving the pagination object.
+          query_needles=("Lhz0/wh;->va(JJII)","Lhz0/wh;->wa(JJIILjava/lang/String;Ljava/lang/String;)")
+          query_methods=[]
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            starts=[i for i,l in enumerate(lines) if l.startswith(".method ")]
+            for k,st in enumerate(starts):
+              en=starts[k+1] if k+1<len(starts) else len(lines)
+              body=lines[st:en]
+              if any(any(n in x for n in query_needles) for x in body):
+                query_methods.append({"file":rel,"start":st+1,"end":en,"body":"\n".join(body)})
+                selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "hits":hits,"query_methods":query_methods,"selected_files":list(selected)}
+          Path("output/pagination-state-trace.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/pagination-state-trace.txt").open("w",encoding="utf-8") as f:
+            for h in hits:f.write(f'### {h["file"]}::{h["method"]} L{h["line"]}\n{h["body"]}\n\n')
+            for m in query_methods:f.write(f'### QUERY {m["file"]}:{m["start"]}-{m["end"]}\n{m["body"]}\n\n')
+          print("pagination refs",len(hits),"query methods",len(query_methods),"selected",len(selected))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-pagination-state-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
