@@ -1,0 +1,84 @@
+name: MC210 snapshot query callers and pagination algorithm
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-snapshot-query-callers-pagination.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Trace callers and full pagination methods
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=["Lqz0/xg;->vc(JJII)","Lqz0/xg;->wc(JJIILjava/lang/String;Ljava/lang/String;)",
+                   "Lqz0/gh;->X3(JJII)","Lqz0/gh;->Y3(JJIILjava/lang/String;Ljava/lang/String;)",
+                   "PLAYBACK_SNAPSHOT_LIST","SEARCH_SEARCH_SNAPSHOT"]
+          hits=[]; methods={}; selected={}
+          for p in files:
+            try: lines=p.read_text(errors="ignore").splitlines()
+            except: continue
+            rel=str(p.relative_to(root)).replace("\\","/")
+            for i,line in enumerate(lines):
+              if any(n in line for n in needles[:4]):
+                m=i
+                while m>=0 and not lines[m].startswith(".method "):m-=1
+                e=i
+                while e<len(lines) and not lines[e].startswith(".end method"):e+=1
+                key=(rel,m)
+                if key not in methods:
+                  methods[key]={"file":rel,"method":lines[m] if m>=0 else "","start":m+1,"end":e+1,
+                                "body":"\n".join(lines[m:e+1]) if m>=0 else ""}
+                hits.append({"file":rel,"method":lines[m] if m>=0 else "","line":i+1,"invoke":line.strip()})
+                selected[rel]=p
+          for name in ["qz0/xg.smali","qz0/gh.smali","com/tplink/libtapocameraapi/repo/playback/PlayBackBaseRepository.smali",
+                       "com/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository.smali"]:
+            for p in files:
+              rel=str(p.relative_to(root)).replace("\\","/")
+              if rel.endswith(name): selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "hits":hits,"methods":list(methods.values()),"selected_files":list(selected)}
+          Path("output/snapshot-query-callers-pagination.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/snapshot-query-callers-pagination.txt").open("w",encoding="utf-8") as f:
+            for m in report["methods"]:
+              f.write(f'### {m["file"]} {m["method"]} ({m["start"]}-{m["end"]})\n{m["body"]}\n\n')
+            for h in hits:f.write(f'CALL {h["file"]}::{h["method"]} L{h["line"]} {h["invoke"]}\n')
+          print("call sites",len(hits),"unique caller methods",len(methods))
+          for h in hits:print(h["file"],h["method"],h["line"],h["invoke"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-snapshot-query-callers-pagination
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
