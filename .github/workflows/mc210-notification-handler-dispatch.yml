@@ -1,0 +1,74 @@
+name: MC210 notification handler base and Firebase dispatch trace
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-handler-dispatch.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install decoding tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+      - name: Verify and decode
+        run: |
+          set -euo pipefail
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          test -n "$APKM"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Extract dispatch chain and channel mapping
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          exact=[
+            "gm1/a.smali","gm1/f.smali","fh/c.smali",
+            "com/tplink/mercusys/component/notification/AppFirebaseMessagingService.smali",
+            "com/tplink/mercusys/component/notification/view/NotificationClickActivity.smali",
+            "com/tplink/apps/network/notification/a.smali",
+            "com/tplink/iot/view/notification/a2.smali",
+            "com/google/firebase/messaging/CommonNotificationBuilder.smali",
+            "com/google/firebase/messaging/DisplayNotification.smali"
+          ]
+          selected={}
+          for p in root.rglob("*.smali"):
+            rel=str(p.relative_to(root))
+            if any(rel.endswith(x) for x in exact):
+              selected[rel]=p.read_text(errors="replace")
+          needles=("Lfh/c;->h(","Lgm1/a;->","Lgm1/f;->","notification.CLICK",
+                   "fcm_fallback_notification_channel","CAMERA_MOTION","CAMERA_PERSON_DETECTED",
+                   "NotificationClickActivity","PendingIntent;->getActivity(",
+                   "setContentIntent(","createNotificationChannel(")
+          contexts=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            rel=str(p.relative_to(root))
+            if any(n in s for n in needles):
+              selected[rel]=s
+              lines=s.splitlines()
+              for i,line in enumerate(lines):
+                if any(n in line for n in needles):
+                  contexts.append({"file":rel,"line":i+1,"context":"\n".join(lines[max(0,i-45):min(len(lines),i+85)])})
+          for rel,s in selected.items():
+            dest=out/"selected"/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_text(s)
+          (out/"contexts.json").write_text(json.dumps(contexts,indent=2))
+          (out/"summary.txt").write_text("Selected classes: "+str(len(selected))+"\n"+"\n".join(selected.keys())+"\nContexts: "+str(len(contexts))+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-handler-dispatch
+          path: audit-out/
