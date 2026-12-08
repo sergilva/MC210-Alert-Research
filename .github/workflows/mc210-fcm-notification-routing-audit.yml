@@ -1,0 +1,96 @@
+name: MC210 FCM notification routing and click-intent call graph
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-fcm-notification-routing-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and decode APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and trace notification routing
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=[
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;",
+            "Lcom/tplink/mercusys/component/notification/bean/NotificationMessageBean;",
+            "Lcom/tplink/iot/view/notification/a2;->b(",
+            "Lcom/tplink/iot/view/notification/a2;->g(",
+            "notification.CLICK",
+            "CAMERA_MOTION","CAMERA_PERSON_DETECTED","CAMERA_PERSON_ENHANCED",
+            "Lgm1/f;","AppFirebaseMessagingService",
+            "Lcom/tplink/apps/network/notification/a;->",
+            "fcm_event_time","fcm_device_id"
+          ]
+          hits=[]; selected={}
+          wanted_prefixes=("Lgm1/","Lfh/","Lcom/tplink/mercusys/component/notification/",
+                           "Lcom/tplink/apps/network/notification/",
+                           "Lcom/tplink/iot/view/notification/",
+                           "Lcom/tplink/iot/firebase/",
+                           "Lcom/tplink/apps/network/notification/")
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            relevant=rel.startswith(("smali/","smali_classes"))
+            for i,line in enumerate(lines):
+              if any(n in line for n in needles):
+                st=i
+                while st>=0 and not lines[st].startswith(".method "): st-=1
+                en=i
+                while en<len(lines) and not lines[en].startswith(".end method"): en+=1
+                sig=lines[st] if st>=0 else ""
+                body="\n".join(lines[st:en+1]) if st>=0 else line
+                hits.append({"file":rel,"line":i+1,"signature":sig,"match":line.strip(),"method":body})
+            if relevant and (rel.startswith(wanted_prefixes) or p.name in (
+              "AppFirebaseMessagingService.smali","TapoFirebaseMessagingService.smali")):
+              # Keep only concrete classes likely to participate in FCM or click routing.
+              if any(x in rel for x in ("Lgm1","Lfh","mercusys/component/notification",
+                  "apps/network/notification","iot/view/notification","iot/firebase",
+                  "AppFirebaseMessagingService")):
+                if p.stat().st_size < 500000:
+                  selected[rel]=p.read_text(errors="ignore")
+          out=Path("output/classes")
+          for rel,body in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(body,encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "smali_files_scanned":len(files),"hit_count":len(hits),"hits":hits,
+                  "selected_files":list(selected)}
+          Path("output/fcm-notification-routing.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/fcm-notification-routing.txt").open("w",encoding="utf-8") as f:
+            f.write(f"SCANNED: {len(files)}\nHITS: {len(hits)}\nSELECTED: {len(selected)}\n\n")
+            for h in hits:
+              f.write(f'### {h["file"]}:{h["line"]} {h["signature"]}\n{h["match"]}\n{h["method"]}\n\n')
+          print("scanned",len(files),"hits",len(hits),"selected",len(selected))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-fcm-notification-routing
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
