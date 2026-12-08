@@ -1,0 +1,113 @@
+name: MC210 playback API lambda and endpoint trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-playback-api-lambda-trace.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace playback lambdas and API methods
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          dexes=[DEX(p.read_bytes()) for p in sorted(Path("work").glob("classes*.dex"))]
+          classes={}
+          for d in dexes:
+            for c in d.get_classes(): classes[c.get_name()]=c
+          def methods(c):
+            for m in c.get_methods():
+              code=m.get_code()
+              if not code: continue
+              ins=[(x.get_name(),x.get_output()) for x in code.get_bc().get_instructions()]
+              yield m,ins
+          playback="Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;"
+          wh="Lhz0/wh;"
+          relevant={"M7","Mc","jd"}
+          # Identify all hz0.wh wrapper methods called by PlayBackRepository, plus the
+          # three playback methods already isolated in the previous trace.
+          wrappers=set()
+          for m,ins in methods(classes[playback]):
+            for op,out in ins:
+              mm=re.search(r"Lhz0/wh;->([A-Za-z0-9_$]+)\\(",out)
+              if mm: wrappers.add(mm.group(1))
+          wrappers |= relevant
+          helper=set()
+          for m,ins in methods(classes[wh]):
+            if m.get_name() not in wrappers: continue
+            for op,out in ins:
+              mm=re.search(r"(Lhz0/[A-Za-z0-9_$]+;)-><init>",out)
+              if mm: helper.add(mm.group(1))
+          # Include classes referenced by each helper's invoke instructions; these
+          # are the request lambdas, API interfaces, and response/model types.
+          second=set()
+          for cn in list(helper):
+            c=classes.get(cn)
+            if not c: continue
+            for m,ins in methods(c):
+              for op,out in ins:
+                mm=re.search(r"(L[0-9A-Za-z_$/]+;)->",out)
+                if mm and mm.group(1) not in (cn,"Ljava/lang/Object;"):
+                  second.add(mm.group(1))
+          selected=set(helper)|second|{wh,playback}
+          # Include model types with playback-related names even if only referenced
+          # through generic JSON conversion.
+          for cn in classes:
+            if any(t in cn.lower() for t in ("playback","snapshot","recordevent","recordlist","eventlist")):
+              if cn.startswith(("Lcom/tplink/libtapocameranetwork/","Lcom/tplink/libtapocameraapi/")):
+                selected.add(cn)
+          rows=[]
+          for cn in sorted(selected):
+            c=classes.get(cn)
+            if not c: continue
+            for m,ins in methods(c):
+              strings=[out for op,out in ins if op.startswith("const-string")]
+              rows.append({"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),
+                           "strings":strings,"instructions":[{"op":op,"out":out} for op,out in ins]})
+          data={"playback_wrapper_methods":sorted(wrappers),"lambda_classes":sorted(helper),
+                "referenced_classes":sorted(second),"selected_methods":len(rows),"methods":rows}
+          Path("output/playback-api-lambda-trace.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Wrappers: {sorted(wrappers)}",f"Lambda classes: {sorted(helper)}",
+                 f"Referenced classes: {sorted(second)}",f"Selected methods: {len(rows)}"]
+          for r in rows:
+            lines.append(f"\\n### {r['class']} -> {r['method']}{r['descriptor']}")
+            if r["strings"]: lines.append("STRINGS: "+" | ".join(r["strings"]))
+            lines += [f"{i['op']:<22} {i['out']}" for i in r["instructions"]]
+          Path("output/playback-api-lambda-trace.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+          print("\\n".join(lines)[:1000000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-api-lambda-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
