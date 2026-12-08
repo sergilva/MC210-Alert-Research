@@ -1,0 +1,97 @@
+name: MC210 notification center playback bridge trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-notification-center-playback-bridge.yml"
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace notification to playback bridge
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          dexes=[(p,DEX(p.read_bytes())) for p in sorted(Path("work").glob("classes*.dex"))]
+          selected=(
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/repository/TCMessagePushRepository;",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/mercusys_message_center/",
+            "Lcom/tplink/mercusys/component/notification/",
+            "Lcom/tplink/mercusys/util/p;",
+            "Lcom/tplink/libtpnetwork_tapo/firebase/model/CloudMessageBean;",
+            "Lcom/tplink/iot/view/notification/a2;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/iot/Utils/NotificationUtils;",
+            "Lcom/tplink/libcloud/bean/NotificationMsgAttachmentBean;",
+            "Lcom/tplink/libtpmediaother/database/model/SnapshotBean;",
+            "Lpc1/",
+            "Lrc1/",
+            "Lwn/"
+          )
+          keys=("recordIndex","record_id","relatedEventId","extData","deviceId","eventTime",
+                "notificationId","attachments","fileId","file_id","startTime","endTime",
+                "GetDownloadParams","SnapshotBean","PlaybackClipPlayViewModel","DownloadBean",
+                "pageRecentNotifications","MessageCenterMercusysApi")
+          out=[]; fields={}; annotations=[]
+          for p,d in dexes:
+            for c in d.get_classes():
+              name=c.get_name()
+              if any(x in name for x in ("NotificationMsgMtBean;","NotificationRequestParams;","DeviceInfoBean;","NotificationMsgAttachmentBean;","CloudMessageBean;","SnapshotBean;")):
+                fields[name]=[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]
+              if not any(x in name for x in selected): continue
+              for m in c.get_methods():
+                code=m.get_code()
+                if not code: continue
+                ins=[]; hits=set(); off=0
+                for x in code.get_bc().get_instructions():
+                  o=x.get_output()
+                  if any(k in o for k in keys): hits.update(k for k in keys if k in o)
+                  ins.append({"offset":off,"op":x.get_name(),"out":o})
+                  off+=x.get_length()
+                if hits or any(x in name for x in selected[:9]):
+                  out.append({"dex":p.name,"class":name,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"hits":sorted(hits),"instructions":ins})
+          data={"selected_method_count":len(out),"model_fields":fields,"methods":out}
+          Path("output/notification-center-playback-bridge.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"Selected methods: {len(out)}","\nMODEL FIELDS:"]
+          for n,fs in fields.items(): lines.append(n+" :: "+", ".join(x["name"]+":"+x["type"] for x in fs))
+          for m in out:
+            lines.append(f"\n### {m['dex']} {m['class']} -> {m['method']}{m['descriptor']} | {','.join(m['hits'])}")
+            lines += [f"{i['offset']:04d} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          Path("output/notification-center-playback-bridge.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines)[:1000000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-center-playback-bridge
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
