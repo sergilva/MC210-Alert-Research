@@ -1,0 +1,65 @@
+name: MC210 notification enum and compatibility exact audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-enum-exact-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+      - name: Decode verified APK
+        run: |
+          set -euo pipefail
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          test -n "$APKM"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Extract full compatibility and enum source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          targets=[
+            "com/tplink/mercusys/util/p.smali",
+            "com/tplink/libtpnetwork/TPEnum/EnumMsgSubscribeType.smali",
+            "com/tplink/libiotcloud/enumerate/EnumMsgSubscribeType.smali",
+            "com/tplink/mercusys/component/notification/bean/NotificationMessageBean.smali",
+            "com/tplink/mercusys/component/notification/view/NotificationClickActivity.smali"
+          ]
+          for suffix in targets:
+            matches=[p for p in root.rglob(Path(suffix).name) if str(p).endswith(suffix)]
+            for p in matches:
+              rel=str(p.relative_to(root)); dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+              s=p.read_text(errors="replace"); dest.write_text(s)
+          report=[]
+          for p in (out).rglob("*.smali"):
+            s=p.read_text(errors="replace"); lines=s.splitlines(); start=None
+            for i,l in enumerate(lines):
+              if l.startswith(".method "): start=i
+              elif l.startswith(".end method") and start is not None:
+                block="\n".join(lines[start:i+1])
+                report.append({"file":str(p.relative_to(out)),"method":lines[start],"body":block[:50000]})
+                start=None
+          (out/"all-methods.json").write_text(json.dumps(report,indent=2))
+          (out/"summary.txt").write_text(f"Extracted smali files: {len(list(out.rglob('*.smali')))}\nMethods: {len(report)}\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-enum-exact-audit
+          path: audit-out/
