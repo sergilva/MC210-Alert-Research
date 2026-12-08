@@ -14,13 +14,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: apktool/apktool-action@v1
-        with:
-          apktool-version: "2.9.3"
+      - name: Install decoding tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
       - name: Verify and decode
         run: |
           set -euo pipefail
@@ -35,7 +33,7 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re, json
+          import json
           root=Path("work/decoded")
           out=Path("audit-out"); out.mkdir()
           targets=[
@@ -49,14 +47,11 @@ jobs:
             rel=str(p.relative_to(root))
             if any(rel.endswith(x) for x in targets):
               selected[rel]=p.read_text(errors="replace")
-          # Find every class containing actual notification posting or content-intent wiring.
           needles=("->setContentIntent(","->notify(","NotificationManagerCompat;->notify","PendingIntent;->getActivity(")
           for p in root.rglob("*.smali"):
             s=p.read_text(errors="replace")
             if any(n in s for n in needles):
-              rel=str(p.relative_to(root))
-              selected[rel]=s
-          (out/"selected").mkdir()
+              selected[str(p.relative_to(root))]=s
           for rel,s in selected.items():
             dest=out/"selected"/rel
             dest.parent.mkdir(parents=True,exist_ok=True)
@@ -66,12 +61,9 @@ jobs:
             lines=s.splitlines()
             for i,line in enumerate(lines):
               if any(n in line for n in needles) or any(x in line for x in ("CAMERA_MOTION","CAMERA_PERSON_DETECTED","CAMERA_PERSON_ENHANCED","TapoFirebaseMessagingService;->t","NotificationClickActivity")):
-                start=max(0,i-35); end=min(len(lines),i+65)
-                report.append({"file":rel,"line":i+1,"context":"\n".join(lines[start:end])})
+                report.append({"file":rel,"line":i+1,"context":"\n".join(lines[max(0,i-35):min(len(lines),i+65)])})
           (out/"contexts.json").write_text(json.dumps(report,indent=2))
-          (out/"summary.txt").write_text(
-            "Selected classes: "+str(len(selected))+"\n"+
-            "\n".join(selected.keys())+"\n\nContexts: "+str(len(report))+"\n")
+          (out/"summary.txt").write_text("Selected classes: "+str(len(selected))+"\n"+"\n".join(selected.keys())+"\n\nContexts: "+str(len(report))+"\n")
           PY
       - uses: actions/upload-artifact@v4
         with:
