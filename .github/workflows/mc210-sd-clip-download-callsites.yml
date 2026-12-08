@@ -1,0 +1,89 @@
+name: MC210 SD clip download callsite audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-sd-clip-download-callsites.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Disassemble and trace exact callsites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded")
+          files=list(root.rglob("*.smali"))
+          needles=(
+            "PlayBackClipViewModel;->x2(","PlayBackClipViewModel;->y2(",
+            "PlayBackClipViewModel;->","VideoDownloadManager;->h(",
+            "SetDownloadPlaybackRequest;","setDownloadPlayback(",
+            "GetDownloadRequest;","GetDownloadParams;","DOWNLOAD_VIDEO",
+            "DOWNLOAD_SNAPSHOT","SnapshotBean;","SnapshotPlaybackItem;"
+          )
+          hits=[]
+          chosen=set()
+          sd_files=[]
+          for p in files:
+            s=p.read_text(errors="ignore")
+            rel=str(p.relative_to(root))
+            if "/playback/sdvideo/" in rel or "/playback/sdvideo" in rel:
+              sd_files.append(p); chosen.add(p)
+            found=[n for n in needles if n.lower() in s.lower()]
+            if found:
+              chosen.add(p)
+              lines=s.splitlines()
+              excerpts=[]
+              for i,line in enumerate(lines):
+                if any(n.lower() in line.lower() for n in needles):
+                  excerpts.append({"line":i+1,"text":line.strip(),"context":lines[max(0,i-8):min(len(lines),i+14)]})
+              hits.append({"file":rel,"hits":found,"excerpts":excerpts})
+          out=Path("output/smali")
+          for p in sorted(chosen):
+            d=out/p.relative_to(root); d.parent.mkdir(parents=True,exist_ok=True)
+            d.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={
+            "apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "sd_playback_file_count":len(sd_files),
+            "selected_file_count":len(chosen),
+            "exact_callsite_hits":hits
+          }
+          Path("output/sd-clip-download-callsites.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          summary=[]
+          for h in hits:
+            summary.append(h["file"]+" :: "+", ".join(h["hits"]))
+            for e in h["excerpts"]:
+              summary.append("  L"+str(e["line"])+": "+e["text"])
+          Path("output/sd-clip-download-callsites.txt").write_text("\n".join(summary)+"\n",encoding="utf-8")
+          print("\n".join(summary[:12000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-download-callsites
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
