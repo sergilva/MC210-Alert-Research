@@ -1,0 +1,91 @@
+name: MC210 SD video playback and download path
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-sd-video-download-path.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Disassemble APK
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+      - name: Trace SD playback and video download commands
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded")
+          files=list(root.rglob("*.smali"))
+          exact=(
+            "VideoOnDemandCameraImpl.smali","TPLocalStreamingClient.smali",
+            "TPStreamingContext.smali","MediaStreamResponse.smali","MediaData.smali",
+            "StreamType.smali","SetStartPlaybackRequest.smali","SetStartPlaybackResponse.smali",
+            "SetDownloadPlaybackRequest.smali","SetDownloadPlaybackResponse.smali",
+            "GetRecordZoneListRequest.smali","GetRecordZoneListResponse.smali",
+            "GetDetectZoneListRequest.smali","GetDetectZoneListResponse.smali",
+            "VideoOnDemandClip.smali","VideoOnDemandCamera.smali",
+            "AbstractVideoOnDemandCamera.smali","VideoOnDemandCameraRequestInitializer.smali"
+          )
+          needles=(
+            "DOWNLOAD_VIDEO","DOWNLOAD_SNAPSHOT","setStartPlayback","setDownloadPlayback",
+            "SetStartPlaybackRequest","SetDownloadPlaybackRequest","GetRecordZoneListRequest",
+            "GetDetectZoneListRequest","TPStreamingContext","TPLocalStreamingClient",
+            "MediaStreamResponse","VideoOnDemandCameraImpl","GetDownloadParams",
+            "VideoDownloadManager","StreamType"
+          )
+          selected=set()
+          matches=[]
+          for p in files:
+            s=p.read_text(errors="ignore")
+            hits=[n for n in needles if n.lower() in s.lower()]
+            if p.name in exact or hits:
+              selected.add(p)
+              if hits: matches.append({"file":str(p.relative_to(root)),"hits":hits})
+          out=Path("output/smali")
+          for p in sorted(selected):
+            d=out/p.relative_to(root); d.parent.mkdir(parents=True,exist_ok=True)
+            d.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={
+            "apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "selected_file_count":len(selected),
+            "selected_files":[str(p.relative_to(root)) for p in sorted(selected)],
+            "callsite_matches":matches
+          }
+          Path("output/sd-video-download-trace.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          lines=[]
+          for m in matches:
+            lines.append(m["file"]+" :: "+", ".join(m["hits"]))
+          Path("output/sd-video-download-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-video-download-path
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
