@@ -1,0 +1,86 @@
+name: MC210 pagination continuation pipeline audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-pagination-continuation-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and decode APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and extract complete continuation call graph
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=[
+            "->tobeContinued()Ljava/lang/Boolean;",
+            "Liz0/l;->c(I)V","Liz0/l;->a()I","Liz0/l;->b()I",
+            "->va(JJII)","->wa(JJIILjava/lang/String;Ljava/lang/String;)",
+            "PlayBackBaseRepository;->T0(","PlayBackBaseRepository;->t0(",
+            "PlaybackHubRepository;->e8("
+          ]
+          target_classes={
+            "com/tplink/libtapocameraapi/repo/playback/PlayBackBaseRepository.smali",
+            "com/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository.smali"
+          }
+          found=[]; selected={}
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            starts=[i for i,l in enumerate(lines) if l.startswith(".method ")]
+            matched=False
+            for ix,st in enumerate(starts):
+              en=starts[ix+1] if ix+1<len(starts) else len(lines)
+              body=lines[st:en]
+              hits=[n for n in needles if any(n in line for line in body)]
+              if hits:
+                matched=True
+                found.append({"file":rel,"start":st+1,"end":en,"signature":lines[st],
+                              "hits":hits,"body":"\n".join(body)})
+            if matched or any(rel.endswith(x) for x in target_classes):
+              selected[rel]=p
+          # Include relevant complete class bodies for the two repository owners.
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "method_count":len(found),"methods":found,"selected_files":list(selected)}
+          Path("output/continuation-audit.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/continuation-audit.txt").open("w",encoding="utf-8") as f:
+            for m in found:
+              f.write(f'### {m["file"]}:{m["start"]}-{m["end"]} {m["signature"]}\n')
+              f.write("HITS: "+", ".join(m["hits"])+"\n"+m["body"]+"\n\n")
+          print("matched methods",len(found),"selected files",len(selected))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-pagination-continuation-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
