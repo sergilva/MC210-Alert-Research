@@ -1,0 +1,90 @@
+name: MC210 notification to snapshot download bridge audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-notification-download-bridge-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and decode APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Decode and trace notification snapshot download bridge
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=[
+            "->p5(J)L", "->x5()Ljava/util/List;", "->b7(",
+            "->x2(", "VideoDownloadManager;->h(",
+            "VideoDownloadManager;->t(", "SnapshotBean;",
+            "NotificationClickHandleEventActivity;",
+            "TapoPlaybackAndDownloadActivity;->ld(",
+            "->C8(Ljava/util/Calendar;",
+          ]
+          # Keep only complete methods with relevant references, not arbitrary line snippets.
+          hits=[]; selected={}
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            lines=p.read_text(errors="ignore").splitlines()
+            starts=[i for i,l in enumerate(lines) if l.startswith(".method ")]
+            matched=False
+            for ix,st in enumerate(starts):
+              en=starts[ix+1] if ix+1<len(starts) else len(lines)
+              body=lines[st:en]
+              found=[n for n in needles if any(n in line for line in body)]
+              if found:
+                matched=True
+                hits.append({"file":rel,"start":st+1,"end":en,"signature":lines[st],
+                             "needles":found,"body":"\n".join(body)})
+            if matched:
+              selected[rel]=p
+          # Include the central playback/viewmodel/manager classes in full for method ownership and context.
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            if any(s in rel for s in ("PlayBackControlViewModel.smali","PlayBackClipViewModel.smali",
+                                      "VideoDownloadManager.smali","NotificationClickHandleEventActivity.smali",
+                                      "TapoPlaybackAndDownloadActivity.smali","PlayBackControlNewViFragment.smali")):
+              selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+                  "method_count":len(hits),"methods":hits,"selected_files":list(selected)}
+          Path("output/notification-download-bridge.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          with Path("output/notification-download-bridge.txt").open("w",encoding="utf-8") as f:
+            for m in hits:
+              f.write(f'### {m["file"]}:{m["start"]}-{m["end"]} {m["signature"]}\n')
+              f.write("MATCHES: "+", ".join(m["needles"])+"\n"+m["body"]+"\n\n")
+          print("matched methods",len(hits),"selected files",len(selected))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-download-bridge
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
