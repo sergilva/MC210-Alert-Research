@@ -78,7 +78,14 @@ jobs:
               "Lcom/tplink/camera/tmp/view/cloudvideo/CVREventViewNewViHolder;",
               "Lbx/b;",
               "Lbx/j;",
-              "Lbx/k;"
+              "Lbx/k;",
+              "Lbx/h;",
+              "Lbx/i;",
+              "Ldv/a;",
+              "Ldv/b;",
+              "Lev/a;",
+              "Lev/b;",
+              "Lcom/tplink/hellotp/data/cvr/CVRSnapshotRepositoryImpl;"
               "Lcom/tplink/hellotp/features/device/detail/camera/cvr/KasaPlaybackViewModel;",
               "Lcom/tplink/libtapocameraapi/iprovider/kasa/common/iKasaCommonProvider;"
           )
