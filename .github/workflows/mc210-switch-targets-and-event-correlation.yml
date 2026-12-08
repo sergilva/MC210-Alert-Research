@@ -43,7 +43,20 @@ jobs:
           files=list(root.rglob("*.smali"))
           targets=[]
           selected=[]
-          patterns=("Lcom/tplink/iot/view/notification/a2;","Lcom/tplink/iot/view/notification/a2$a;")
+          patterns=(
+              "Lcom/tplink/iot/view/notification/a2;","Lcom/tplink/iot/view/notification/a2$a;",
+              "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+              "Lcom/tplink/iot/viewmodel/notification/NotificationClickViewModel;",
+              "Lcom/tplink/camera/tmp/view/cloudvideo/KasaPlaybackAndDownloadActivity;",
+              "Lcom/tplink/hellotp/features/device/detail/camera/cvr/b;",
+              "Lcom/tplink/libtapocameraapi/repo/CameraSettingRepository;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;",
+              "Lcom/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository;",
+              "Lcom/tplink/libtapocameranetwork/model/SnapshotPlaybackItem;",
+              "Lcom/tplink/libtapocameranetwork/model/DetectionList;"
+          )
           for p in files:
               s=p.read_text(errors="ignore")
               if any(x in s for x in patterns):
@@ -55,28 +68,38 @@ jobs:
                       if not method: return
                       text="\n".join(body)
                       if "packed-switch" not in text and "sparse-switch" not in text: return
-                      labels={}
+                      # Smali switch payloads are keyed by the data label; do not merge
+                      # payload tables from different switch instructions in one method.
+                      payloads={}
                       for i,line in enumerate(body):
-                          m=re.search(r"(:pswitch_[\w$.-]+|:sswitch_[\w$.-]+)",line.strip())
-                          if m and i+1<len(body):
-                              # label offsets are recorded below from payload entries
-                              pass
+                          m=re.search(r"^\\s*(:[ps]switch_data_[\\w$.-]+)\\s*$",line)
+                          if not m: continue
+                          data_label=m.group(1)
+                          j=i+1
+                          entries=[]
+                          base=None
+                          while j<len(body) and ".end " not in body[j]:
+                              pm=re.search(r"\\.packed-switch\\s+(0x[0-9a-fA-F]+|-?[0-9]+)",body[j])
+                              if pm:
+                                  base=int(pm.group(1),0)
+                              elif ".sparse-switch" in body[j]:
+                                  base="sparse"
+                              elif base=="sparse":
+                                  sm=re.search(r"(0x[0-9a-fA-F]+|-?[0-9]+)\\s+->\\s+(:[ps]switch_[\\w$.-]+)",body[j])
+                                  if sm: entries.append((int(sm.group(1),0),sm.group(2)))
+                              elif isinstance(base,int):
+                                  em=re.search(r"(:[ps]switch_[\\w$.-]+)",body[j])
+                                  if em:
+                                      entries.append((base,em.group(1)))
+                                      base+=1
+                              j+=1
+                          payloads[data_label]=dict(entries)
+                      switches=[]
                       for i,line in enumerate(body):
-                          m=re.search(r"[.]packed-switch\s+(0x[0-9a-fA-F]+|-?\\d+)",line)
-                          if m:
-                              base=int(m.group(1),0)
-                              j=i+1
-                              while j<len(body) and ".end packed-switch" not in body[j]:
-                                  q=re.search(r"(:pswitch_[\w$.-]+)",body[j])
-                                  if q: labels[base]=q.group(1); base+=1
-                                  j+=1
-                          m=re.search(r"[.]sparse-switch",line)
-                          if m:
-                              j=i+1
-                              while j<len(body) and ".end sparse-switch" not in body[j]:
-                                  q=re.search(r"(0x[0-9a-fA-F]+|-?\\d+)\s+->\s+(:sswitch_[\w$.-]+)",body[j])
-                                  if q: labels[int(q.group(1),0)]=q.group(2)
-                                  j+=1
+                          sm=re.search(r"(?:packed|sparse)-switch\\s+[^,]+,\\s*(:[ps]switch_data_[\\w$.-]+)",line)
+                          if sm:
+                              data_label=sm.group(1)
+                              switches.append({"line":i,"instruction":line.strip(),"payload_label":data_label,"payload":payloads.get(data_label,{})})
                       switches=[]
                       for i,line in enumerate(body):
                           if "packed-switch" in line or "sparse-switch" in line:
@@ -119,7 +142,7 @@ jobs:
               found=[n for n in needles if n.lower() in s.lower()]
               if found:
                   refs.append({"file":str(p.relative_to(root)),"hits":found})
-          # Full smali for a2 and a2$a plus method caller references for the event handlers.
+          # Full smali for notification routing, SD playback, and downloader bridge classes.
           for p in selected:
               (Path("output")/p.name).write_text(p.read_text(errors="ignore"),encoding="utf-8")
           result={"switch_reports":report,"global_reference_files":refs,"selected_smali":[p.name for p in selected]}
