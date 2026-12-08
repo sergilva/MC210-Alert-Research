@@ -1,0 +1,88 @@
+name: MC210 q61 fileId provenance and camera selector trace
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-q61-fileid-provenance.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Trace q61 parameter origin and device routing
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          needles=[
+            "Lq61/c;-><init>", "new-instance", "Lq61/c;",
+            "->Y0(Lp61/a;Lq61/c;", "Lj41/a;->d(",
+            "->f()Ljava/lang/String;", "->j()Ljava/lang/String;",
+            "getFileId()Ljava/lang/String;", "getDetectionType()I",
+            "isDualShotCamera", "getDeviceModel", "WifiCameraParam",
+            "Lq61/b;->", "Lrc1/b;->"
+          ]
+          hits=[]; selected={}
+          wanted=[
+            "/q61/c.smali","/q61/b.smali","/q61/a.smali","/p61/a.smali",
+            "/cb1/t1.smali","/j41/a.smali","/qc1/a.smali",
+            "/WifiCameraParam.smali","/SnapshotPlaybackItem.smali",
+            "/NVRSubEventItem.smali","/ChnEvent.smali",
+            "/SnapshotBean$ChnEventBean.smali","/PlayBackClipViewModel.smali"
+          ]
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\","/")
+            if any(rel.endswith(x) for x in wanted):
+              selected[rel]=p
+            lines=p.read_text(errors="ignore").splitlines()
+            method=""
+            for i,line in enumerate(lines):
+              if line.startswith(".method "): method=line.strip()
+              if any(n in line for n in needles):
+                hits.append({"file":rel,"method":method,"line":i+1,"text":line.strip(),
+                  "context":lines[max(0,i-35):min(len(lines),i+55)]})
+                if "Lq61/c;" in line or "Lj41/a;->d(" in line or "->Y0(" in line:
+                  selected[rel]=p
+          out=Path("output/smali")
+          for rel,p in selected.items():
+            dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2",
+            "selected_file_count":len(selected),"hits":hits}
+          Path("output/q61-fileid-provenance.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          out_lines=[]
+          for h in hits:
+            out_lines += [f'{h["file"]}::{h["method"]}',f'L{h["line"]}: {h["text"]}']
+            out_lines += ["  "+x.strip() for x in h["context"]]
+          Path("output/q61-fileid-provenance.txt").write_text("\n".join(out_lines)+"\n",encoding="utf-8")
+          print("\n".join(out_lines[:30000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-q61-fileid-provenance
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
