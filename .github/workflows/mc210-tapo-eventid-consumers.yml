@@ -70,9 +70,15 @@ jobs:
                   if hits:
                       hit_classes.add(n)
                       rows.append({"dex":v["dex"],"class":n,"method":m.get_name(),"descriptor":m.get_descriptor(),"hits":sorted(hits),"instructions":ins})
-              for s in c.get_strings():
-                  if any(k in s for k in ("relatedEventId","record_id","recordIndex","hasCloudVideo","extData")):
-                      string_hits.append({"class":n,"string":s})
+              # androguard 4.1.3 ClassDefItem has no get_strings(); collect const-string
+              # operands from method bytecode instead.
+              for m in c.get_methods():
+                  code=m.get_code()
+                  if not code: continue
+                  for x in code.get_bc().get_instructions():
+                      o=x.get_output()
+                      if x.get_name().startswith("const-string") and any(k in o for k in ("relatedEventId","record_id","recordIndex","hasCloudVideo","extData")):
+                          string_hits.append({"class":n,"method":m.get_name(),"string_operand":o})
           # Include every method in high-value notification/manager classes even if a method does not
           # contain a literal key, to reveal the call chain and exposed API surface.
           extra_prefix=("Lgj/c;","Lcom/tplink/iot/model/notification/NotificationCenterManager;","Lcom/tplink/libtpnetwork_tapo/firebase/model/CloudMessageBean;")
