@@ -1,0 +1,108 @@
+name: MC210 Android external integration surface audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-android-integration-surface-audit.yml"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract base APK and DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.endswith(".dex") and Path(n).name.startswith("classes"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          PY
+      - name: Install Android package and DEX parsers
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Audit manifest exports, intent filters and inter-app APIs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.apk import APK
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          apk=APK("work/base.apk")
+          manifest={
+            "package":apk.get_package(),
+            "permissions":sorted(set(apk.get_permissions() or [])),
+            "activities":[],"services":[],"receivers":[],"providers":[]
+          }
+          for kind, getter in [
+            ("activities",apk.get_activities),("services",apk.get_services),
+            ("receivers",apk.get_receivers),("providers",apk.get_providers)
+          ]:
+            for name in getter() or []:
+              item={"name":name}
+              try:
+                item["exported"]=apk.get_element("application",kind[:-1] if kind!="activities" else "activity", "android:exported", name)
+              except Exception: item["exported"]=None
+              try:
+                item["permission"]=apk.get_element("application",kind[:-1] if kind!="activities" else "activity", "android:permission", name)
+              except Exception: item["permission"]=None
+              try:
+                item["authority"]=apk.get_element("application","provider","android:authorities",name) if kind=="providers" else None
+              except Exception: item["authority"]=None
+              try:
+                item["intent_filters"]=apk.get_intent_filters(kind[:-1] if kind!="activities" else "activity",name) or []
+              except Exception: item["intent_filters"]=[]
+              manifest[kind].append(item)
+          needles=re.compile(r"(startActivity|startService|bindService|sendBroadcast|ContentResolver|ContentProvider|query\(|call\(|Messenger|IBinder|Binder|AIDL|PendingIntent|Intent\(|getContentResolver|FileProvider|exported|download|VideoDownloadManager|PlayBackClipViewModel)",re.I)
+          apis=[]; strings=[]; classes=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(dp.read_bytes())
+            for s in d.get_strings():
+              v=str(s)
+              if needles.search(v) or re.search(r"(com\\.mercusys|com\\.tplink).*?(service|provider|download|playback)",v,re.I):
+                strings.append({"dex":dp.name,"value":v[:300]})
+            for c in d.get_classes():
+              cn=c.get_name(); sup=c.get_superclassname() or ""
+              if any(x in cn.lower() for x in ("service","provider","receiver","activity","downloadmanager","playback")):
+                classes.append({"dex":dp.name,"class":cn,"super":sup})
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                found=[]
+                for x in code.get_bc().get_instructions():
+                  val=x.get_output()
+                  if needles.search(val):
+                    found.append({"op":x.get_name(),"out":val[:400]})
+                if found:
+                  apis.append({"dex":dp.name,"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),"hits":found})
+          result={"manifest":manifest,"candidate_classes":classes,"inter_app_api_methods":apis,"candidate_strings":strings}
+          Path("output/integration-surface-audit.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=["PACKAGE: "+str(manifest["package"]),"PERMISSIONS:"]+manifest["permissions"]
+          for group in ("activities","services","receivers","providers"):
+            lines += ["\n"+group.upper()+":"]
+            lines += [json.dumps(x,ensure_ascii=False) for x in manifest[group]]
+          lines += ["\nINTER-APP API METHOD HITS:"]
+          for x in apis: lines.append(json.dumps(x,ensure_ascii=False))
+          lines += ["\nCANDIDATE STRINGS:"]+[json.dumps(x,ensure_ascii=False) for x in strings]
+          Path("output/integration-surface-audit.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-android-integration-surface-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
