@@ -1,4 +1,4 @@
-name: MC210 FCM handler registration and manifest channel audit
+name: MC210 FCM handler registration and notification click audit
 on:
   push:
     paths:
@@ -28,7 +28,7 @@ jobs:
           mkdir -p work
           unzip -p "$APKM" base.apk > work/base.apk
           apktool d -f work/base.apk -o work/decoded
-      - name: Trace registration and Firebase metadata
+      - name: Trace registration and notification click entry point
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -39,14 +39,17 @@ jobs:
                    "Lcom/tplink/apps/network/notification/AppFirebaseMessagingService;->",
                    "fcm_fallback_notification_channel","default_notification_channel_id",
                    "notification.CLICK","com.google.firebase.MESSAGING_EVENT",
-                   "AppFirebaseMessagingService","TapoFirebaseMessagingService")
-          hits=[]
-          selected={}
+                   "AppFirebaseMessagingService","TapoFirebaseMessagingService",
+                   "Lfm1/a;->h()Lfh/c;")
+          hits=[]; selected={}
           for p in root.rglob("*.smali"):
-            s=p.read_text(errors="replace"); rel=str(p.relative_to(root))
-            lines=s.splitlines()
+            s=p.read_text(errors="replace"); rel=str(p.relative_to(root)); lines=s.splitlines()
+            include=("m0$j.smali" in rel or
+                     "component/notification/view/NotificationClickActivity.smali" in rel or
+                     "fm1/a.smali" in rel or
+                     "AppFirebaseMessagingService.smali" in rel)
             found=[i for i,l in enumerate(lines) if any(n in l for n in needles)]
-            if found:
+            if found or include:
               selected[rel]=s
               for i in found:
                 hits.append({"file":rel,"line":i+1,"context":"\n".join(lines[max(0,i-55):min(len(lines),i+95)])})
@@ -54,9 +57,9 @@ jobs:
             dest=out/"selected"/rel; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_text(s)
           (out/"hits.json").write_text(json.dumps(hits,indent=2))
           (out/"manifest.xml").write_text((root/"AndroidManifest.xml").read_text(errors="replace"))
-          (out/"summary.txt").write_text("Files with matches: "+str(len(selected))+"\nHits: "+str(len(hits))+"\n"+"\n".join(selected.keys()))
+          (out/"summary.txt").write_text("Files selected: "+str(len(selected))+"\nHits: "+str(len(hits))+"\n"+"\n".join(selected.keys()))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mc210-fcm-registration-channel
+          name: mc210-fcm-click-entry-audit
           path: audit-out/
