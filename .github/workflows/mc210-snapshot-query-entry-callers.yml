@@ -30,8 +30,8 @@ jobs:
           import json, pathlib, re
           root = pathlib.Path("decoded")
           patterns = [
-              re.compile(r"Lhz0/wh;->va\\(JJII\\)Ltv1/r;"),
-              re.compile(r"Lhz0/wh;->wa\\(JJIILjava/lang/String;Ljava/lang/String;\\)Ltv1/r;")
+              re.compile(r"Lhz0/wh;->va\(JJII\)Ltv1/r;"),
+              re.compile(r"Lhz0/wh;->wa\(JJIILjava/lang/String;Ljava/lang/String;\)Ltv1/r;")
           ]
           hits, methods = [], []
           for f in root.rglob("*.smali"):
@@ -42,7 +42,7 @@ jobs:
               for n, st in enumerate(starts):
                   en = starts[n+1] if n+1 < len(starts) else len(lines)
                   body = lines[st:en]
-                  joined = "\\n".join(body)
+                  joined = "\n".join(body)
                   if any(p.search(joined) for p in patterns):
                       methods.append({"file":str(f.relative_to(root)),"start":st+1,"end":en,"body":joined})
                       for j,l in enumerate(body):
@@ -52,7 +52,7 @@ jobs:
           pathlib.Path("snapshot-query-entry-callers.json").write_text(json.dumps(out,indent=2))
           with open("snapshot-query-entry-callers.txt","w") as w:
               for m in methods:
-                  w.write(f"### {m['file']}:{m['start']}-{m['end']}\\n{m['body']}\\n\\n")
+                  w.write(f"### {m['file']}:{m['start']}-{m['end']}\n{m['body']}\n\n")
           print(f"Found {len(hits)} direct calls in {len(methods)} methods")
           if not hits: raise SystemExit("No direct va/wa callers found")
           PY
