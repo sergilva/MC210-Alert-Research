@@ -100,10 +100,6 @@ jobs:
                           if sm:
                               data_label=sm.group(1)
                               switches.append({"line":i,"instruction":line.strip(),"payload_label":data_label,"payload":payloads.get(data_label,{})})
-                      switches=[]
-                      for i,line in enumerate(body):
-                          if "packed-switch" in line or "sparse-switch" in line:
-                              switches.append({"line":i,"instruction":line.strip(),"payload":labels})
                       if switches:
                           targets.append({"class":cls,"method":method,"switches":switches,"body":body})
                   for line in lines:
