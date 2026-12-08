@@ -1,0 +1,79 @@
+name: MC210 fileId caller and q61 selector trace
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-fileid-caller-selector-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Extract exact selector, caller and parameter provenance
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f work/base.apk -o work/decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); files=list(root.rglob("*.smali"))
+          patterns=[
+            r"j41/a;->d\\(", r"j41/a;->k\\(", r"cb1/t1;->Y0\\(",
+            r"cb1/t1;->f1\\(", r"cb1/t1;->g1\\(", r"q61/b;-><init>",
+            r"rc1/b;-><init>", r"SnapshotBean\\$ChnEventBean;->getFileId",
+            r"SnapshotBean;->n\\(", r"DownloadBean;->",
+            r"setFileId\\(", r"getFileId\\("
+          ]
+          hits=[]; wanted={}
+          for p in files:
+            lines=p.read_text(errors="ignore").splitlines()
+            rel=str(p.relative_to(root)).replace("\\\\","/")
+            method=""
+            for i,line in enumerate(lines):
+              if line.startswith(".method "): method=line.strip()
+              if any(re.search(pat,line) for pat in patterns):
+                hits.append({"file":rel,"method":method,"line":i+1,"text":line.strip(),
+                  "context":lines[max(0,i-100):min(len(lines),i+140)]})
+                wanted[rel]=p
+          for p in files:
+            rel=str(p.relative_to(root)).replace("\\\\","/")
+            if any(x in rel for x in ["/cb1/t1.smali","/j41/a.smali","/q61/b.smali","/q61/c.smali","/rc1/b.smali","/rc1/c.smali","/PlayBackClipViewModel.smali","/PadPlayBackControlNewViFragment.smali","/PadSdPlayBackSnapshotNewViAdapter.smali","/DownloadBean.smali","/SnapshotBean.smali","/SnapshotBean$ChnEventBean.smali","/VideoInfo.smali","/WifiCameraParam.smali"]):
+              wanted[rel]=p
+          out=Path("output/smali")
+          for rel,p in wanted.items():
+            dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(p.read_text(errors="ignore"),encoding="utf-8")
+          report={"apk_sha256":"fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2","selected_file_count":len(wanted),"hits":hits}
+          Path("output/caller-selector-trace.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+          lines=[]
+          for h in hits:
+            lines += [f'{h["file"]}::{h["method"]}',f'L{h["line"]}: {h["text"]}']+["  "+x.strip() for x in h["context"]]
+          Path("output/caller-selector-trace.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+          print("\\n".join(lines[:50000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-fileid-caller-selector
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
