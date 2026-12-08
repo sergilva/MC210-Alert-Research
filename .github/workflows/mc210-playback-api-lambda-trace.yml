@@ -58,7 +58,7 @@ jobs:
           wrappers=set()
           for m,ins in methods(classes[playback]):
             for op,out in ins:
-              mm=re.search(r"Lhz0/wh;->([A-Za-z0-9_$]+)\\(",out)
+              mm=re.search(r"Lhz0/wh;->([A-Za-z0-9_$]+)\(",out)
               if mm: wrappers.add(mm.group(1))
           wrappers |= relevant
           helper=set()
@@ -99,11 +99,11 @@ jobs:
           lines=[f"Wrappers: {sorted(wrappers)}",f"Lambda classes: {sorted(helper)}",
                  f"Referenced classes: {sorted(second)}",f"Selected methods: {len(rows)}"]
           for r in rows:
-            lines.append(f"\\n### {r['class']} -> {r['method']}{r['descriptor']}")
+            lines.append(f"\n### {r['class']} -> {r['method']}{r['descriptor']}")
             if r["strings"]: lines.append("STRINGS: "+" | ".join(r["strings"]))
             lines += [f"{i['op']:<22} {i['out']}" for i in r["instructions"]]
-          Path("output/playback-api-lambda-trace.txt").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
-          print("\\n".join(lines)[:1000000])
+          Path("output/playback-api-lambda-trace.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines)[:1000000])
           PY
       - uses: actions/upload-artifact@v4
         with:
