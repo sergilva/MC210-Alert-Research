@@ -1,0 +1,75 @@
+name: MC210 manifest exported component verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mc210-manifest-exported-component-verification.yml"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              n=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(n))
+          PY
+      - name: Install manifest parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Parse binary manifest attributes exactly
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.apk import APK
+          from pathlib import Path
+          import json, xml.etree.ElementTree as ET
+          apk=APK("work/base.apk")
+          root=apk.get_android_manifest_xml()
+          if isinstance(root, bytes): root=ET.fromstring(root)
+          elif isinstance(root, str): root=ET.fromstring(root)
+          ns="{http://schemas.android.com/apk/res/android}"
+          app=root.find("application")
+          out={"package":root.attrib.get("package"),"application":{},"components":[]}
+          if app is not None:
+            out["application"]={k.split("}")[-1]:v for k,v in app.attrib.items()}
+            for tag in ("activity","activity-alias","service","receiver","provider"):
+              for e in app.findall(tag):
+                d={"tag":tag}
+                for key in ("name","exported","permission","authorities","enabled","grantUriPermissions","process"):
+                  d[key]=e.attrib.get(ns+key)
+                d["intent_filters"]=[]
+                for f in e.findall("intent-filter"):
+                  fi={"actions":[],"categories":[],"data":[]}
+                  for a in f.findall("action"): fi["actions"].append(a.attrib.get(ns+"name"))
+                  for c in f.findall("category"): fi["categories"].append(c.attrib.get(ns+"name"))
+                  for x in f.findall("data"):
+                    fi["data"].append({k.split("}")[-1]:v for k,v in x.attrib.items()})
+                  d["intent_filters"].append(fi)
+                out["components"].append(d)
+          Path("output/manifest-components.json").write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding="utf-8")
+          lines=[f"PACKAGE {out['package']}", "APPLICATION "+json.dumps(out["application"],ensure_ascii=False)]
+          for c in out["components"]:
+            if c["exported"] is not None or c["intent_filters"] or c["tag"] in ("service","receiver","provider"):
+              lines.append(json.dumps(c,ensure_ascii=False))
+          Path("output/manifest-components.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-manifest-components-verified
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
