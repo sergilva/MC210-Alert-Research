@@ -1,9 +1,12 @@
 package org.mc210alert.poc;
 
 import android.app.Notification;
-import android.content.Intent;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -12,12 +15,17 @@ import java.util.Locale;
 public final class MercusysNotificationListener extends NotificationListenerService {
     private static final String TAG = "MC210AlertPoC";
     private static final String MERCUSYS_PACKAGE = "com.mercusys.halo";
+    private static final String CHANNEL_ID = "mc210_original_event";
     private static final long DEDUP_WINDOW_MS = 1800L;
+
+    private long lastEventPostTime;
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !MERCUSYS_PACKAGE.equals(sbn.getPackageName())) return;
-        Bundle extras = sbn.getNotification().extras;
-        if (extras == null) return;
+
+        Notification source = sbn.getNotification();
+        if (source == null || source.extras == null) return;
+        Bundle extras = source.extras;
 
         CharSequence titleValue = extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence textValue = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
@@ -26,37 +34,80 @@ public final class MercusysNotificationListener extends NotificationListenerServ
         String body = textValue == null ? "" : textValue.toString().trim();
         if (title.isEmpty() || body.isEmpty()) return;
 
-        String normalized = title.toLowerCase(Locale.ROOT);
-        final String messageType;
+        String normalized = (title + " " + body).toLowerCase(Locale.ROOT);
+        final String eventLabel;
         if (normalized.contains("pessoa")) {
-            messageType = "Halo.PersonDetected";
+            eventLabel = "Pessoa detetada";
         } else if (normalized.contains("movimento")) {
-            messageType = "Halo.Motion";
+            eventLabel = "Movimento detetado";
         } else {
             return;
         }
 
-        String id = getSharedPreferences("mc210", MODE_PRIVATE).getString("device_id", "");
-        if (id == null || id.trim().isEmpty()) {
-            Log.w(TAG, "Evento MERCUSYS ignorado: falta configurar o Device ID.");
+        long eventPostTime = sbn.getPostTime();
+        if (lastEventPostTime != 0L &&
+            Math.abs(eventPostTime - lastEventPostTime) <= DEDUP_WINDOW_MS) {
+            Log.i(TAG, "Notificação associada/duplicada ignorada: " + eventLabel);
+            return;
+        }
+        lastEventPostTime = eventPostTime;
+
+        PendingIntent originalAction = source.contentIntent;
+        if (originalAction == null) {
+            Log.w(TAG, "O alerta MERCUSYS não expõe contentIntent; não é possível reutilizar a ação original.");
+        } else {
+            Log.i(TAG, "Ação original disponível. creatorPackage=" +
+                originalAction.getCreatorPackage() + ", creatorUid=" + originalAction.getCreatorUid());
+        }
+
+        postMirroredNotification(eventLabel, body, eventPostTime, originalAction);
+    }
+
+    private void postMirroredNotification(String eventLabel, String body, long eventPostTime,
+                                          PendingIntent originalAction) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) {
+            Log.e(TAG, "NotificationManager indisponível.");
             return;
         }
 
-        long eventTime = sbn.getPostTime();
-        long previous = getSharedPreferences("mc210", MODE_PRIVATE).getLong("last_event_time", 0L);
-        if (Math.abs(eventTime - previous) <= DEDUP_WINDOW_MS) {
-            Log.i(TAG, "Notificação duplicada/associada ignorada: " + title);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID, "Eventos da MC210", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Avisos da MC210 com a ação original da notificação MERCUSYS.");
+            manager.createNotificationChannel(channel);
+        }
+
+        if (!manager.areNotificationsEnabled()) {
+            Log.w(TAG, "As notificações da MC210 Alert estão desactivadas no Android.");
             return;
         }
-        getSharedPreferences("mc210", MODE_PRIVATE).edit().putLong("last_event_time", eventTime).apply();
 
-        try {
-            Intent intent = MainActivity.buildMercusysIntent(id.trim(), messageType, Long.toString(eventTime));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            Log.i(TAG, "A encaminhar evento MERCUSYS: " + messageType + " / " + eventTime);
-            startActivity(intent);
-        } catch (Exception e) {
-            Log.e(TAG, "O Android não permitiu iniciar a Activity MERCUSYS em background.", e);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("MC210 Alert — " + eventLabel)
+            .setContentText(body)
+            .setStyle(new Notification.BigTextStyle().bigText(body))
+            .setWhen(eventPostTime)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_EVENT)
+            .setPriority(Notification.PRIORITY_HIGH);
+
+        if (originalAction != null) {
+            // Reutiliza o PendingIntent emitido pela MERCUSYS. Não cria um Intent artificial
+            // nem exige conhecer o Device ID da câmara.
+            builder.setContentIntent(originalAction);
+        } else {
+            builder.setContentText(body + " (a notificação original não disponibilizou uma acção clicável)");
         }
+
+        int notificationId = (int) (eventPostTime & 0x7fffffff);
+        manager.notify(notificationId, builder.build());
+        Log.i(TAG, "Aviso MC210 Alert apresentado; acção original=" + (originalAction != null));
     }
 }
