@@ -1,4 +1,4 @@
-name: Build MC210 Alert PoC APK
+name: Build MC210 Alert APKs
 on:
   push:
     paths:
@@ -23,10 +23,37 @@ jobs:
       - name: Build debug APK
         working-directory: mc210-alert-poc
         run: gradle --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: mc210-alert-poc-debug-apk
+          name: mc210-alert-debug-unsigned-for-release-testing
           path: mc210-alert-poc/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-# Rebuild after adding the notification listener service and manifest registration.
+      - name: Prepare release signing key
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" ] || [ -z "${{ secrets.ANDROID_KEY_ALIAS }}" ] || [ -z "${{ secrets.ANDROID_KEY_PASSWORD }}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured; signed release build skipped."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mc210-alert-release.jks"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        working-directory: mc210-alert-poc
+        env:
+          MC210_KEYSTORE_PATH: ${{ runner.temp }}/mc210-alert-release.jks
+          MC210_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MC210_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MC210_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+      - name: Upload signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mc210-alert-release-signed
+          path: mc210-alert-poc/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
