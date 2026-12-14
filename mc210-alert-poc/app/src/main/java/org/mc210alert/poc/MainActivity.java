@@ -24,29 +24,33 @@ public final class MainActivity extends Activity {
         root.setPadding(32, 32, 32, 32);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert — ligação à notificação original");
-        heading.setTextSize(20);
+        heading.setText("MC210 Alert");
+        heading.setTextSize(22);
         root.addView(heading);
 
         TextView note = new TextView(this);
         note.setText(
-            "Esta versão já não pede o Device ID. Quando recebe um alerta da MERCUSYS, " +
-            "cria uma notificação MC210 Alert que reutiliza a ação original da notificação.\n\n" +
-            "Toca na notificação MC210 Alert para testar se a aplicação MERCUSYS abre o evento correcto.\n\n" +
-            "Esta versão é um teste de encaminhamento: ainda não descarrega vídeos."
+            "A MC210 Alert identifica notificações de movimento ou pessoa emitidas pela aplicação MERCUSYS " +
+            "e cria um aviso próprio que, quando possível, reutiliza a ação original.\n\n" +
+            "A autorização de acesso às notificações do Android é abrangente: tecnicamente permite ao serviço " +
+            "observar notificações de outras aplicações. Esta versão filtra a origem e só processa notificações " +
+            "do pacote MERCUSYS (com.mercusys.halo).\n\n" +
+            "O código não declara acesso à Internet nem envia notificações para servidores. " +
+            "Lê o título e o texto do alerta apenas para identificar o evento e apresentar o aviso espelhado.\n\n" +
+            "Esta versão é experimental e ainda não descarrega vídeos da microSD."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button notificationAccess = new Button(this);
-        notificationAccess.setText("Verificar acesso às notificações");
-        notificationAccess.setOnClickListener(v ->
+        Button privacy = new Button(this);
+        privacy.setText("Acesso às notificações — definições");
+        privacy.setOnClickListener(v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(notificationAccess);
+        root.addView(privacy);
 
         TextView permissionStatus = new TextView(this);
         permissionStatus.setText(Build.VERSION.SDK_INT >= 33
-            ? "É necessária autorização para apresentar as notificações próprias da MC210 Alert."
+            ? "Também é necessária autorização para apresentar as notificações próprias da MC210 Alert."
             : "As notificações próprias da MC210 Alert estão disponíveis nesta versão do Android.");
         root.addView(permissionStatus);
 
