@@ -32,11 +32,13 @@ public final class MainActivity extends Activity {
         note.setText(
             "A MC210 Alert identifica notificações de movimento ou pessoa emitidas pela aplicação MERCUSYS " +
             "e cria um aviso próprio que, quando possível, reutiliza a ação original.\n\n" +
-            "A autorização de acesso às notificações do Android é abrangente: tecnicamente permite ao serviço " +
-            "observar notificações de outras aplicações. Esta versão filtra a origem e só processa notificações " +
-            "do pacote MERCUSYS (com.mercusys.halo).\n\n" +
-            "O código não declara acesso à Internet nem envia notificações para servidores. " +
-            "Lê o título e o texto do alerta apenas para identificar o evento e apresentar o aviso espelhado.\n\n" +
+            "A autorização de acesso às notificações do Android é abrangente: o sistema pode entregar ao serviço " +
+            "eventos de notificações de várias aplicações. O código verifica primeiro o pacote de origem e só " +
+            "consulta o título e o texto quando a origem é com.mercusys.halo. Para qualquer outra aplicação, " +
+            "o serviço termina imediatamente sem consultar o conteúdo da notificação.\n\n" +
+            "O manifesto desta aplicação não declara acesso à Internet. O código não implementa envio de dados " +
+            "para servidores. O título e o texto dos alertas MERCUSYS são tratados em memória para identificar " +
+            "o evento e apresentar o aviso espelhado.\n\n" +
             "Esta versão é experimental e ainda não descarrega vídeos da microSD."
         );
         root.addView(note, new LinearLayout.LayoutParams(
