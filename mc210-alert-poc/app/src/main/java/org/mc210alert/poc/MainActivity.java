@@ -24,7 +24,7 @@ public final class MainActivity extends Activity {
         root.setPadding(32, 32, 32, 32);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert");
+        heading.setText("MC210 Alert 0.4.0");
         heading.setTextSize(22);
         root.addView(heading);
 
@@ -36,10 +36,10 @@ public final class MainActivity extends Activity {
             "eventos de notificações de várias aplicações. O código verifica primeiro o pacote de origem e só " +
             "consulta o título e o texto quando a origem é com.mercusys.halo. Para qualquer outra aplicação, " +
             "o serviço termina imediatamente sem consultar o conteúdo da notificação.\n\n" +
-            "O manifesto desta aplicação não declara acesso à Internet. O código não implementa envio de dados " +
-            "para servidores. O título e o texto dos alertas MERCUSYS são tratados em memória para identificar " +
-            "o evento e apresentar o aviso espelhado.\n\n" +
-            "Esta versão é experimental e ainda não descarrega vídeos da microSD."
+            "O manifesto desta aplicação não declara acesso à Internet nem existe envio de dados para servidores. " +
+            "Para correlação temporal, são guardados localmente apenas o segundo do evento e o tipo (movimento/pessoa), " +
+            "até 200 eventos durante sete dias. O texto integral da notificação não é guardado.\n\n" +
+            "Esta versão é uma base experimental de correlação temporal; ainda não descarrega automaticamente vídeos da microSD."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
