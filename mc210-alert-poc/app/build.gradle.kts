@@ -10,4 +10,3 @@ android {
  signingConfigs { create("release") { if(!releaseKeystorePath.isNullOrBlank()){storeFile=file(releaseKeystorePath);storePassword=releaseStorePassword;keyAlias=releaseKeyAlias;keyPassword=releaseKeyPassword} } }
  buildTypes { getByName("release"){isMinifyEnabled=false;if(!releaseKeystorePath.isNullOrBlank())signingConfig=signingConfigs.getByName("release")} }
 }
-dependencies { testImplementation("junit:junit:4.13.2") }
