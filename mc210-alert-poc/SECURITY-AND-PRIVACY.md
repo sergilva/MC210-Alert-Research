@@ -14,7 +14,8 @@ O acesso continua a ser tecnicamente abrangente, apesar do filtro no código. O 
 Na versão de código aqui revista:
 - O manifesto da aplicação não declara a permissão Android `INTERNET`.
 - Não foi identificada uma implementação de envio de dados para um servidor no código da aplicação.
-- O conteúdo das notificações não é guardado em ficheiros nem numa base de dados pela aplicação.
+- O texto, título e corpo das notificações não são persistidos.
+- Para correlação futura, são guardados localmente apenas o segundo do evento (epoch seconds) e dois indicadores de tipo (movimento/pessoa), num máximo de 200 eventos e com retenção de sete dias.
 - Não são recolhidos Device ID, endereço MAC, credenciais ou palavras-passe.
 - O título e o texto de notificações da MERCUSYS são usados em memória para reconhecer movimento/pessoa e apresentar o aviso espelhado.
 - Os registos de diagnóstico não incluem o conteúdo da notificação, o pacote criador do `PendingIntent` ou o UID desse criador.
@@ -29,17 +30,16 @@ O manifesto não declara visibilidade de pacotes através de `<queries>`; essa d
 - O serviço é exportado com a proteção `BIND_NOTIFICATION_LISTENER_SERVICE`, conforme exigido para o Android o poder ligar.
 
 ## Google Play Protect e distribuição
-A Google documenta que aplicações instaladas directamente a partir de fontes externas (por exemplo, browser ou gestor de ficheiros) que usem permissões sensíveis como `NOTIFICATION_LISTENER` podem ser automaticamente bloqueadas em determinados mercados. A assinatura APK válida, por si só, não elimina esta regra de instalação.
+A Google documenta que aplicações instaladas directamente a partir de fontes externas (por exemplo, browser ou gestor de ficheiros) que usem permissões sensíveis como `NOTIFICATION_LISTENER` podem ser automaticamente bloqueadas em determinados mercados. A assinatura APK válida, por si só, não elimina esta regra.
 
 Documentação oficial: [Developer Guidance for Google Play Protect Warnings](https://developers.google.com/android/play-protect/warning-dev-guidance).
 
 A remoção de permissões desnecessárias e o filtro de origem melhoram a minimização de dados, mas não retiram a necessidade funcional do acesso às notificações. A distribuição através do Google Play pode ser uma via a avaliar, mas não garante aprovação: a Google avalia se a finalidade e o uso do Notification Listener são permitidos, se existe divulgação clara e consentimento explícito e se a aplicação cumpre todas as políticas aplicáveis.
 
 ## Limitações e estado de validação
-Esta versão continua a ser experimental:
+Esta versão 0.4.0 é uma base experimental de correlação:
 - Ainda não descarrega gravações da microSD.
-- Não garante que a ação original abra o evento correto.
-- A deduplicação temporal actual pode suprimir notificações legítimas muito próximas.
+- O teste real anterior confirmou que o `PendingIntent` espelhado abre a gravação correspondente quando tocado pelo utilizador.
+- A correlação automática usa o segundo exacto extraído do texto da notificação; eventos com horas diferentes não são fundidos.
 - A revisão descrita é uma inspecção do código-fonte disponível, não uma auditoria independente, certificação de segurança, análise dinâmica completa ou aprovação da Google.
-- A alteração do código não foi ainda validada por uma nova compilação e teste no Pixel 10 Pro.
-
+- A nova compilação e os testes unitários têm de terminar com sucesso antes da instalação no Pixel 10 Pro.
