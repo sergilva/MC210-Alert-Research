@@ -21,6 +21,8 @@ public final class MercusysNotificationListener extends NotificationListenerServ
     private long lastEventPostTime;
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        // Android delivers listener callbacks for notifications from multiple packages.
+        // Check the source package first; do not inspect notification content for other apps.
         if (sbn == null || !MERCUSYS_PACKAGE.equals(sbn.getPackageName())) return;
 
         Notification source = sbn.getNotification();
@@ -56,8 +58,8 @@ public final class MercusysNotificationListener extends NotificationListenerServ
         if (originalAction == null) {
             Log.w(TAG, "O alerta MERCUSYS não expõe contentIntent; não é possível reutilizar a ação original.");
         } else {
-            Log.i(TAG, "Ação original disponível. creatorPackage=" +
-                originalAction.getCreatorPackage() + ", creatorUid=" + originalAction.getCreatorUid());
+            // Do not log creator package, UID, notification contents, or other metadata.
+            Log.i(TAG, "Ação original disponível para reutilização.");
         }
 
         postMirroredNotification(eventLabel, body, eventPostTime, originalAction);
@@ -99,8 +101,7 @@ public final class MercusysNotificationListener extends NotificationListenerServ
             .setPriority(Notification.PRIORITY_HIGH);
 
         if (originalAction != null) {
-            // Reutiliza o PendingIntent emitido pela MERCUSYS. Não cria um Intent artificial
-            // nem exige conhecer o Device ID da câmara.
+            // Reuse the PendingIntent issued by MERCUSYS; do not construct an artificial Intent.
             builder.setContentIntent(originalAction);
         } else {
             builder.setContentText(body + " (a notificação original não disponibilizou uma acção clicável)");
