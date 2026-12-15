@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_probe_description">Diagnóstico opcional da interface MERCUSYS. Só recolhe nomes de classes, IDs de recursos, estados clicáveis e posições; não lê texto nem executa ações.</string>
+</resources>
