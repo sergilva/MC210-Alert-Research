@@ -53,7 +53,7 @@ jobs:
           from pathlib import Path
 
           raw = os.environ["ANDROID_KEYSTORE_BASE64"]
-          compact = re.sub(r"\\s+", "", raw)
+          compact = re.sub(r"\s+", "", raw)
           try:
               decoded = base64.b64decode(compact, validate=True)
           except Exception as exc:
