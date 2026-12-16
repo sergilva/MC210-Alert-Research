@@ -1,0 +1,82 @@
+name: MC210 cloud auth and relay targeted decompile
+on:
+  push:
+    branches:
+      - feature/direct-cloud-download-0.9.0
+    paths:
+      - ".github/workflows/mc210-cloud-client-decompile.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract and verify APKM base APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          PY
+      - name: Set up Java 17 and JADX
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jre-headless
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+          work/jadx/bin/jadx --version > output/jadx-version.txt
+      - name: Decompile cloud account, device passthrough and relay classes
+        env:
+          JAVA_OPTS: "-Xms256m -Xmx4g"
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          classes=(
+            "com.tplink.cloud.api.AccountV2Api"
+            "com.tplink.libcloud.repository.TCAccountRepository"
+            "com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository"
+            "com.tplink.libtpnetwork_tapo.IoTNetwork.TPIoTClientManager"
+            "com.tplink.libtpp2prelay.client.SimpleCipcClient"
+            "com.tplink.libtpcommonstream.stream.control.request.param.GetDownloadParams"
+            "com.tplink.libtpcommonstream.stream.control.request.GetDownloadRequest"
+            "com.tplink.libtpcommonstream.stream.control.response.GetDownloadResponse"
+            "Lab1.a0" "Lka1.a" "Ly31.m" "Ly31.y" "rc1.b" "i41.c" "eb1.a" "pc1.f0"
+          )
+          : > output/class-results.txt
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.:$' '___')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c" | tee -a output/class-results.txt
+            else
+              echo "NOT FOUND/FAILED $c" | tee -a output/class-results.txt
+            fi
+          done
+      - name: Index API methods, endpoint annotations and relay request fields
+        if: always()
+        run: |
+          {
+            cat output/class-results.txt
+            echo
+            grep -RniE 'loginByAccount|checkMFACodeAndLogin|account/login|services-sync|appServerUrlV2|relay/request|mercusys-self|cloud-self|X-Ca-Type|X-Brand|X-Source|searchVideoOfDay|searchDateWithVideo|GetDownload|streamType|client_id|file_id' output/classes --include='*.java' || true
+            echo
+            find output/classes -type f -name '*.java' -printf '%p %s bytes\n' | sort
+          } > output/cloud-api-index.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-cloud-auth-relay-decompile
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
