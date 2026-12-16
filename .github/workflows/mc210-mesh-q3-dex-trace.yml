@@ -1,0 +1,110 @@
+name: MERCUSYS MeshNetwork Q3 and AccountV2Api call-site trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-mesh-q3-dex-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace Q3 login method and all AccountV2Api factory callsites
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          targets={
+            ("Lcom/tplink/libtpnetwork/MeshNetwork/MeshNetworkManager;","Q3"),
+            ("Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;","Q2"),
+            ("Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;","F0"),
+            ("Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;","E0"),
+            ("Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;","D0"),
+            ("Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;","O0"),
+            ("Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;","n0"),
+            ("Lcom/tplink/mercusys/component/core/lifecycle/k0;","k"),
+            ("Llt/a;","<init>"),
+          }
+          needles=("TCAccountRepository;->D0","TCAccountRepository;->E0","TCAccountRepository;->F0",
+            "TCAccountRepository;->O0","AccountV2Api;->loginByAccount","LoginV2Params;",
+            "MeshNetworkManager;->Q3","Lpt/u;-><init>","Lot/a;-><init>")
+          rows=[]; implementers=[]; new_calls=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              if any("Lpt/u$a;" in x for x in c.get_interfaces()):
+                implementers.append({"dex":p.name,"class":cn,
+                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outs=[(x.get_name(),x.get_output()) for x in ins]
+                hits=[o for _,o in outs if any(n in o for n in needles)]
+                target=(cn,m.get_name()) in targets
+                if not target and not hits: continue
+                decoded=[]; offset=0
+                for x in ins:
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    match=re.search(r',\s*"(.*)"$',out)
+                    value=match.group(1) if match else ""
+                    # Retain only non-secret app/platform identifiers; redact any key/token/password-like literal.
+                    if any(s in value.lower() for s in ("password","secret","accesskey","token","signature","authorization","cookie")) or re.fullmatch(r"[A-Fa-f0-9]{16,}",value):
+                      safe="[REDACTED_LITERAL]"
+                    else:
+                      safe=value[:120]
+                    out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                  decoded.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                  offset+=x.get_length()
+                rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                  "descriptor":m.get_descriptor(),"target":target,"hits":hits,"instructions":decoded})
+                for h in hits:
+                  if "pt/u;-><init>" in h or "ot/a;-><init>" in h:
+                    new_calls.append({"class":cn,"method":m.get_name(),"reference":h})
+          report={"methods":rows,"pt_u_a_implementers":implementers,"factory_construction_calls":new_calls}
+          Path("output/mesh-q3-callgraph.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for m in rows:
+            lines += ["\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]]
+            lines += ["HITS: "+json.dumps(m["hits"],ensure_ascii=False)]
+            lines += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
+          Path("output/mesh-q3-callgraph.txt").write_text("\n".join(lines)+"\n")
+          print("Methods traced:",len(rows),"pt/u$a implementers:",len(implementers))
+          print("Factory constructors:",json.dumps(new_calls,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-mesh-q3-callgraph
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
