@@ -26,7 +26,7 @@ This version implements the safe post-export bridge, not automatic download init
 1. The user authorizes Android video-media access.
 2. MC210 Alert observes MediaStore video changes while its notification-listener service is connected.
 3. It scans only `DCIM/Halo/` for completed `.mp4` exports.
-4. It waits for the source to be stable, checks the published size, copies to `DCIM/MC210/`, and validates basic ISO-BMFF markers (`ftyp`, `moov`, `mdat`) before publishing the destination item.
+4. It requires two consecutive MediaStore samples with the same size and modification timestamp, retries after four seconds when a file is still changing or a copy fails, checks the copied byte count, copies to `DCIM/MC210/`, and validates basic ISO-BMFF markers (`ftyp`, `moov`, `mdat`) before publishing the destination item. The content observer is registered when the notification-listener service connects even if video permission has not yet been granted; scanning remains permission-gated, so granting permission later can be followed by a manual scan.
 5. Imported source URIs are recorded locally to avoid duplicate copies.
 
 The MP4 check is a conservative container sanity check, not a complete decode or cryptographic integrity proof. The importer does not claim to identify a matching notification or initiate a download. It only detects and imports videos that MERCUSYS has already exported to shared storage.
