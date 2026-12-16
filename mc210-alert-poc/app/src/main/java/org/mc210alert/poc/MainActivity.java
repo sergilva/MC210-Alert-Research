@@ -1,6 +1,8 @@
 package org.mc210alert.poc;
 
 import android.Manifest;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -8,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -17,6 +20,7 @@ import android.widget.Toast;
 public final class MainActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 2101;
     private static final int REQUEST_MEDIA = 2102;
+    private TextView automationStatus;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -25,21 +29,22 @@ public final class MainActivity extends Activity {
         root.setPadding(32, 32, 32, 32);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert 0.7.0");
+        heading.setText("MC210 Alert 0.8.0");
         heading.setTextSize(21);
         root.addView(heading);
 
         TextView note = new TextView(this);
         note.setText(
-            "A MC210 Alert identifica notificações de movimento ou pessoa emitidas pela aplicação MERCUSYS " +
-            "e cria um aviso próprio que reutiliza, quando disponível, a ação original da notificação.\n\n" +
-            "O acesso às notificações é uma autorização especial do Android. A aplicação só consulta o título " +
-            "e o texto quando a origem é com.mercusys.halo; ignora as notificações de outras aplicações.\n\n" +
-            "Esta versão não pede acesso à Acessibilidade, não observa a interface de outras aplicações " +
-            "e não executa ações na aplicação MERCUSYS.\n\n" +
-            "O início automático do descarregamento a partir da câmara ainda não está disponível. Como etapa " +
-            "intermédia, esta versão pode detetar vídeos já descarregados pela MERCUSYS para DCIM/Halo e " +
-            "copiá-los automaticamente para DCIM/MC210. Não inicia nem controla o descarregamento."
+            "A MC210 Alert recebe as notificações de movimento e pessoa da MERCUSYS e preserva a acção original " +
+            "que abre a gravação correspondente.\n\n" +
+            "NOVO — quando o serviço de Acessibilidade está activado, a aplicação tenta abrir essa reprodução " +
+            "e accionar o controlo de download do leitor oficial de eventos. O serviço está limitado pelo Android " +
+            "à aplicação com.mercusys.halo; não lê notificações nem a interface de outras aplicações.\n\n" +
+            "A automatização depende de o Android permitir a abertura da MERCUSYS em segundo plano e de o ecrã " +
+            "estar desbloqueado para a interface poder ser accionada. Não contorna o bloqueio do telemóvel. " +
+            "O Android pode impedir a abertura automática; nesse caso, o download não é iniciado.\n\n" +
+            "Depois de a MERCUSYS exportar o MP4 para DCIM/Halo, a importação opcional copia-o para DCIM/MC210. " +
+            "A MC210 Alert não recolhe palavras-passe, tokens nem chaves da MERCUSYS."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -50,15 +55,24 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         root.addView(settings);
 
+        Button automation = new Button(this);
+        automation.setText("Activar automatização do download");
+        automation.setOnClickListener(v ->
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        root.addView(automation);
+
+        automationStatus = new TextView(this);
+        root.addView(automationStatus);
+
         Button media = new Button(this);
-        media.setText("Ativar importação automática de vídeos MERCUSYS");
+        media.setText("Autorizar importação de vídeos para DCIM/MC210");
         media.setOnClickListener(v -> requestMediaPermission());
         root.addView(media);
 
         TextView mediaNote = new TextView(this);
         mediaNote.setText(
-            "A autorização permite observar apenas os vídeos da pasta DCIM/Halo. " +
-            "As cópias são guardadas em DCIM/MC210. A função é opcional."
+            "A autorização permite observar vídeos exportados pela MERCUSYS para DCIM/Halo. " +
+            "A cópia de cada vídeo é guardada em DCIM/MC210."
         );
         root.addView(mediaNote);
 
@@ -76,7 +90,20 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+        updateAutomationStatus();
         requestNotificationPermission();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateAutomationStatus();
+    }
+
+    private void updateAutomationStatus() {
+        if (automationStatus == null) return;
+        automationStatus.setText(MercusysDownloadAutomation.isServiceEnabled(this)
+            ? "Automatização de interface: ACTIVADA (apenas MERCUSYS)."
+            : "Automatização de interface: desactivada. É necessária autorização nas definições de Acessibilidade.");
     }
 
     private void requestMediaPermission() {
@@ -106,7 +133,7 @@ public final class MainActivity extends Activity {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             Toast.makeText(this, granted
                 ? "Notificações da MC210 Alert autorizadas."
-                : "Sem esta autorização, a MC210 Alert não pode apresentar os avisos de teste.",
+                : "Sem esta autorização, a MC210 Alert não pode apresentar os avisos próprios.",
                 Toast.LENGTH_LONG).show();
         } else if (requestCode == REQUEST_MEDIA) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
@@ -114,7 +141,7 @@ public final class MainActivity extends Activity {
                 MercusysMediaImporter.scanNow(this);
                 Toast.makeText(this, "Acesso a vídeos autorizado. Importação iniciada.", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "Sem acesso a vídeos, a importação automática fica desativada.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Sem acesso a vídeos, a importação automática fica desactivada.", Toast.LENGTH_LONG).show();
             }
         }
     }
