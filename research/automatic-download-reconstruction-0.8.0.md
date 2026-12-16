@@ -76,6 +76,28 @@ This gives us a concrete implementation target:
 - invoke the equivalent downloader orchestration;
 - preserve the official transport and media completion semantics.
 
+## 2.3 Playback response to SnapshotBean mapping — additional trace
+
+A further inspection of `PlayBackControlViewModel.b7(Liz0.q)` closes part of the snapshot-resolution gap. It consumes a `DetectionList` response, iterates its `SnapshotPlaybackItem` entries and constructs one `SnapshotBean` per item.
+
+The constructor receives, in order:
+
+1. the active camera identifier held by `PlaybackMainViewModel`;
+2. the channel/index value supplied by `PlayBackRepository.O3()`;
+3. `SnapshotPlaybackItem.getFileId()`;
+4. `getStartTime()`;
+5. `getEndTime()`;
+6. `getType()`;
+7. `getEvents1()`;
+8. `getSrcDeviceId()`;
+9. `getChnEvents()`.
+
+The method also copies `getEventsInfo()` into the `SnapshotBean`. It subsequently uses the snapshot's start time multiplied by 1000 for display/time formatting. The `SnapshotBean` getters confirm that `r()` returns the start-time field and `j()` returns the end-time field. The file ID is explicitly present in the playback response and is retained in the snapshot model.
+
+**New conclusion:** the official app's playback response already contains the file ID and start/end interval needed to build the download object. The notification timestamp is therefore a search/matching anchor into a list of `SnapshotPlaybackItem` objects; it is not itself the download's file ID. We now know the exact data model that bridges the daily playback response to the `SnapshotBean` consumed by the manual download method.
+
+What remains unproven is the exact repository request that produces this `DetectionList` in the notification-launched player, and the precise selection/matching rule applied to `record_time`. Do not assume nearest-start-time matching or a fixed interval tolerance until that method is traced.
+
 ## 3. Downloader and media transport already traced
 
 The subsequent path is established in the earlier reports:
