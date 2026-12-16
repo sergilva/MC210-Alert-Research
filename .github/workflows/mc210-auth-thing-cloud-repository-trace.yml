@@ -1,0 +1,80 @@
+name: MERCUSYS ThingCloudRepository camera list API trace
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-auth-thing-cloud-repository-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and extract MERCUSYS APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          PY
+      - name: Download verified JADX
+        run: |
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+      - name: Decompile IoT camera cloud list repository and API
+        env:
+          JAVA_OPTS: "-Xms256m -Xmx4g"
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          classes=(
+            "com.tplink.libiotcloud.repository.ThingCloudRepository"
+            "com.tplink.iot.cloud.api.ThingV2Api"
+            "com.tplink.iot.cloud.api.ThingApi"
+            "com.tplink.libiotcloud.bean.ThingListPageParams"
+            "com.tplink.libiotcloud.bean.ThingListParams"
+            "com.tplink.libiotcloud.bean.ThingDevice"
+            "com.tplink.iot.cloud.bean.thing.common.ThingInfo"
+            "com.tplink.iot.cloud.bean.thing.params.ThingListParams"
+            "com.tplink.iot.cloud.bean.thing.result.ThingListResult"
+            "com.tplink.libtapocameranetwork.bean.CloudCameraDevice"
+            "com.tplink.libtapocameranetwork.bean.ALCameraDevice"
+            "com.tplink.libtpnetwork_tapo.IoTNetwork.TPIoTClientManager"
+          )
+          : > output/class-results.txt
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.$' '__')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c" | tee -a output/class-results.txt
+            else
+              echo "NOT FOUND/FAILED $c" | tee -a output/class-results.txt
+            fi
+          done
+      - name: Index thing list endpoint, filters and device type conditions
+        if: always()
+        run: |
+          grep -RniE '@.*\(|getThingList|ThingListPage|ThingListParams|only_camera_device_list|iot_device_list_not_camera|isCameraObject|deviceType|deviceModel|owner|component|thingInfo' output/classes --include='*.java' > output/thing-cloud-index.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-thing-cloud-repository
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
