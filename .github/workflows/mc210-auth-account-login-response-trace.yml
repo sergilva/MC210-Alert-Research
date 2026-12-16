@@ -1,0 +1,99 @@
+name: MERCUSYS account login response and regional redirect trace
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-auth-account-login-response-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace account login result handling and error -20212
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          needles=("-20212","appServerUrlV2","LoginV2Result","getAccountStatusAndUrl","CloudBusinessResult")
+          classes_of_interest={
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;",
+            "Lcom/tplink/cloud/bean/account/result/LoginV2Result;",
+            "Lcom/tplink/cloud/bean/common/CloudBusinessResult;",
+            "Lcom/tplink/cloud/bean/common/CloudResult;",
+          }
+          found=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outs=[(x.get_name(),x.get_output()) for x in ins]
+                text="\n".join(o for _,o in outs)
+                if cn not in classes_of_interest and not any(n in text for n in needles): continue
+                decoded=[]; offset=0; relevant=[]
+                for x in ins:
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    match=re.search(r',\s*"(.*)"$',out); value=match.group(1) if match else ""
+                    if any(n in value for n in needles):
+                      relevant.append(value[:200])
+                    if any(s in value.lower() for s in ("password","secret","accesskey","token","signature","authorization","cookie")) or re.fullmatch(r"[a-fA-F0-9]{24,}",value):
+                      safe="[REDACTED]"
+                    else:
+                      safe=value[:200]
+                    out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                  decoded.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                  offset+=x.get_length()
+                found.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                  "descriptor":m.get_descriptor(),"relevant_literals":sorted(set(relevant)),
+                  "instructions":decoded})
+          Path("output/login-response-trace.json").write_text(json.dumps(found,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for x in found:
+            if x["relevant_literals"] or x["class"] in classes_of_interest:
+              lines += ["\n### "+x["dex"]+" "+x["class"]+"->"+x["method"]+x["descriptor"],
+                "LITERALS: "+json.dumps(x["relevant_literals"],ensure_ascii=False)]
+              lines += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in x["instructions"]]
+          Path("output/login-response-trace.txt").write_text("\n".join(lines)+"\n")
+          print("Relevant methods:",len(found))
+          for x in found:
+            if "-20212" in x["relevant_literals"] or "appServerUrlV2" in x["relevant_literals"]:
+              print(x["class"]+"->"+x["method"],x["relevant_literals"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-account-login-response
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
