@@ -1,0 +1,85 @@
+name: MC210 PendingIntent background-launch creator audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/automatic-download-reconstruction-0.8.0
+    paths:
+      - ".github/workflows/mc210-pendingintent-bal-creator-audit.yml"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APKM base DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Inspect PendingIntent creation and creator-side BAL opt-in
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          needles=(
+            "setPendingIntentCreatorBackgroundActivityStartMode",
+            "setPendingIntentBackgroundActivityStartMode",
+            "MODE_BACKGROUND_ACTIVITY_START",
+            "PendingIntent;->getActivity",
+            "PendingIntent;->getBroadcast",
+            "PendingIntent;->getService",
+            "Notification$Builder;->setContentIntent",
+            "NotificationCompat$Builder;->setContentIntent",
+            "TaskStackBuilder;->getPendingIntent"
+          )
+          rows=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          out=x.get_output()
+                          if any(n.lower() in out.lower() for n in needles):
+                              ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                          off+=x.get_length()
+                      if ins:
+                          rows.append({"dex":p.name,"class":c.get_name(),"method":m.get_name(),
+                                       "descriptor":m.get_descriptor(),"hits":ins})
+          Path("output/pendingintent-bal-audit.json").write_text(json.dumps(rows,indent=2,ensure_ascii=False))
+          lines=[]
+          for r in rows:
+              lines.append(f'{r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}')
+              lines.extend(f'  @{h["offset"]}: {h["opcode"]} {h["output"]}' for h in r["hits"])
+          Path("output/pendingintent-bal-audit.txt").write_text("\n".join(lines)+"\n")
+          print("Methods with relevant references:",len(rows))
+          print("\n".join(lines[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-pendingintent-bal-creator-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
