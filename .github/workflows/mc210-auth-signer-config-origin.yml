@@ -43,7 +43,7 @@ jobs:
           set -u
           J=work/jadx/bin/jadx
           classes=(
-            "ot.a" "kt.a" "pt.u" "pt.r"
+            "lt.a" "lt.b" "ot.a" "kt.a" "pt.u" "pt.r"
             "qz0.fh" "Lyw0.a" "lt.b" "nt.b" "b81.a"
             "com.tplink.cloud.api.AccountV2Api"
             "com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository"
