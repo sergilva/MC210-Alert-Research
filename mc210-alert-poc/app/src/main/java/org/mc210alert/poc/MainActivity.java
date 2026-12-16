@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
             "e não executa ações na aplicação MERCUSYS.\n\n" +
             "O início automático do descarregamento a partir da câmara ainda não está disponível. Como etapa " +
             "intermédia, esta versão pode detetar vídeos já descarregados pela MERCUSYS para DCIM/Halo e " +
-            "copiá-los automaticamente para DCIM/MC210 Alert. Não inicia nem controla o descarregamento."
+            "copiá-los automaticamente para DCIM/MC210. Não inicia nem controla o descarregamento."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         TextView mediaNote = new TextView(this);
         mediaNote.setText(
             "A autorização permite observar apenas os vídeos da pasta DCIM/Halo. " +
-            "As cópias são guardadas em DCIM/MC210 Alert. A função é opcional."
+            "As cópias são guardadas em DCIM/MC210. A função é opcional."
         );
         root.addView(mediaNote);
 
