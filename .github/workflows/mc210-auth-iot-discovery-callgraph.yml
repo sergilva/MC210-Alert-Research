@@ -97,7 +97,7 @@ jobs:
                       safe=v[:160]
                       if any(s in v.lower() for s in ("password","secret","accesskey","authorization","signature","refresh_token")) or re.fullmatch(r"[a-fA-F0-9]{24,}",v):
                         safe="[REDACTED]"
-                      out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                    out=re.sub(r',\s*".*"$', lambda match: ', "'+safe.replace('"','\"')+'"', out)
                     decoded.append({"offset":offset,"opcode":x.get_name(),"output":out})
                     offset+=x.get_length()
                   results.append({"dex":p.name,"class":cn,"method":m.get_name(),
