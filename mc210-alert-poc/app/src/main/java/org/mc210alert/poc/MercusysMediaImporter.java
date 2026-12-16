@@ -20,6 +20,8 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +33,8 @@ public final class MercusysMediaImporter {
     private static final String SOURCE_RELATIVE_PATH = "DCIM/Halo/";
     private static final String DEST_RELATIVE_PATH = "DCIM/MC210/";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final Map<String, String> STABILITY_SAMPLES = new HashMap<>();
 
     private final Context app;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -54,7 +58,7 @@ public final class MercusysMediaImporter {
     }
 
     public void start() {
-        if (registered || !hasPermission(app)) return;
+        if (registered) return;
         app.getContentResolver().registerContentObserver(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer);
         registered = true;
@@ -117,6 +121,7 @@ public final class MercusysMediaImporter {
         Set<String> imported = new HashSet<>(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(KEY_IMPORTED, new HashSet<>()));
         int copied = 0;
+        boolean retryPending = false;
         try (Cursor cursor = resolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 projection, selection, selectionArgs,
@@ -134,7 +139,13 @@ public final class MercusysMediaImporter {
                 if (imported.contains(sourceKey)) continue;
                 long size = sizeCol >= 0 ? cursor.getLong(sizeCol) : 0L;
                 long modified = modifiedCol >= 0 ? cursor.getLong(modifiedCol) : 0L;
-                if (size <= 24 || (modified > 0 && System.currentTimeMillis()/1000L - modified < 8L)) continue;
+                if (size <= 24) continue;
+                String sample = size + ":" + modified;
+                String previousSample = STABILITY_SAMPLES.put(sourceKey, sample);
+                if (!sample.equals(previousSample)) {
+                    retryPending = true;
+                    continue;
+                }
                 String name = cursor.getString(nameCol);
                 String mime = mimeCol >= 0 ? cursor.getString(mimeCol) : null;
                 if (name == null || name.trim().isEmpty()) name = "MC210_" + id + ".mp4";
@@ -142,6 +153,7 @@ public final class MercusysMediaImporter {
                 if (mime == null || !mime.equalsIgnoreCase("video/mp4")) mime = "video/mp4";
                 if (copyVideo(context, resolver, source, name, mime, size)) {
                     imported.add(sourceKey);
+                    STABILITY_SAMPLES.remove(sourceKey);
                     copied++;
                 }
             }
@@ -150,6 +162,7 @@ public final class MercusysMediaImporter {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(KEY_IMPORTED, imported).apply();
+        if (retryPending) MAIN_HANDLER.postDelayed(() -> scanNow(context), 4000L);
         if (copied > 0) Log.i(TAG, "Importações concluídas: " + copied);
     }
 
