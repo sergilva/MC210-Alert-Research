@@ -7,6 +7,9 @@ import java.time.ZoneId;
 import java.util.Locale;
 public final class MercusysNotificationListener extends NotificationListenerService {
  private static final String TAG="MC210AlertPoC",MERCUSYS_PACKAGE="com.mercusys.halo",CHANNEL_ID="mc210_original_event";
+ private MercusysMediaImporter mediaImporter;
+ @Override public void onListenerConnected(){super.onListenerConnected();mediaImporter=new MercusysMediaImporter(this);mediaImporter.start();}
+ @Override public void onListenerDisconnected(){if(mediaImporter!=null){mediaImporter.stop();mediaImporter=null;}super.onListenerDisconnected();}
  @Override public void onNotificationPosted(StatusBarNotification sbn){
   if(sbn==null||!MERCUSYS_PACKAGE.equals(sbn.getPackageName()))return;
   Notification source=sbn.getNotification();if(source==null||source.extras==null)return;
