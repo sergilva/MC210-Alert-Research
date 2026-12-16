@@ -1,0 +1,98 @@
+name: MERCUSYS device catalog DEX call-chain trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-auth-device-catalog-dex-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Scan device repository classes and cloud API references
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          rows=[]; api_refs={}; string_refs={}
+          keys=("DeviceRepository","DeviceV2Api","DeviceApi","IoTClientManager",
+                "MeshNetworkManager","DeviceList","TCDeviceBean","TCMeshDeviceBean")
+          api_prefix=("Lcom/tplink/cloud/api/","Lcom/tplink/cloud/bean/device/",
+                      "Lcom/tplink/libtpnetwork/TPCloudNetwork/")
+          needles=("getDeviceList","deviceList","getThingList","getThingInfo","getDeviceInfo",
+                   "getDeviceListV2","getDeviceListBy")
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              matched=any(k.lower() in cn.lower() for k in keys)
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                outs=[(x.get_name(),x.get_output()) for x in code.get_bc().get_instructions()]
+                refs=[o for _,o in outs if any(k in o for k in api_prefix)]
+                named=[o for _,o in outs if any(k.lower() in o.lower() for k in needles)]
+                if matched or refs or named:
+                  # Retain only source-level metadata and invoked descriptors; redact all const strings.
+                  instructions=[]; off=0
+                  for x in code.get_bc().get_instructions():
+                    out=x.get_output()
+                    if x.get_name()=="const-string":
+                      match=re.search(r',\s*"(.*)"$',out); val=match.group(1) if match else ""
+                      string_refs.setdefault(val[:100],[]).append(cn+"->"+m.get_name()) if val and any(n.lower() in val.lower() for n in needles+keys) else None
+                      out=re.sub(r',\s*".*"$', ', "[STRING_REDACTED]"', out)
+                    instructions.append({"offset":off,"opcode":x.get_name(),"output":out})
+                    off+=x.get_length()
+                  rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"class_name_hit":matched,
+                    "api_references":refs,"named_references":named,
+                    "instructions":instructions if matched else []})
+                  for ref in refs:
+                    api_refs.setdefault(ref,[]).append(cn+"->"+m.get_name()+m.get_descriptor())
+          report={"methods":rows,"api_reference_index":api_refs,"catalog_string_reference_index":string_refs}
+          Path("output/device-catalog-dex.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for x in rows:
+            if x["class_name_hit"] or x["api_references"] or x["named_references"]:
+              lines.append("\n### "+x["dex"]+" "+x["class"]+"->"+x["method"]+x["descriptor"])
+              lines.append("API REFS: "+json.dumps(x["api_references"],ensure_ascii=False))
+              lines.append("NAME REFS: "+json.dumps(x["named_references"],ensure_ascii=False))
+              lines.extend(f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in x["instructions"])
+          Path("output/device-catalog-dex.txt").write_text("\n".join(lines)+"\n")
+          print("Class/method rows:",len(rows),"API refs:",len(api_refs))
+          for r in sorted(api_refs): print(r,"=>",api_refs[r][:5])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-device-catalog-dex
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
