@@ -29,7 +29,7 @@ public final class MercusysMediaImporter {
     private static final String PREFS = "mc210_media_import";
     private static final String KEY_IMPORTED = "source_uris";
     private static final String SOURCE_RELATIVE_PATH = "DCIM/Halo/";
-    private static final String DEST_RELATIVE_PATH = "DCIM/MC210 Alert/";
+    private static final String DEST_RELATIVE_PATH = "DCIM/MC210/";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
 
     private final Context app;
@@ -134,12 +134,13 @@ public final class MercusysMediaImporter {
                 if (imported.contains(sourceKey)) continue;
                 long size = sizeCol >= 0 ? cursor.getLong(sizeCol) : 0L;
                 long modified = modifiedCol >= 0 ? cursor.getLong(modifiedCol) : 0L;
-                if (size <= 0 || (modified > 0 && System.currentTimeMillis()/1000L - modified < 5L)) continue;
+                if (size <= 24 || (modified > 0 && System.currentTimeMillis()/1000L - modified < 8L)) continue;
                 String name = cursor.getString(nameCol);
                 String mime = mimeCol >= 0 ? cursor.getString(mimeCol) : null;
                 if (name == null || name.trim().isEmpty()) name = "MC210_" + id + ".mp4";
-                if (mime == null || !mime.startsWith("video/")) mime = "video/mp4";
-                if (copyVideo(context, resolver, source, name, mime)) {
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) continue;
+                if (mime == null || !mime.equalsIgnoreCase("video/mp4")) mime = "video/mp4";
+                if (copyVideo(context, resolver, source, name, mime, size)) {
                     imported.add(sourceKey);
                     copied++;
                 }
@@ -153,7 +154,7 @@ public final class MercusysMediaImporter {
     }
 
     private static boolean copyVideo(Context context, ContentResolver resolver, Uri source,
-                                     String displayName, String mime) {
+                                     String displayName, String mime, long expectedSize) {
         Uri destination = null;
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -177,8 +178,14 @@ public final class MercusysMediaImporter {
                 if (input == null || output == null) throw new IllegalStateException("Stream indisponível.");
                 byte[] buffer = new byte[64 * 1024];
                 int read;
-                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                long copied = 0L;
+                while ((read = input.read(buffer)) != -1) { output.write(buffer, 0, read); copied += read; }
                 output.flush();
+                if (copied != expectedSize) throw new IllegalStateException("Tamanho copiado diferente do tamanho publicado.");
+            }
+            try (InputStream verify = resolver.openInputStream(destination)) {
+                if (!MercusysMp4Validator.isPlausibleMp4(verify))
+                    throw new IllegalStateException("O ficheiro exportado não passou a validação MP4.");
             }
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues ready = new ContentValues();
