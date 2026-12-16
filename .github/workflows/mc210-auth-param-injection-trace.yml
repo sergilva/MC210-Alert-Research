@@ -34,7 +34,7 @@ jobs:
           PY
       - name: Install Androguard
         run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
-      - name: Trace values passed into account login and signature config
+      - name: Trace account login parameters and signer configuration
         env:
           ANDROGUARD_LOG_LEVEL: ERROR
         run: |
@@ -42,66 +42,69 @@ jobs:
           from androguard.core.dex import DEX
           from pathlib import Path
           import json, re
-          rows=[]
-          refs=[]
-          strings={}
-          needles=(
-            "TP-Link_Tapo_Android","MERCUSYS","mercusys","Tapo_Android",
-            "2.4.931","2.4.9","Android","terminalName","terminalMeta",
-            "appVersion","appType","AccessKey","SecretKey","sdkconfig",
-            "HmacSHA1","signature-required","X-Authorization"
-          )
-          for p in sorted(Path("work").glob("classes*.dex")):
-              d=DEX(p.read_bytes())
-              for c in d.get_classes():
-                  cn=c.get_name()
-                  for m in c.get_methods():
-                      code=m.get_code()
-                      if code is None: continue
-                      ins=list(code.get_bc().get_instructions())
-                      outs=[(x.get_name(),x.get_output()) for x in ins]
-                      txt="\n".join(o for _,o in outs)
-                      hit_refs=[o for _,o in outs if
-                        ("TCAccountRepository;->F0(" in o or
-                         "TCAccountRepository;->B1(" in o or
-                         "TCAccountRepository;->D1(" in o or
-                         "AccountV2Api;->loginByAccount(" in o)]
-                      relevant=[o for _,o in outs if
-                        any(n.lower() in o.lower() for n in needles)]
-                      if hit_refs or relevant:
-                          safe=[]
-                          for op,out in outs:
-                              if op=="const-string":
-                                  val=re.sub(r'^v\d+,\s*"(.*)"$',r'\1',out)
-                                  if any(n.lower() in val.lower() for n in needles):
-                                      safe.append(val)
-                          if hit_refs or safe:
-                              rows.append({
-                                "dex":p.name,"class":cn,"method":m.get_name(),
-                                "descriptor":m.get_descriptor(),
-                                "login_calls":hit_refs,
-                                "relevant_literals":sorted(set(safe))
-                              })
-                      for _,out in outs:
-                          for n in needles:
-                              if n.lower() in out.lower():
-                                  strings.setdefault(n,set()).add(cn+"->"+m.get_name()+m.get_descriptor())
-          report={
-            "method_hits":rows,
-            "string_reference_index":{k:sorted(v) for k,v in strings.items() if v}
+          targets={
+            "Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;":{"R2"},
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","E0","F0"},
+            "Lcom/tplink/libtpnetwork/Utils/x;":None,
+            "Lcom/tplink/libbaseui/base/core/j;":{"d"},
+            "Lcom/tplink/libcloud/repository/TCAccountRepository;":{"D1","A1"},
+            "Lpt/r;":{"<init>","intercept","b"},
           }
-          Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
-          summary=[]
-          for r in rows:
-              summary.append("\n### "+r["dex"]+" "+r["class"]+"->"+r["method"]+r["descriptor"])
-              summary.append("LOGIN CALLS: "+json.dumps(r["login_calls"],ensure_ascii=False))
-              summary.append("SAFE LITERALS: "+json.dumps(r["relevant_literals"],ensure_ascii=False))
-          Path("output/auth-param-injection.txt").write_text("\n".join(summary)+"\n")
-          print("Methods with relevant login calls/literals:",len(rows))
-          for r in rows:
-              if r["login_calls"] or r["relevant_literals"]:
-                  print(r["class"]+"->"+r["method"],"calls=",len(r["login_calls"]),
-                        "literals=",r["relevant_literals"])
+          safe_identity=("Mercusys_Halo_Android","TP-Link_Tapo_Android","ANDROID","Android")
+          sensitive=("password","secret","accesskey","token","authorization","signature","cookie")
+          methods=[]; ctor_callers=[]; literal_index={}
+          def safe_const(text):
+            val=re.sub(r'^v\\d+,\\s*"(.*)"$',r'\\1',text)
+            low=val.lower()
+            if any(k in low for k in sensitive) or re.fullmatch(r"[A-Fa-f0-9]{16,}",val):
+              return "[REDACTED_LITERAL]"
+            return val[:120]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              wanted=targets.get(cn,"__skip__")
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outs=[(x.get_name(),x.get_output()) for x in ins]
+                calls=[o for _,o in outs if "Lpt/r;-><init>" in o]
+                is_target=(wanted!="__skip__" and (wanted is None or m.get_name() in wanted))
+                if not calls and not is_target: continue
+                rows=[]; literals=[]; offset=0
+                for x in ins:
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    val=safe_const(out)
+                    if val!="[REDACTED_LITERAL]":
+                      literals.append(val)
+                    out=re.sub(r',\\s*".*"$', ', "'+val.replace('"','\\"')+'"', out)
+                  rows.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                  offset+=x.get_length()
+                entry={"dex":p.name,"class":cn,"method":m.get_name(),
+                  "descriptor":m.get_descriptor(),"instructions":rows,
+                  "safe_literals":sorted(set(literals))}
+                if is_target:
+                  entry["kind"]="target-method"; methods.append(entry)
+                if calls:
+                  entry["kind"]="signer-constructor-caller"
+                  entry["signer_constructor_calls"]=calls
+                  ctor_callers.append(entry)
+                for val in literals:
+                  if any(k.lower() in val.lower() for k in safe_identity):
+                    literal_index.setdefault(val,[]).append(cn+"->"+m.get_name()+m.get_descriptor())
+          report={"target_methods":methods,"signer_constructor_callers":ctor_callers,
+                  "identity_literal_reference_index":literal_index}
+          Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\\n")
+          text=[]
+          for group in (methods,ctor_callers):
+            for m in group:
+              text += ["\\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]+" ["+m["kind"]+"]"]
+              text += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
+          Path("output/auth-param-injection.txt").write_text("\\n".join(text)+"\\n")
+          print("Target methods:",len(methods),"signer constructors:",len(ctor_callers))
+          print(json.dumps(literal_index,ensure_ascii=False))
           PY
       - uses: actions/upload-artifact@v4
         with:
