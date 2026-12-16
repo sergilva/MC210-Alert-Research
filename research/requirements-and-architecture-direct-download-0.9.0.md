@@ -158,3 +158,61 @@ We will therefore use its source to compare protocol structure only. No package/
 ## 11. Export helper clarification
 
 Static code shows that `r71.g.Y/w` can copy a completed local file into `DCIM/Halo` and register it in MediaStore. The helper is real. However, the current static direct-caller trace has not established that the manual playback download button is the caller of this helper. The independent downloader does not need to use the MERCUSYS helper: it should stream to a pending MediaStore item under `DCIM/Halo` and publish only after validation.
+
+
+## 12. SD download call graph — closed from DEX (2026-12-16)
+
+A further all-DEX call-site audit has now closed the internal download orchestration path:
+
+1. `Lcb1/t1.f1(deviceId, WifiCameraParam, ...)` creates an `Lrc1/c` recording context and sets the camera parameters, stream configuration, start/end timestamps, event flags, file ID, audio configuration and callback.
+2. It calls `Lqc1/c.l(deviceId, WifiCameraParam, AudioConfig)`, the actual `VideoConnectionManager` entry point, to establish/select the device transport.
+3. On the resulting `Li41/c` control connection, `Lk41/i0.z0(...)` constructs the real `GetDownloadRequest` with channels, streams, device MAC/ID, client ID, media type, start/end times, event types and audio configuration.
+4. `Lcb1/t1.S1(..., GetDownloadResponse)` checks the control response, requires a usable session ID, and configures the `Lrc1/b` video stream connection with the event/file/time context.
+5. The stream engine consumes the MPEG-TS payload and its completion callback drives the MP4 writer.
+
+The relay preconnection provider is selected inside `qc1/c` through the `qc1/b` connection-provider interface. The CIPC provider class is `ha1/f0`; it constructs a `ConnectionParam`, asks `CameraRelayHelper` for preconnection parameters, and uses the resulting relay URL/token/session material. This is a private SDK transport path, not an external app contract. The exact live provider selection and stream mode for this MC210 have not been independently observed.
+
+Audit artefacts:
+- [Download-specific stream-type callers, run 49835586235](https://github.com/sergilva/MC210-Alert-Research/actions/runs/49835586235).
+- [Download-to-relay manager call graph, run 49836667397](https://github.com/sergilva/MC210-Alert-Research/actions/runs/49836667397).
+
+## 13. Cloud login signature gate — why password alone is insufficient
+
+The MERCUSYS APK's account API marks `loginByAccount` as `signature-required:true` and `token-required:false`. The app contains a signing interceptor which computes a body digest, nonce and request signature, and obtains an application AccessKey and SecretKey from its first-party SDK configuration. The SDK's internal helper then emits the custom authorisation header required by the cloud endpoint.
+
+The user's MERCUSYS email/password is not enough to create a cloud session using an ordinary HTTP request. A third-party implementation would also need the application's vendor signing identity/configuration. Those first-party AccessKey/SecretKey values are not account credentials and must not be copied out of the MERCUSYS APK or embedded in MC210 Alert. The OnTapo project's signing keys are for Tapo and are not interchangeable with MERCUSYS.
+
+No public MERCUSYS MC210 login/download API or SDK that issues third-party signing credentials has been identified. This is now the primary implementation gate. We need an official TP-Link/MERCUSYS developer/partner API or an explicitly supported authentication integration before a separate app can create its own cloud session. Without that, a fully independent downloader cannot be completed responsibly.
+
+## 14. RTSP/ONVIF is not a substitute for SD event retrieval
+
+MERCUSYS lists RTSP and ONVIF support for MC210. Its support article identifies the supported ONVIF profile as Profile S. ONVIF defines Profile S as basic network video streaming; Profile G is the profile for edge storage and retrieval.
+
+Therefore RTSP/ONVIF can be investigated for live-stream capture on a trusted local network, but the currently documented MC210 interface is not evidence of a standard way to search and retrieve historical microSD event recordings remotely. It does not replace the proprietary cloud/SD playback path above.
+
+Sources:
+- https://www.mercusys.com/pt/product/smart-camera/mc210/
+- https://www.mercusys.com/cl/faq-1168/
+- https://www.onvif.org/profiles/profile-s/
+- https://www.onvif.org/profiles/profile-g/
+
+## 15. Secure-lockscreen/background conclusion
+
+The secure lock screen itself need not block an independent network downloader: the notification listener can receive the event, and a short-lived `dataSync` foreground service can download without opening either app's UI. The service should use a persistent transfer notification, a durable event queue, a MediaStore pending item in `DCIM/Halo`, and publish only after validation and SHA-256 calculation.
+
+The user must explicitly allow the app to be excluded from battery optimisations to gain the relevant background-start and Doze network exemptions. Android documents that this is a partial exemption: network and partial wake locks may be available during Doze, but other restrictions still apply. Android 15+ also limits `dataSync` foreground-service runtime to six hours per 24-hour period, with an `onTimeout` callback that must be handled.
+
+No Android application can guarantee execution after force-stop, uninstall, permission revocation, device shutdown, loss of all network connectivity, or all OEM/system restrictions. The design can meet "screen securely locked and app backgrounded" without bypassing the lock, but cannot truthfully promise to override every OS stop condition.
+
+Sources:
+- https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- https://developer.android.com/training/monitoring-device-state/doze-standby
+- https://developer.android.com/develop/background-work/services/fgs/timeout
+
+## 16. Current decision
+
+- The internal official download pipeline is now understood at call-site level.
+- Direct publication of the resulting MP4 into `DCIM/Halo` is technically straightforward for MC210 Alert.
+- A secure-lockscreen-compatible background transfer architecture is feasible, with the user's battery-exemption approval and normal Android limits.
+- A separate downloader still cannot obtain a legitimate independent MERCUSYS cloud session using only the user's account credentials, because the documented/public integration boundary and third-party signing identity are missing.
+- Consequently, no 0.9 APK is being built that pretends to download. A build will follow only after this authentication gate is resolved through an official integration or another supported interface.
