@@ -1,0 +1,102 @@
+name: MERCUSYS cloud signer lt.a config provider scan
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-lt-config-provider-scan.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Find lt.a implementations and provider construction
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          implementers=[]; callers=[]; key_callers=[]; relevant_strings={}
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              has_lt=any("Llt/a;" in x for x in c.get_interfaces())
+              has_pt=any("Lpt/u$a;" in x for x in c.get_interfaces())
+              if has_lt or has_pt:
+                implementers.append({"dex":p.name,"class":cn,"interfaces":c.get_interfaces(),
+                  "super":c.get_superclassname(),
+                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outs=[(x.get_name(),x.get_output()) for x in ins]
+                refs=[o for _,o in outs if any(k in o for k in (
+                  "Lot/a;-><init>","Lkt/a;-><init>","Llt/a;->a()","Llt/a;->t()",
+                  "Lot/a;->getAccessKey","Lot/a;->getSecret","Lpt/u;-><init>"))]
+                if refs:
+                  lines=[]; offset=0
+                  for x in ins:
+                    out=x.get_output()
+                    if x.get_name()=="const-string":
+                      match=re.search(r',\s*"(.*)"$',out)
+                      value=match.group(1) if match else ""
+                      if any(v in value.lower() for v in ("secret","password","accesskey","token","signature","authorization","cookie")) or re.fullmatch(r"[a-fA-F0-9]{16,}",value):
+                        safe="[REDACTED_LITERAL]"
+                      else:
+                        safe=value[:120]
+                      out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                    lines.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                    offset+=x.get_length()
+                  callers.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"references":refs,"instructions":lines})
+                for _,out in outs:
+                  if "Mercusys_Halo_Android" in out or "TP-Link_Tapo_Android" in out:
+                    relevant_strings.setdefault(out,{})
+                    relevant_strings[out][cn+"->"+m.get_name()+m.get_descriptor()]=True
+          report={"implementers":implementers,"construction_and_key_callers":callers,
+            "app_identity_references":{k:sorted(v) for k,v in relevant_strings.items()}}
+          Path("output/lt-config-provider-scan.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          text=[]
+          for x in callers:
+            text += ["\n### "+x["dex"]+" "+x["class"]+"->"+x["method"]+x["descriptor"],
+              "REFERENCES: "+json.dumps(x["references"],ensure_ascii=False)]
+            text += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in x["instructions"]]
+          Path("output/lt-config-provider-scan.txt").write_text("\n".join(text)+"\n")
+          print("Provider implementers:",len(implementers),"construction/key callsites:",len(callers))
+          print(json.dumps(implementers,ensure_ascii=False))
+          print(json.dumps({k:sorted(v) for k,v in relevant_strings.items()},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-lt-config-provider-scan
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
