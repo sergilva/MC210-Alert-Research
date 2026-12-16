@@ -1,0 +1,92 @@
+name: MC210 Tapo cloud protocol compatibility audit
+on:
+  push:
+    branches:
+      - feature/direct-cloud-download-0.9.0
+    paths:
+      - ".github/workflows/mc210-tapo-cloud-compatibility-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APKM base DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Compare Tapo cloud endpoints, authentication and relay surfaces
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          terms=(
+            "n-wap.i.tplinkcloud.com","/api/v2/account/login","checkMFACodeAndLogin",
+            "/v2/things","/v1/things","services-sync","passthrough","cipc-api.i.tplinkcloud.com",
+            "/v2/relay/request","cloudType","streamType","appServerUrlV2","SMART.IPCAMERA",
+            "X-Client-Id","X-Source","X-Brand","X-Ca-Type","X-Request-Signature",
+            "searchVideoOfDay","searchDateWithVideo","getDeviceInfo","recordDownloadOccupy",
+            "recording_dates","DOWNLOAD_VIDEO","GetDownloadRequest"
+          )
+          rows=[]; string_refs={t:[] for t in terms}
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0; hits=[]
+                      for x in code.get_bc().get_instructions():
+                          out=x.get_output()
+                          for t in terms:
+                              if t.lower() in out.lower():
+                                  hits.append({"term":t,"offset":off,"opcode":x.get_name(),"output":out})
+                                  string_refs[t].append(cn+"->"+m.get_name()+m.get_descriptor())
+                          ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                          off+=x.get_length()
+                      if hits:
+                          rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                                       "descriptor":m.get_descriptor(),"hits":hits,"instructions":ins})
+          unique={t:sorted(set(v)) for t,v in string_refs.items() if v}
+          Path("output/cloud-compatibility-methods.json").write_text(json.dumps(rows,indent=2,ensure_ascii=False))
+          Path("output/cloud-compatibility-string-index.json").write_text(json.dumps(unique,indent=2,ensure_ascii=False))
+          lines=["MC210 / Tapo cloud-compatibility endpoint audit"]
+          for t,refs in unique.items():
+              lines += ["",f"## {t}"] + ["  "+r for r in refs]
+          lines += ["","METHOD BODIES"]
+          for m in rows:
+              lines += ["",f'### {m["dex"]} {m["class"]}->{m["method"]}{m["descriptor"]}']
+              lines += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
+          Path("output/cloud-compatibility-audit.txt").write_text("\n".join(lines)+"\n")
+          print("\n".join(lines[:8000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-tapo-cloud-compatibility-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+
+# Trigger compatibility audit on direct-download development branch.
