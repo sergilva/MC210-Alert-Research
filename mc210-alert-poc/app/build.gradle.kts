@@ -6,7 +6,31 @@ val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
  namespace="org.mc210alert.poc"
  compileSdk=35
- defaultConfig { applicationId="org.mc210alert.poc"; minSdk=26; targetSdk=35; versionCode=9; versionName="0.8.0" }
- signingConfigs { create("release") { if(!releaseKeystorePath.isNullOrBlank()){storeFile=file(releaseKeystorePath);storePassword=releaseStorePassword;keyAlias=releaseKeyAlias;keyPassword=releaseKeyPassword} } }
- buildTypes { getByName("release"){isMinifyEnabled=false;if(!releaseKeystorePath.isNullOrBlank())signingConfig=signingConfigs.getByName("release")} }
+ defaultConfig {
+  applicationId="org.mc210alert.poc"
+  minSdk=26
+  targetSdk=35
+  versionCode=10
+  versionName="0.10.0"
+ }
+ compileOptions {
+  sourceCompatibility=JavaVersion.VERSION_17
+  targetCompatibility=JavaVersion.VERSION_17
+ }
+ signingConfigs {
+  create("release") {
+   if(!releaseKeystorePath.isNullOrBlank()){
+    storeFile=file(releaseKeystorePath)
+    storePassword=releaseStorePassword
+    keyAlias=releaseKeyAlias
+    keyPassword=releaseKeyPassword
+   }
+  }
+ }
+ buildTypes {
+  getByName("release"){
+   isMinifyEnabled=false
+   if(!releaseKeystorePath.isNullOrBlank()) signingConfig=signingConfigs.getByName("release")
+  }
+ }
 }
