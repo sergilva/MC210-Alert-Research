@@ -1,0 +1,88 @@
+name: MERCUSYS exact signature and app-version helper DEX trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-auth-fast-exact-helpers.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Disassemble exact helper classes (secrets redacted)
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          wanted={"Ljc1/a;","Lse1/a;","Lcom/tplink/mercusys/util/u0;","Lcom/tplink/mercusys/component/core/lifecycle/k0;"}
+          result=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              if c.get_name() not in wanted: continue
+              cm={"dex":p.name,"class":c.get_name(),"methods":[]}
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; off=0
+                for x in code.get_bc().get_instructions():
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    match=re.search(r',\s*"(.*)"$',out)
+                    v=match.group(1) if match else ""
+                    low=v.lower()
+                    if any(s in low for s in ("secret","password","accesskey","token","signature","authorization","cookie")) or re.fullmatch(r"[a-fA-F0-9]{16,}",v):
+                      safe="[REDACTED_LITERAL]"
+                    else:
+                      safe=v[:140]
+                    out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                  ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                  off+=x.get_length()
+                cm["methods"].append({"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins})
+              result.append(cm)
+          Path("output/exact-helper-dex.json").write_text(json.dumps(result,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for c in result:
+            lines.append("\n### "+c["dex"]+" "+c["class"])
+            for m in c["methods"]:
+              lines.append("\n## "+m["name"]+m["descriptor"])
+              lines.extend(f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"])
+          Path("output/exact-helper-dex.txt").write_text("\n".join(lines)+"\n")
+          print("Classes found:",[c["class"] for c in result])
+          for c in result:
+            print(c["class"],"methods:",[(m["name"],m["descriptor"]) for m in c["methods"]])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-fast-exact-helpers
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
