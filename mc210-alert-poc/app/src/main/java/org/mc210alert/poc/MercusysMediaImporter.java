@@ -183,7 +183,9 @@ public final class MercusysMediaImporter {
                 output.flush();
                 if (copied != expectedSize) throw new IllegalStateException("Tamanho copiado diferente do tamanho publicado.");
             }
-            try (InputStream verify = resolver.openInputStream(destination)) {
+            try (InputStream verify = Build.VERSION.SDK_INT >= 29
+                    ? resolver.openInputStream(destination)
+                    : new java.io.FileInputStream(new File(destination.getPath()))) {
                 if (!MercusysMp4Validator.isPlausibleMp4(verify))
                     throw new IllegalStateException("O ficheiro exportado não passou a validação MP4.");
             }
