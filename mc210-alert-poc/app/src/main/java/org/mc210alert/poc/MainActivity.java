@@ -15,7 +15,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST_NOTIFICATIONS = 2101;
+    private static final int REQUEST_NOTIFICATIONS = 2101;\n    private static final int REQUEST_MEDIA = 2102;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
         settings.setText("Abrir definições de acesso às notificações");
         settings.setOnClickListener(v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(settings);
+        root.addView(settings);\n\n        Button media = new Button(this);\n        media.setText("Ativar importação automática de vídeos MERCUSYS");\n        media.setOnClickListener(v -> requestMediaPermission());\n        root.addView(media);\n\n        TextView mediaNote = new TextView(this);\n        mediaNote.setText("Depois de autorizado, a MC210 Alert observa a pasta DCIM/Halo e copia novas gravações para DCIM/MC210 Alert. Não lê outras pastas nem inicia downloads.");\n        root.addView(mediaNote);
 
         TextView permissionStatus = new TextView(this);
         permissionStatus.setText(Build.VERSION.SDK_INT >= 33
@@ -66,7 +66,7 @@ public final class MainActivity extends Activity {
         requestNotificationPermission();
     }
 
-    private void requestNotificationPermission() {
+    private void requestMediaPermission() {\n        String permission = Build.VERSION.SDK_INT >= 33\n            ? Manifest.permission.READ_MEDIA_VIDEO\n            : Manifest.permission.READ_EXTERNAL_STORAGE;\n        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {\n            MercusysMediaImporter.scanNow(this);\n            Toast.makeText(this, "Importação da pasta DCIM/Halo iniciada.", Toast.LENGTH_LONG).show();\n        } else {\n            requestPermissions(new String[]{permission}, REQUEST_MEDIA);\n        }\n    }\n\n    private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
