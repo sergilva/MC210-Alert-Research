@@ -47,7 +47,7 @@ final class TPLinkCloudTransport {
     // Whether MERCUSYS accepts this application identity is what this
     // diagnostic build is intended to establish.
     static final String APP_TYPE = "TP-Link_Tapo_Android";
-    static final String APP_VERSION = "3.20.512";
+    static final String APP_VERSION = "2.4.931";
     private static final String ACCESS_KEY = "e37525375f8845999bcc56d5e6faa76d";
     private static final String SECRET_KEY = "314bc6700b3140ca80bc655e527cb062";
 
