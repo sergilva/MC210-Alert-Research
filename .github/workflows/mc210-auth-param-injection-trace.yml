@@ -1,0 +1,111 @@
+name: MC210 cloud auth parameter injection trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-auth-param-injection-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract MERCUSYS APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace values passed into account login and signature config
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+          rows=[]
+          refs=[]
+          strings={}
+          needles=(
+            "TP-Link_Tapo_Android","MERCUSYS","mercusys","Tapo_Android",
+            "2.4.931","2.4.9","Android","terminalName","terminalMeta",
+            "appVersion","appType","AccessKey","SecretKey","sdkconfig",
+            "HmacSHA1","signature-required","X-Authorization"
+          )
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=list(code.get_bc().get_instructions())
+                      outs=[(x.get_name(),x.get_output()) for x in ins]
+                      txt="\n".join(o for _,o in outs)
+                      hit_refs=[o for _,o in outs if
+                        ("TCAccountRepository;->F0(" in o or
+                         "TCAccountRepository;->B1(" in o or
+                         "TCAccountRepository;->D1(" in o or
+                         "AccountV2Api;->loginByAccount(" in o)]
+                      relevant=[o for _,o in outs if
+                        any(n.lower() in o.lower() for n in needles)]
+                      if hit_refs or relevant:
+                          safe=[]
+                          for op,out in outs:
+                              if op=="const-string":
+                                  val=re.sub(r'^v\d+,\s*"(.*)"$',r'\1',out)
+                                  if any(n.lower() in val.lower() for n in needles):
+                                      safe.append(val)
+                          if hit_refs or safe:
+                              rows.append({
+                                "dex":p.name,"class":cn,"method":m.get_name(),
+                                "descriptor":m.get_descriptor(),
+                                "login_calls":hit_refs,
+                                "relevant_literals":sorted(set(safe))
+                              })
+                      for _,out in outs:
+                          for n in needles:
+                              if n.lower() in out.lower():
+                                  strings.setdefault(n,set()).add(cn+"->"+m.get_name()+m.get_descriptor())
+          report={
+            "method_hits":rows,
+            "string_reference_index":{k:sorted(v) for k,v in strings.items() if v}
+          }
+          Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          summary=[]
+          for r in rows:
+              summary.append("\n### "+r["dex"]+" "+r["class"]+"->"+r["method"]+r["descriptor"])
+              summary.append("LOGIN CALLS: "+json.dumps(r["login_calls"],ensure_ascii=False))
+              summary.append("SAFE LITERALS: "+json.dumps(r["relevant_literals"],ensure_ascii=False))
+          Path("output/auth-param-injection.txt").write_text("\n".join(summary)+"\n")
+          print("Methods with relevant login calls/literals:",len(rows))
+          for r in rows:
+              if r["login_calls"] or r["relevant_literals"]:
+                  print(r["class"]+"->"+r["method"],"calls=",len(r["login_calls"]),
+                        "literals=",r["relevant_literals"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-param-injection-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
