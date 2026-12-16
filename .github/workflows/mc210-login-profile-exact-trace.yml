@@ -1,0 +1,112 @@
+name: MERCUSYS cloud login exact profile trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-login-profile-exact-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              names=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in names: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(names))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace O0, terminal identity helpers and signer construction
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+          wanted={
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","E0","F0"},
+            "Lcom/tplink/libtpnetwork/Utils/x;":None,
+            "Lpt/r;":{"<init>","intercept","b"},
+          }
+          rows=[]; ctor_callers=[]
+          safe=("Mercusys_Halo_Android","TP-Link_Tapo_Android","ANDROID","Android","Mercusys","Halo")
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              methods=wanted.get(cn,"__skip__")
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outputs=[(x.get_name(),x.get_output()) for x in ins]
+                calls=[o for _,o in outputs if "Lpt/r;-><init>" in o]
+                if calls:
+                  ctor_callers.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"calls":calls})
+                  # Include all instructions in a constructor caller, but keep only safe identity literals.
+                  out_ins=[]
+                  off=0
+                  for x in ins:
+                    out=x.get_output()
+                    if x.get_name()=="const-string":
+                      val=re.sub(r'^v\d+,\s*"(.*)"$',r'\1',out)
+                      if not any(s.lower() in val.lower() for s in safe):
+                        out=re.sub(r',\s*".*"$', ', "[REDACTED_LITERAL]"', out)
+                    out_ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                    off+=x.get_length()
+                  rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"kind":"signer-constructor-caller",
+                    "instructions":out_ins})
+                if methods=="__skip__": continue
+                if methods is not None and m.get_name() not in methods: continue
+                out_ins=[]; off=0; relevant=[]
+                for x in ins:
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    val=re.sub(r'^v\d+,\s*"(.*)"$',r'\1',out)
+                    if any(s.lower() in val.lower() for s in safe):
+                      relevant.append(val)
+                    else:
+                      out=re.sub(r',\s*".*"$', ', "[REDACTED_LITERAL]"', out)
+                  out_ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                  off+=x.get_length()
+                rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                  "descriptor":m.get_descriptor(),"kind":"target-method",
+                  "safe_literals":sorted(set(relevant)),"instructions":out_ins})
+          report={"methods":rows,"signer_constructor_callers":ctor_callers}
+          Path("output/login-profile-exact.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          with Path("output/login-profile-exact.txt").open("w") as f:
+            for r in rows:
+              f.write("\n### "+r["dex"]+" "+r["class"]+"->"+r["method"]+r["descriptor"]+" ["+r["kind"]+"]\n")
+              if r.get("safe_literals"): f.write("SAFE LITERALS: "+json.dumps(r["safe_literals"],ensure_ascii=False)+"\n")
+              for i in r["instructions"]:
+                f.write(f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}\n')
+          print("Relevant methods:",len(rows),"signer constructor callers:",len(ctor_callers))
+          print(json.dumps(ctor_callers,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-login-profile-exact
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
