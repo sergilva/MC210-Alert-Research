@@ -34,7 +34,7 @@ jobs:
           PY
       - name: Install Androguard
         run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
-      - name: Trace account login parameters and signer configuration
+      - name: Trace login arguments, signer providers and key-profile match
         env:
           ANDROGUARD_LOG_LEVEL: ERROR
         run: |
@@ -42,69 +42,86 @@ jobs:
           from androguard.core.dex import DEX
           from pathlib import Path
           import json, re
+          source=Path("mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudTransport.java").read_text()
+          access=re.search(r'ACCESS_KEY\\s*=\\s*"([^"]+)"',source).group(1)
+          secret=re.search(r'SECRET_KEY\\s*=\\s*"([^"]+)"',source).group(1)
           targets={
             "Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;":{"R2"},
-            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","E0","F0"},
-            "Lcom/tplink/libtpnetwork/Utils/x;":None,
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","W","V","E0","F0"},
+            "Lcom/tplink/libtpnetwork/Utils/x;":{"i","j"},
             "Lcom/tplink/libbaseui/base/core/j;":{"d"},
             "Lcom/tplink/libcloud/repository/TCAccountRepository;":{"D1","A1"},
+            "Lyw0/a;":{"d","e"},
+            "Lqz0/fh;":{"d"},
             "Lpt/r;":{"<init>","intercept","b"},
           }
-          safe_identity=("Mercusys_Halo_Android","TP-Link_Tapo_Android","ANDROID","Android")
-          sensitive=("password","secret","accesskey","token","authorization","signature","cookie")
-          methods=[]; ctor_callers=[]; literal_index={}
-          def safe_const(text):
-            val=re.sub(r'^v\\d+,\\s*"(.*)"$',r'\\1',text)
-            low=val.lower()
-            if any(k in low for k in sensitive) or re.fullmatch(r"[A-Fa-f0-9]{16,}",val):
-              return "[REDACTED_LITERAL]"
-            return val[:120]
+          methods=[]; signer_callers=[]; providers=[]; profile_hits={"access_key_match":False,"secret_key_match":False}
           for p in sorted(Path("work").glob("classes*.dex")):
             d=DEX(p.read_bytes())
             for c in d.get_classes():
               cn=c.get_name()
+              implementer=any("Lpt/u$a;" in x for x in c.get_interfaces())
               wanted=targets.get(cn,"__skip__")
               for m in c.get_methods():
                 code=m.get_code()
                 if code is None: continue
                 ins=list(code.get_bc().get_instructions())
-                outs=[(x.get_name(),x.get_output()) for x in ins]
-                calls=[o for _,o in outs if "Lpt/r;-><init>" in o]
+                outputs=[(x.get_name(),x.get_output()) for x in ins]
+                calls=[o for _,o in outputs if "Lpt/r;-><init>" in o]
                 is_target=(wanted!="__skip__" and (wanted is None or m.get_name() in wanted))
-                if not calls and not is_target: continue
-                rows=[]; literals=[]; offset=0
+                is_provider=implementer and m.get_name() in {"getAccessKey","getSecret","j","k","i","h"}
+                if not calls and not is_target and not is_provider: continue
+                out_ins=[]; literals=[]; raw_literals=[]
+                offset=0
                 for x in ins:
                   out=x.get_output()
                   if x.get_name()=="const-string":
-                    val=safe_const(out)
-                    if val!="[REDACTED_LITERAL]":
-                      literals.append(val)
-                    out=re.sub(r',\\s*".*"$', ', "'+val.replace('"','\\"')+'"', out)
-                  rows.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                    match=re.search(r',\\s*"(.*)"$',out)
+                    val=match.group(1) if match else ""
+                    raw_literals.append(val)
+                    low=val.lower()
+                    if val==access: profile_hits["access_key_match"]=True
+                    if val==secret: profile_hits["secret_key_match"]=True
+                    if any(s in low for s in ("password","secret","accesskey","token","authorization","signature","cookie")) or re.fullmatch(r"[A-Fa-f0-9]{16,}",val):
+                      safe="[REDACTED_LITERAL]"
+                    else:
+                      safe=val[:120]
+                      if safe: literals.append(safe)
+                    out=re.sub(r',\\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                  out_ins.append({"offset":offset,"opcode":x.get_name(),"output":out})
                   offset+=x.get_length()
                 entry={"dex":p.name,"class":cn,"method":m.get_name(),
-                  "descriptor":m.get_descriptor(),"instructions":rows,
+                  "descriptor":m.get_descriptor(),"instructions":out_ins,
                   "safe_literals":sorted(set(literals))}
                 if is_target:
                   entry["kind"]="target-method"; methods.append(entry)
+                if is_provider:
+                  entry["kind"]="signer-config-provider"; providers.append(entry)
                 if calls:
-                  entry["kind"]="signer-constructor-caller"
-                  entry["signer_constructor_calls"]=calls
-                  ctor_callers.append(entry)
-                for val in literals:
-                  if any(k.lower() in val.lower() for k in safe_identity):
-                    literal_index.setdefault(val,[]).append(cn+"->"+m.get_name()+m.get_descriptor())
-          report={"target_methods":methods,"signer_constructor_callers":ctor_callers,
-                  "identity_literal_reference_index":literal_index}
+                  entry["kind"]="signer-constructor-caller"; entry["signer_constructor_calls"]=calls
+                  signer_callers.append(entry)
+          # Check direct references and implementers of the SDK config interface.
+          implementers=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              if any("Lpt/u$a;" in x for x in c.get_interfaces()):
+                implementers.append({"dex":p.name,"class":c.get_name(),
+                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
+          report={"target_methods":methods,"signer_config_providers":providers,
+            "signer_constructor_callers":signer_callers,"pt_u_a_implementers":implementers,
+            "Tapo_profile_key_comparison":profile_hits}
           Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\\n")
-          text=[]
-          for group in (methods,ctor_callers):
+          blocks=[]
+          for group in (methods,providers,signer_callers):
             for m in group:
-              text += ["\\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]+" ["+m["kind"]+"]"]
-              text += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
-          Path("output/auth-param-injection.txt").write_text("\\n".join(text)+"\\n")
-          print("Target methods:",len(methods),"signer constructors:",len(ctor_callers))
-          print(json.dumps(literal_index,ensure_ascii=False))
+              blocks += ["\\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]+" ["+m["kind"]+"]"]
+              blocks += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
+          Path("output/auth-param-injection.txt").write_text("\\n".join(blocks)+"\\n")
+          print("Target methods:",len(methods),"providers:",len(providers),
+            "signer callers:",len(signer_callers),"pt/u$a implementers:",len(implementers))
+          print("Tapo key-profile match:",json.dumps(profile_hits))
+          print("Implementers:",json.dumps(implementers,ensure_ascii=False))
           PY
       - uses: actions/upload-artifact@v4
         with:
