@@ -43,51 +43,53 @@ jobs:
           from pathlib import Path
           import json, re
           source=Path("mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudTransport.java").read_text()
-          access=re.search(r'ACCESS_KEY\\s*=\\s*"([^"]+)"',source).group(1)
-          secret=re.search(r'SECRET_KEY\\s*=\\s*"([^"]+)"',source).group(1)
+          access_match=re.search(r'ACCESS_KEY\s*=\s*"([^"]+)"',source)
+          secret_match=re.search(r'SECRET_KEY\s*=\s*"([^"]+)"',source)
+          if not access_match or not secret_match:
+              raise SystemExit("Could not locate current app profile constants for comparison.")
+          access,secret=access_match.group(1),secret_match.group(1)
           targets={
-            "Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;":{"R2"},
-            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","W","V","E0","F0"},
+            "Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;":{"Q2","R2"},
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":{"O0","F0","E0","D0","n0"},
             "Lcom/tplink/libtpnetwork/Utils/x;":{"i","j"},
-            "Lcom/tplink/libbaseui/base/core/j;":{"d"},
-            "Lcom/tplink/libcloud/repository/TCAccountRepository;":{"D1","A1"},
-            "Lyw0/a;":{"d","e"},
-            "Lqz0/fh;":{"d"},
             "Lpt/r;":{"<init>","intercept","b"},
           }
           methods=[]; signer_callers=[]; providers=[]; profile_hits={"access_key_match":False,"secret_key_match":False}
+          implementers=[]
           for p in sorted(Path("work").glob("classes*.dex")):
             d=DEX(p.read_bytes())
             for c in d.get_classes():
               cn=c.get_name()
-              implementer=any("Lpt/u$a;" in x for x in c.get_interfaces())
+              interfaces=c.get_interfaces()
+              implementer=any("Lpt/u$a;" in x for x in interfaces)
               wanted=targets.get(cn,"__skip__")
+              if implementer:
+                implementers.append({"dex":p.name,"class":cn,"interfaces":interfaces,
+                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
               for m in c.get_methods():
                 code=m.get_code()
                 if code is None: continue
                 ins=list(code.get_bc().get_instructions())
                 outputs=[(x.get_name(),x.get_output()) for x in ins]
-                calls=[o for _,o in outputs if "Lpt/r;-><init>" in o]
+                calls=[o for _,o in outputs if "Lpt/r;-><init>" in o or "Lpt/u;-><init>" in o]
                 is_target=(wanted!="__skip__" and (wanted is None or m.get_name() in wanted))
-                is_provider=implementer and m.get_name() in {"getAccessKey","getSecret","j","k","i","h"}
+                is_provider=implementer
                 if not calls and not is_target and not is_provider: continue
-                out_ins=[]; literals=[]; raw_literals=[]
-                offset=0
+                out_ins=[]; literals=[]; offset=0
                 for x in ins:
                   out=x.get_output()
                   if x.get_name()=="const-string":
-                    match=re.search(r',\\s*"(.*)"$',out)
+                    match=re.search(r',\s*"(.*)"$',out)
                     val=match.group(1) if match else ""
-                    raw_literals.append(val)
-                    low=val.lower()
                     if val==access: profile_hits["access_key_match"]=True
                     if val==secret: profile_hits["secret_key_match"]=True
+                    low=val.lower()
                     if any(s in low for s in ("password","secret","accesskey","token","authorization","signature","cookie")) or re.fullmatch(r"[A-Fa-f0-9]{16,}",val):
                       safe="[REDACTED_LITERAL]"
                     else:
                       safe=val[:120]
                       if safe: literals.append(safe)
-                    out=re.sub(r',\\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                    out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
                   out_ins.append({"offset":offset,"opcode":x.get_name(),"output":out})
                   offset+=x.get_length()
                 entry={"dex":p.name,"class":cn,"method":m.get_name(),
@@ -100,24 +102,16 @@ jobs:
                 if calls:
                   entry["kind"]="signer-constructor-caller"; entry["signer_constructor_calls"]=calls
                   signer_callers.append(entry)
-          # Check direct references and implementers of the SDK config interface.
-          implementers=[]
-          for p in sorted(Path("work").glob("classes*.dex")):
-            d=DEX(p.read_bytes())
-            for c in d.get_classes():
-              if any("Lpt/u$a;" in x for x in c.get_interfaces()):
-                implementers.append({"dex":p.name,"class":c.get_name(),
-                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
           report={"target_methods":methods,"signer_config_providers":providers,
             "signer_constructor_callers":signer_callers,"pt_u_a_implementers":implementers,
             "Tapo_profile_key_comparison":profile_hits}
-          Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\\n")
+          Path("output/auth-param-injection.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
           blocks=[]
           for group in (methods,providers,signer_callers):
             for m in group:
-              blocks += ["\\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]+" ["+m["kind"]+"]"]
+              blocks += ["\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]+" ["+m["kind"]+"]"]
               blocks += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
-          Path("output/auth-param-injection.txt").write_text("\\n".join(blocks)+"\\n")
+          Path("output/auth-param-injection.txt").write_text("\n".join(blocks)+"\n")
           print("Target methods:",len(methods),"providers:",len(providers),
             "signer callers:",len(signer_callers),"pt/u$a implementers:",len(implementers))
           print("Tapo key-profile match:",json.dumps(profile_hits))
