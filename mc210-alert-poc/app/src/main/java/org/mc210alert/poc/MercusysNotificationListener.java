@@ -37,6 +37,9 @@ public final class MercusysNotificationListener extends NotificationListenerServ
   if(action==null)Log.w(TAG,"Notificação MERCUSYS sem contentIntent.");
   else Log.i(TAG,"Ação original disponível para reutilização.");
   postMirroredNotification(label,body,eventSeconds*1000L,eventSeconds,action);
+  if(action!=null){
+   MercusysDownloadAutomation.launchPlaybackIfEnabled(this,action,eventSeconds);
+  }
  }
  private void postMirroredNotification(String label,String body,long eventMillis,long eventSeconds,PendingIntent action){
   NotificationManager manager=getSystemService(NotificationManager.class);if(manager==null){Log.e(TAG,"NotificationManager indisponível.");return;}
