@@ -36,15 +36,12 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re, json
+          import re
           root=Path("decoded/res")
           terms=re.compile(r"playback|download|save|export|album|phone|video|record|clip|guardar|descarregar|transfer|memory|storage|sdcard",re.I)
           out=[]
           for p in root.rglob("*.xml"):
-              try: lines=p.read_text(errors="ignore").splitlines()
-              except Exception: continue
-              active=False
-              for i,line in enumerate(lines,1):
+              for i,line in enumerate(p.read_text(errors="ignore").splitlines(),1):
                   if terms.search(line):
                       out.append(f"{p.relative_to(root)}:{i}: {line.strip()}")
           Path("ui-resource-hits.txt").write_text("\n".join(out),encoding="utf-8")
@@ -57,3 +54,5 @@ jobs:
           path: ui-resource-hits.txt
           if-no-files-found: error
           retention-days: 7
+
+# Trigger resource audit from reconstruction branch.
