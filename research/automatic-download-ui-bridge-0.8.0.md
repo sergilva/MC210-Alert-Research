@@ -28,6 +28,15 @@ O botão é, portanto, um ponto de entrada real do fluxo oficial; não é uma Ac
 
 Não são lidas credenciais, tokens, cookies, chaves ou ficheiros privados da MERCUSYS. Não existe implementação independente de Digest, AES/HKDF, HMAC, P2P ou Relay nesta versão.
 
+## Build verificado
+
+- GitHub Actions run [49827432474](https://github.com/sergilva/MC210-Alert-Research/actions/runs/49827432474): conclusão `success`.
+- APK de depuração: artifact `17015705024`.
+- APK assinado: artifact `17015115988`.
+- SHA-256 do APK assinado extraído: `b6eaf88591522dd2efec2d38d80781c0f3cc091ab33b2f1a6a203ea8020dbafc`.
+- SHA-256 do certificado de assinatura: `62f24cae9101794c44c5aebce8d9da5de0c720b1f39ca349312f35bd9c6e529e`. O certificado foi comparado com o APK assinado 0.7.0 e é exactamente igual; a actualização sobre a instalação assinada anterior é compatível.
+- `classes.dex` do APK assinado contém a implementação `MercusysDownloadAutomation`, `MercusysDownloadAutomationService` e os IDs do leitor utilizados na selecção do controlo.
+
 ## Limites que carecem de validação no Pixel
 
 Esta é uma ponte baseada na interface oficial, não uma API suportada pela MERCUSYS. O Android pode bloquear a abertura da Activity a partir de segundo plano. Em Android 15+ o criador de um `PendingIntent` também tem de delegar privilégios de background launch para que estes possam ser usados; a MC210 Alert não controla a forma como a MERCUSYS criou o token. A interface de Acessibilidade não ultrapassa o ecrã de bloqueio seguro e necessita de uma janela da MERCUSYS acessível.
@@ -36,7 +45,7 @@ Consequentemente, a compilação não prova por si só que o download arrancará
 
 ## Configuração/teste
 
-1. Instalar o APK 0.8.0 assinado, se a assinatura for compatível com a instalação existente.
+1. Instalar o APK 0.8.0 assinado.
 2. Conceder acesso às notificações e activar a autorização de Acessibilidade da MC210 Alert.
 3. Conceder `READ_MEDIA_VIDEO` para a importação final.
 4. Com o Pixel desbloqueado, provocar uma detecção e observar se a MERCUSYS abre a reprodução e se o leitor acciona o download.
@@ -46,4 +55,4 @@ Para diagnóstico: `adb logcat -s MC210AutoDownload MC210AlertPoC`.
 
 ## Estado
 
-Código da ponte integrado na 0.8.0. O resultado de build e o teste de ponta-a-ponta no Pixel devem ser registados separadamente. A versão 0.6.0 e a branch 0.7.0 não são alteradas.
+Código compilado e APK 0.8.0 assinado produzido. A funcionalidade de ponta-a-ponta ainda não está validada no Pixel. A versão 0.6.0 e a branch 0.7.0 não foram alteradas.
