@@ -2,7 +2,6 @@ package org.mc210alert.poc;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -26,34 +25,29 @@ public final class MainActivity extends Activity {
         root.setPadding(32, 32, 32, 32);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert 0.5.0 — diagnóstico da interface");
+        heading.setText("MC210 Alert 0.6.0");
         heading.setTextSize(21);
         root.addView(heading);
 
         TextView note = new TextView(this);
         note.setText(
             "A MC210 Alert identifica notificações de movimento ou pessoa emitidas pela aplicação MERCUSYS " +
-            "e cria um aviso próprio que reutiliza, quando disponível, a ação original.\n\n" +
-            "O acesso às notificações é abrangente no Android, mas o serviço só consulta o título e o texto " +
-            "quando a origem é com.mercusys.halo.\n\n" +
-            "Esta versão acrescenta um diagnóstico OPCIONAL da interface MERCUSYS. Se o ativares nas " +
-            "Definições de Acessibilidade, o Android permite ao serviço observar a estrutura da janela " +
-            "MERCUSYS enquanto esta está aberta. Só são guardados nomes de classes, IDs de recursos, " +
-            "estados clicáveis e posições dos elementos. Não lê texto visível, não captura imagens, " +
-            "não toca em controlos e não executa gestos. O serviço está limitado ao pacote MERCUSYS.\n\n" +
-            "A aplicação continua sem permissão de Internet. O diagnóstico é local e pode ser desligado " +
-            "a qualquer momento nas Definições de Acessibilidade.\n\n" +
-            "O descarregamento automático ainda não está implementado. Este passo serve para identificar, " +
-            "com precisão, os controlos de reprodução/exportação da aplicação oficial antes de automatizar qualquer ação."
+            "e cria um aviso próprio que reutiliza, quando disponível, a ação original da notificação.\n\n" +
+            "O acesso às notificações é uma autorização especial do Android. A aplicação só consulta o título " +
+            "e o texto quando a origem é com.mercusys.halo; ignora as notificações de outras aplicações.\n\n" +
+            "Esta versão não pede acesso à Acessibilidade, não observa a interface de outras aplicações " +
+            "e não executa ações na aplicação MERCUSYS.\n\n" +
+            "O descarregamento automático dos vídeos ainda não está implementado. A função atualmente " +
+            "validada é a receção do alerta e a abertura da gravação correspondente através da ação original."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button privacy = new Button(this);
-        privacy.setText("Acesso às notificações — definições");
-        privacy.setOnClickListener(v ->
+        Button settings = new Button(this);
+        settings.setText("Abrir definições de acesso às notificações");
+        settings.setOnClickListener(v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(privacy);
+        root.addView(settings);
 
         TextView permissionStatus = new TextView(this);
         permissionStatus.setText(Build.VERSION.SDK_INT >= 33
@@ -66,44 +60,10 @@ public final class MainActivity extends Activity {
         recheck.setOnClickListener(v -> requestNotificationPermission());
         root.addView(recheck);
 
-        Button enableProbe = new Button(this);
-        enableProbe.setText("Diagnóstico MERCUSYS — definições de acessibilidade");
-        enableProbe.setOnClickListener(v ->
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        root.addView(enableProbe);
-
-        Button showProbe = new Button(this);
-        showProbe.setText("Ver estrutura capturada");
-        showProbe.setOnClickListener(v -> showStructure());
-        root.addView(showProbe);
-
-        Button clearProbe = new Button(this);
-        clearProbe.setText("Apagar estrutura capturada");
-        clearProbe.setOnClickListener(v -> {
-            MercusysUiProbeService.clearLastStructure(this);
-            Toast.makeText(this, "Diagnóstico local apagado.", Toast.LENGTH_SHORT).show();
-        });
-        root.addView(clearProbe);
-
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
         requestNotificationPermission();
-    }
-
-    private void showStructure() {
-        TextView content = new TextView(this);
-        content.setTextIsSelectable(true);
-        content.setText(MercusysUiProbeService.readLastStructure(this));
-        content.setTextSize(12);
-        content.setPadding(24, 16, 24, 16);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        new AlertDialog.Builder(this)
-            .setTitle("Estrutura da interface MERCUSYS")
-            .setView(scroll)
-            .setPositiveButton("Fechar", null)
-            .show();
     }
 
     private void requestNotificationPermission() {
