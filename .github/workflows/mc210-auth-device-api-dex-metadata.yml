@@ -1,0 +1,108 @@
+name: MERCUSYS device catalog DEX metadata audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-auth-device-api-dex-metadata.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Dump device API annotations and device-type filter
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets={
+            "Lcom/tplink/cloud/api/DeviceV2Api;",
+            "Lcom/tplink/cloud/bean/device/params/DeviceListPageParams;",
+            "Lcom/tplink/cloud/bean/device/result/DeviceListPageResult;",
+            "Lcom/tplink/cloud/bean/device/result/DeviceInfoResult;",
+            "Lb81/a;",
+            "Ltd1/a;",
+          }
+          output=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              if c.get_name() not in targets: continue
+              entry={"dex":p.name,"class":c.get_name(),"super":c.get_superclassname(),
+                "interfaces":c.get_interfaces(),"fields":[],"methods":[]}
+              for f in c.get_fields():
+                item={"name":f.get_name(),"descriptor":f.get_descriptor(),"access":f.get_access_flags_string()}
+                for attr in dir(f):
+                  if "annot" in attr.lower() and not attr.startswith("_"):
+                    try:
+                      value=getattr(f,attr)
+                      if callable(value): value=value()
+                      item[attr]=str(value)[:4000]
+                    except Exception: pass
+                entry["fields"].append(item)
+              for m in c.get_methods():
+                item={"name":m.get_name(),"descriptor":m.get_descriptor(),
+                  "access":m.get_access_flags_string()}
+                for attr in dir(m):
+                  if "annot" in attr.lower() and not attr.startswith("_"):
+                    try:
+                      value=getattr(m,attr)
+                      if callable(value): value=value()
+                      item[attr]=str(value)[:6000]
+                    except Exception: pass
+                code=m.get_code()
+                if code is not None:
+                  item["instructions"]=[x.get_output() for x in code.get_bc().get_instructions()]
+                entry["methods"].append(item)
+              # Expose class/annotation directory internals if available.
+              for attr in dir(c):
+                if "annot" in attr.lower() and not attr.startswith("_"):
+                  try:
+                    value=getattr(c,attr)
+                    if callable(value): value=value()
+                    entry[attr]=str(value)[:6000]
+                  except Exception: pass
+              output.append(entry)
+          Path("output/device-api-metadata.json").write_text(json.dumps(output,indent=2,ensure_ascii=False)+"\n")
+          for c in output:
+            print("\nCLASS",c["class"])
+            print("FIELDS",json.dumps(c["fields"],ensure_ascii=False))
+            for m in c["methods"]:
+              print("METHOD",m["name"],m["descriptor"],"ACCESS",m["access"])
+              for k,v in m.items():
+                if "annot" in k.lower(): print(" ",k,str(v)[:2000])
+              if m.get("instructions"): print("  CODE",m["instructions"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-device-api-metadata
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
