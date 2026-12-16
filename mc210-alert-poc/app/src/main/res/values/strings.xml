@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_download_service_description">Automatiza apenas o botão de download no leitor de gravações da aplicação MERCUSYS. Não observa outras aplicações.</string>
+</resources>
