@@ -87,7 +87,7 @@ jobs:
           # Index callsites involving key CIPC and relay classes across every method.
           callsites=[]
           for m in methods:
-              blob=m["_blob"]
+              blob="\n".join(i["output"] for i in m["instructions"])
               if any(t in blob for t in ("SimpleCipcClient;","/v2/relay/request","CipcRequest","RelayRequest")):
                   callsites.append({"dex":m["dex"],"class":m["class"],"method":m["method"],
                                     "descriptor":m["descriptor"],
