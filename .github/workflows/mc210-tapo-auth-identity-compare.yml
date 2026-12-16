@@ -1,0 +1,124 @@
+name: MC210 Tapo auth identity compatibility audit
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-tapo-auth-identity-compare.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract verified MERCUSYS APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              names=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in names:
+                  Path("work",Path(n).name).write_bytes(z.read(n))
+          print("MERCUSYS APK extracted; DEX count:",len(names))
+          PY
+      - name: Fetch OnTapo public signing profile without logging key values
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/noriellecruz/ontapo/main/src/ontapo/_crypto.py -o work/ontapo_crypto.py
+      - name: Compare app signing identity fingerprints and algorithm shape
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          import ast, hashlib, json, re, zipfile
+          from pathlib import Path
+          from androguard.core.dex import DEX
+
+          # Read the public OnTapo reference profile in memory. Never print or
+          # persist either key; the report contains booleans only.
+          source=Path("work/ontapo_crypto.py").read_text()
+          tree=ast.parse(source)
+          values={}
+          for node in tree.body:
+              if isinstance(node,ast.Assign):
+                  for target in node.targets:
+                      if isinstance(target,ast.Name) and target.id in {"_ALT_ACCESS_KEY","_ALT_SECRET_KEY","APP_TYPE","APP_VERSION"}:
+                          values[target.id]=ast.literal_eval(node.value)
+          required={"_ALT_ACCESS_KEY","_ALT_SECRET_KEY","APP_TYPE","APP_VERSION"}
+          if not required.issubset(values):
+              raise SystemExit("Could not parse the expected OnTapo app identity fields.")
+
+          def encodings(s):
+              return [s.encode("utf-8"),s.encode("utf-16le"),s.encode("utf-16be")]
+          def contains(data,s):
+              return any(v and v in data for v in encodings(s))
+
+          apk=Path("work/base.apk")
+          resources=[]
+          with zipfile.ZipFile(apk) as z:
+              for n in z.namelist():
+                  try: resources.append((n,z.read(n)))
+                  except Exception: pass
+          blobs=[b for _,b in resources]
+          access_present=any(contains(b,values["_ALT_ACCESS_KEY"]) for b in blobs)
+          secret_present=any(contains(b,values["_ALT_SECRET_KEY"]) for b in blobs)
+          app_type_present=any(contains(b,values["APP_TYPE"]) for b in blobs)
+          app_version_present=any(contains(b,values["APP_VERSION"]) for b in blobs)
+
+          # Verify the MERCUSYS interceptor's signing structure, not merely the
+          # presence of crypto primitives elsewhere in the APK.
+          interceptor=False
+          signature_builder=False
+          timestamp_constant=False
+          api_login=False
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      outs=[(x.get_name(),x.get_output()) for x in code.get_bc().get_instructions()]
+                      txt="\n".join(o for _,o in outs)
+                      if cn=="Lpt/r;" and m.get_name()=="intercept":
+                          interceptor=("signature-required" in txt or "X-Authorization" in txt or "Content-MD5" in txt)
+                          timestamp_constant=timestamp_constant or any(x.get_name()=="const-wide" and "9999999999" in x.get_output() for x in code.get_bc().get_instructions())
+                      if cn=="Lpt/r;" and m.get_name()=="b":
+                          signature_builder=("HmacSHA1" in txt and "SecretKeySpec" in txt and "StringBuilder" in txt)
+                      if "Lcom/tplink/cloud/api/AccountV2Api;->loginByAccount" in txt:
+                          api_login=True
+
+          report={
+            "reference_project":"noriellecruz/ontapo",
+            "reference_app_type_matches_MERCUSYS_binary":app_type_present,
+            "reference_app_version_matches_MERCUSYS_binary":app_version_present,
+            "reference_access_key_present_in_MERCUSYS_binary":access_present,
+            "reference_secret_key_present_in_MERCUSYS_binary":secret_present,
+            "mercusys_signature_interceptor_found":interceptor,
+            "mercusys_hmac_sha1_signature_builder_found":signature_builder,
+            "mercusys_9999999999_timestamp_found":timestamp_constant,
+            "mercusys_account_v2_login_call_found":api_login,
+            "decision":"candidate-profile-present" if access_present and secret_present else "algorithm-compatible-identity-not-yet-proven"
+          }
+          Path("output/auth-identity-compatibility.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-tapo-auth-identity-compatibility
+          path: output/auth-identity-compatibility.json
+          if-no-files-found: error
+          retention-days: 7
