@@ -6,7 +6,7 @@ import java.io.InputStream;
 
 /** Conservative ISO-BMFF/MP4 sanity check, not a full media decoder. */
 public final class MercusysMp4Validator {
-    private static final int MAX_ATOM_SCAN = 64 * 1024 * 1024;
+    
     private MercusysMp4Validator() {}
 
     public static boolean isPlausibleMp4(InputStream raw) throws IOException {
@@ -16,9 +16,10 @@ public final class MercusysMp4Validator {
         if (readFully(in, head) != head.length || !ascii(head, 4, "ftyp")) return false;
 
         byte[] window = new byte[4];
-        int count = 0, total = 0, value;
+        int count = 0, value;
+        long total = 0L;
         boolean moov = false, mdat = false;
-        while ((value = in.read()) != -1 && total++ < MAX_ATOM_SCAN) {
+        while ((value = in.read()) != -1) { total++;
             window[count & 3] = (byte) value;
             count++;
             if (count >= 4) {
