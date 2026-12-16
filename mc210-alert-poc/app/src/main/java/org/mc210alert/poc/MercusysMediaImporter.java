@@ -155,6 +155,8 @@ public final class MercusysMediaImporter {
                     imported.add(sourceKey);
                     STABILITY_SAMPLES.remove(sourceKey);
                     copied++;
+                } else {
+                    retryPending = true;
                 }
             }
         } catch (Exception e) {
