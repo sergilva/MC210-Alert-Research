@@ -49,7 +49,7 @@ jobs:
             "com.tplink.libtpnetwork.Utils.x"
             "com.tplink.libcloud.repository.TCAccountRepository"
             "com.tplink.mercusys.MercusysApplication"
-            "com.tplink.mercusys.MercusysApplication$a"
+            "com.tplink.mercusys.MercusysApplication\\$a"
             "pt.u" "pt.r"
           )
           : > output/class-results.txt
