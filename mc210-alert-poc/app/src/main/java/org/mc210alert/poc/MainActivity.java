@@ -15,17 +15,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST_NOTIFICATIONS = 2101;\n    private static final int REQUEST_MEDIA = 2102;
+    private static final int REQUEST_NOTIFICATIONS = 2101;
+    private static final int REQUEST_MEDIA = 2102;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(32, 32, 32, 32);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert 0.6.0");
+        heading.setText("MC210 Alert 0.7.0");
         heading.setTextSize(21);
         root.addView(heading);
 
@@ -37,8 +37,9 @@ public final class MainActivity extends Activity {
             "e o texto quando a origem é com.mercusys.halo; ignora as notificações de outras aplicações.\n\n" +
             "Esta versão não pede acesso à Acessibilidade, não observa a interface de outras aplicações " +
             "e não executa ações na aplicação MERCUSYS.\n\n" +
-            "O descarregamento automático dos vídeos ainda não está implementado. A função atualmente " +
-            "validada é a receção do alerta e a abertura da gravação correspondente através da ação original."
+            "O início automático do descarregamento a partir da câmara ainda não está disponível. Como etapa " +
+            "intermédia, esta versão pode detetar vídeos já descarregados pela MERCUSYS para DCIM/Halo e " +
+            "copiá-los automaticamente para DCIM/MC210 Alert. Não inicia nem controla o descarregamento."
         );
         root.addView(note, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -47,7 +48,19 @@ public final class MainActivity extends Activity {
         settings.setText("Abrir definições de acesso às notificações");
         settings.setOnClickListener(v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(settings);\n\n        Button media = new Button(this);\n        media.setText("Ativar importação automática de vídeos MERCUSYS");\n        media.setOnClickListener(v -> requestMediaPermission());\n        root.addView(media);\n\n        TextView mediaNote = new TextView(this);\n        mediaNote.setText("Depois de autorizado, a MC210 Alert observa a pasta DCIM/Halo e copia novas gravações para DCIM/MC210 Alert. Não lê outras pastas nem inicia downloads.");\n        root.addView(mediaNote);
+        root.addView(settings);
+
+        Button media = new Button(this);
+        media.setText("Ativar importação automática de vídeos MERCUSYS");
+        media.setOnClickListener(v -> requestMediaPermission());
+        root.addView(media);
+
+        TextView mediaNote = new TextView(this);
+        mediaNote.setText(
+            "A autorização permite observar apenas os vídeos da pasta DCIM/Halo. " +
+            "As cópias são guardadas em DCIM/MC210 Alert. A função é opcional."
+        );
+        root.addView(mediaNote);
 
         TextView permissionStatus = new TextView(this);
         permissionStatus.setText(Build.VERSION.SDK_INT >= 33
@@ -66,7 +79,19 @@ public final class MainActivity extends Activity {
         requestNotificationPermission();
     }
 
-    private void requestMediaPermission() {\n        String permission = Build.VERSION.SDK_INT >= 33\n            ? Manifest.permission.READ_MEDIA_VIDEO\n            : Manifest.permission.READ_EXTERNAL_STORAGE;\n        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {\n            MercusysMediaImporter.scanNow(this);\n            Toast.makeText(this, "Importação da pasta DCIM/Halo iniciada.", Toast.LENGTH_LONG).show();\n        } else {\n            requestPermissions(new String[]{permission}, REQUEST_MEDIA);\n        }\n    }\n\n    private void requestNotificationPermission() {
+    private void requestMediaPermission() {
+        String permission = Build.VERSION.SDK_INT >= 33
+            ? Manifest.permission.READ_MEDIA_VIDEO
+            : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            MercusysMediaImporter.scanNow(this);
+            Toast.makeText(this, "Importação da pasta DCIM/Halo iniciada.", Toast.LENGTH_LONG).show();
+        } else {
+            requestPermissions(new String[]{permission}, REQUEST_MEDIA);
+        }
+    }
+
+    private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
@@ -83,6 +108,14 @@ public final class MainActivity extends Activity {
                 ? "Notificações da MC210 Alert autorizadas."
                 : "Sem esta autorização, a MC210 Alert não pode apresentar os avisos de teste.",
                 Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQUEST_MEDIA) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                MercusysMediaImporter.scanNow(this);
+                Toast.makeText(this, "Acesso a vídeos autorizado. Importação iniciada.", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, "Sem acesso a vídeos, a importação automática fica desativada.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 }
