@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
         char[] passwordChars = passwordInput.getText().toString().toCharArray();
         passwordInput.setText("");
         String password = new String(passwordChars);
-        Arrays.fill(passwordChars, '\\0');
+        Arrays.fill(passwordChars, (char) 0);
 
         setBusy(true, "A autenticar na cloud TP-Link…");
         network.execute(() -> {
