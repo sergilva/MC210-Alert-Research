@@ -1,0 +1,125 @@
+name: MERCUSYS IoT cloud discovery callgraph
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-auth-iot-discovery-callgraph.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APK DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace TPDeviceDiscovery, AppServer, and all caller methods
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          target_refs=(
+            "Lcom/tplinkra/tpcommon/discovery/TPDeviceDiscovery;->discoverCloud",
+            "Lcom/tplinkra/tplink/appserver/AppServer;->getDeviceList",
+            "Lcom/tplinkra/tplink/appserver/AppServer;->getDeviceInfo",
+            "Lcom/tplinkra/tplink/appserver/impl/GetDeviceListRequest;->",
+            "Lcom/tplinkra/tplink/appserver/impl/GetDeviceInfoRequest;->",
+            "Lcom/tplinkra/tplink/appserver/internal/AppServerHelperV2FA;->getDeviceList",
+            "Lcom/tplinkra/tplink/appserver/internal/AppServerHelperV2FA;->getDeviceInfo",
+          )
+          wanted_classes={
+            "Lcom/tplinkra/tpcommon/discovery/TPDeviceDiscovery;",
+            "Lcom/tplinkra/tplink/appserver/AppServer;",
+            "Lcom/tplinkra/tplink/appserver/AppServerService;",
+            "Lcom/tplinkra/tplink/appserver/internal/AppServerHelper;",
+            "Lcom/tplinkra/tplink/appserver/internal/AppServerHelperV2FA;",
+            "Lcom/tplinkra/tplink/appserver/impl/GetDeviceListRequest;",
+            "Lcom/tplinkra/tplink/appserver/impl/GetDeviceListResponse;",
+            "Lcom/tplinkra/tplink/appserver/impl/GetDeviceInfoRequest;",
+            "Lcom/tplinkra/tplink/appserver/internal/GetDeviceListReq;",
+            "Lcom/tplinkra/tplink/appserver/internal/GetDeviceListRes;",
+            "Lcom/tplinkra/tplink/appserver/internal/GetDeviceInfoReq;",
+            "Lcom/tplinkra/iot/discovery/DiscoveryContext;",
+            "Lcom/tplinkra/iot/config/DiscoveryAgentConfig;",
+          }
+          results=[]
+          strings={}
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              class_hit=cn in wanted_classes
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outputs=[(x.get_name(),x.get_output()) for x in ins]
+                refs=[o for _,o in outputs if any(t in o for t in target_refs)]
+                literal_hits=[]
+                for op,out in outputs:
+                  if op=="const-string":
+                    match=re.search(r',\s*"(.*)"$',out)
+                    v=match.group(1) if match else ""
+                    if any(s in v.lower() for s in ("cloud","device","discover","camera","mercusys","tapo","protocol","token","server")):
+                      literal_hits.append(v[:160])
+                if class_hit or refs or literal_hits:
+                  decoded=[]; offset=0
+                  for x in ins:
+                    out=x.get_output()
+                    if x.get_name()=="const-string":
+                      match=re.search(r',\s*"(.*)"$',out)
+                      v=match.group(1) if match else ""
+                      # keep non-secret operation names; redact token/key-like literals.
+                      safe=v[:160]
+                      if any(s in v.lower() for s in ("password","secret","accesskey","authorization","signature","refresh_token")) or re.fullmatch(r"[a-fA-F0-9]{24,}",v):
+                        safe="[REDACTED]"
+                      out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                    decoded.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                    offset+=x.get_length()
+                  results.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"class_hit":class_hit,"refs":refs,
+                    "literal_hits":sorted(set(literal_hits)),"instructions":decoded if class_hit or refs else []})
+          Path("output/iot-discovery-callgraph.json").write_text(json.dumps(results,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for x in results:
+            if x["class_hit"] or x["refs"]:
+              lines += ["\n### "+x["dex"]+" "+x["class"]+"->"+x["method"]+x["descriptor"],
+                "REFS: "+json.dumps(x["refs"],ensure_ascii=False),
+                "LITERALS: "+json.dumps(x["literal_hits"],ensure_ascii=False)]
+              lines += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in x["instructions"]]
+          Path("output/iot-discovery-callgraph.txt").write_text("\n".join(lines)+"\n")
+          print("Method hits:",len(results))
+          for x in results:
+            if x["refs"]:
+              print(x["class"]+"->"+x["method"],"refs=",x["refs"],"literals=",x["literal_hits"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-iot-discovery-callgraph
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
