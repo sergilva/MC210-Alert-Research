@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -16,53 +17,54 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST_NOTIFICATIONS = 2101;
+    private static final int REQUEST_NOTIFICATIONS = 2111;
+
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+
     private EditText emailInput;
     private EditText passwordInput;
-    private EditText mfaInput;
     private TextView statusView;
     private Button loginButton;
-    private Button mfaButton;
-    private Button storedSessionButton;
-    private TPLinkCloudAuth pendingMfaClient;
+    private Button sessionButton;
+    private Button clearButton;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(32, 32, 32, 32);
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        root.setPadding(padding, padding, padding, padding);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert 0.10.0");
+        heading.setText("MC210 Alert 0.11.0");
         heading.setTextSize(23);
-        heading.setPadding(0, 0, 0, 18);
+        heading.setPadding(0, 0, 0, 16);
         root.addView(heading);
 
         TextView explanation = new TextView(this);
         explanation.setText(
-                "EXPERIÊNCIA DE COMPATIBILIDADE CLOUD\n\n"
-                + "Esta versão testa a hipótese de reutilização do mecanismo de autenticação cloud "
-                + "TP-Link/Tapo pela MERCUSYS. Permite introduzir as credenciais da tua própria conta, "
-                + "resolver MFA por correio electrónico e consultar a lista de dispositivos devolvida "
-                + "pela cloud. A sessão, se obtida, é cifrada com uma chave do Android Keystore.\n\n"
-                + "IMPORTANTE: esta versão ainda NÃO descarrega gravações da microSD. O teste só é "
-                + "positivo se a conta autenticar e a cloud devolver a MC210. Não introduzas aqui "
-                + "qualquer palavra-passe diferente da tua conta MERCUSYS/TP-Link.\n\n"
-                + "As notificações da versão funcional anterior continuam disponíveis através do "
-                + "serviço de acesso às notificações."
+                "AUTENTICAÇÃO CLOUD MERCUSYS\n\n"
+                + "Esta versão substitui a experiência genérica Tapo pela configuração de produção "
+                + "encontrada na aplicação MERCUSYS 2.4.931: gateway regional, identidade de aplicação, "
+                + "assinatura e parâmetros de terminal.\n\n"
+                + "O teste valida o login e a reutilização da sessão cifrada. Ainda não descarrega "
+                + "gravações da MC210. A listagem de dispositivos e o transporte dos vídeos são "
+                + "etapas técnicas separadas e não devem ser confundidas com o sucesso do login.\n\n"
+                + "A palavra-passe só é usada durante o pedido de login e não fica guardada."
         );
         root.addView(explanation);
 
         TextView accountLabel = new TextView(this);
-        accountLabel.setText("Conta MERCUSYS / TP-Link");
-        accountLabel.setPadding(0, 24, 0, 4);
+        accountLabel.setText("Conta MERCUSYS");
+        accountLabel.setPadding(0, 20, 0, 4);
         root.addView(accountLabel);
 
         emailInput = new EditText(this);
@@ -78,30 +80,17 @@ public final class MainActivity extends Activity {
         root.addView(passwordInput);
 
         loginButton = new Button(this);
-        loginButton.setText("Testar login cloud");
+        loginButton.setText("Autenticar conta MERCUSYS");
         loginButton.setOnClickListener(v -> startLogin());
         root.addView(loginButton);
 
-        mfaInput = new EditText(this);
-        mfaInput.setSingleLine(true);
-        mfaInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        mfaInput.setHint("Código MFA recebido por correio electrónico");
-        mfaInput.setVisibility(android.view.View.GONE);
-        root.addView(mfaInput);
+        sessionButton = new Button(this);
+        sessionButton.setText("Validar sessão cifrada");
+        sessionButton.setOnClickListener(v -> validateStoredSession());
+        root.addView(sessionButton);
 
-        mfaButton = new Button(this);
-        mfaButton.setText("Validar código MFA");
-        mfaButton.setVisibility(android.view.View.GONE);
-        mfaButton.setOnClickListener(v -> completeMfa());
-        root.addView(mfaButton);
-
-        storedSessionButton = new Button(this);
-        storedSessionButton.setText("Testar sessão cifrada / procurar MC210");
-        storedSessionButton.setOnClickListener(v -> testStoredSession());
-        root.addView(storedSessionButton);
-
-        Button clearButton = new Button(this);
-        clearButton.setText("Terminar sessão e apagar token guardado");
+        clearButton = new Button(this);
+        clearButton.setText("Terminar sessão e apagar token local");
         clearButton.setOnClickListener(v -> clearSession());
         root.addView(clearButton);
 
@@ -113,13 +102,14 @@ public final class MainActivity extends Activity {
 
         statusView = new TextView(this);
         statusView.setTextSize(15);
-        statusView.setPadding(0, 24, 0, 16);
+        statusView.setPadding(0, 20, 0, 12);
         root.addView(statusView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+
         refreshSessionStatus();
         requestNotificationPermission();
     }
@@ -128,129 +118,93 @@ public final class MainActivity extends Activity {
         String email = emailInput.getText().toString().trim();
         char[] passwordChars = passwordInput.getText().toString().toCharArray();
         passwordInput.setText("");
+        if (email.isEmpty() || passwordChars.length == 0) {
+            Arrays.fill(passwordChars, (char) 0);
+            setStatus("Preenche o endereço de correio electrónico e a palavra-passe.");
+            return;
+        }
         String password = new String(passwordChars);
         Arrays.fill(passwordChars, (char) 0);
 
-        setBusy(true, "A autenticar na cloud TP-Link…");
+        setBusy(true, "A consultar a gateway MERCUSYS e a autenticar a conta…");
         network.execute(() -> {
             try {
                 TPLinkCloudAuth client = new TPLinkCloudAuth(getApplicationContext());
-                TPLinkCloudAuth.LoginAttempt attempt = client.login(email, password);
-                if (attempt.mfaRequired) {
-                    client.requestEmailMfaCode();
-                    pendingMfaClient = client;
-                    runOnUiThread(() -> {
-                        setBusy(false, "A cloud pediu autenticação multifactor. Foi solicitado um código "
-                                + "por correio electrónico. Introduz esse código.");
-                        mfaInput.setVisibility(android.view.View.VISIBLE);
-                        mfaButton.setVisibility(android.view.View.VISIBLE);
-                    });
-                } else {
-                    saveAndDiscover(client);
-                }
-            } catch (Exception e) {
-                showFailure("Falha no login cloud: " + safeError(e));
-            } finally {
-                passwordInput.post(() -> passwordInput.setText(""));
-            }
-        });
-    }
-
-    private void completeMfa() {
-        TPLinkCloudAuth client = pendingMfaClient;
-        if (client == null) {
-            setStatus("Não existe um pedido MFA pendente. Inicia novamente o login.");
-            return;
-        }
-        String code = mfaInput.getText().toString().trim();
-        mfaInput.setText("");
-        setBusy(true, "A validar o código MFA…");
-        network.execute(() -> {
-            try {
-                client.completeEmailMfa(code);
-                pendingMfaClient = null;
+                client.login(email, password);
+                // Save only the authenticated token/session; never save the password.
+                TPLinkSessionStore.save(getApplicationContext(), client.sessionForStorage());
+                JSONObject account = client.verifyAccountSession();
+                String displayName = account.optString("nickname",
+                        account.optString("nickName", ""));
+                String message = "AUTENTICAÇÃO MERCUSYS CONCLUÍDA.\n\n"
+                        + "A conta foi autenticada e a sessão cifrada foi guardada no Android Keystore."
+                        + (displayName.isEmpty() ? "" : "\nNome de conta: " + safeText(displayName))
+                        + "\n\nA MC210 e a lista de dispositivos ainda não foram verificadas. "
+                        + "Nenhuma gravação foi descarregada.";
                 runOnUiThread(() -> {
-                    mfaInput.setVisibility(android.view.View.GONE);
-                    mfaButton.setVisibility(android.view.View.GONE);
+                    setBusy(false, message);
+                    refreshSessionStatus();
                 });
-                saveAndDiscover(client);
             } catch (Exception e) {
-                showFailure("Falha na validação MFA: " + safeError(e));
+                showFailure("Falha na autenticação MERCUSYS: " + safeError(e));
+            } finally {
+                // Best-effort clearing of the transient immutable copy is not possible in Java;
+                // the editable field and the temporary char[] are cleared above.
             }
         });
     }
 
-    private void saveAndDiscover(TPLinkCloudAuth client) {
-        try {
-            TPLinkSessionStore.save(getApplicationContext(), client.sessionForStorage());
-            List<TPLinkCloudAuth.CloudDevice> devices = client.listDevices();
-            runOnUiThread(() -> {
-                setBusy(false, formatDeviceResult(devices));
-                refreshSessionStatus();
-            });
-        } catch (Exception e) {
-            showFailure("A sessão foi obtida, mas a consulta de dispositivos falhou: " + safeError(e));
-        }
-    }
-
-    private void testStoredSession() {
-        setBusy(true, "A abrir a sessão cifrada e a consultar a cloud…");
+    private void validateStoredSession() {
+        setBusy(true, "A abrir a sessão cifrada e a validar o token na cloud…");
         network.execute(() -> {
             try {
-                org.json.JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
+                JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
                 if (stored == null) {
-                    runOnUiThread(() -> setBusy(false, "Ainda não existe uma sessão guardada."));
+                    runOnUiThread(() -> setBusy(false, "Ainda não existe uma sessão autenticada guardada."));
                     return;
                 }
                 TPLinkCloudAuth client = TPLinkCloudAuth.fromStoredSession(
                         getApplicationContext(), stored);
-                List<TPLinkCloudAuth.CloudDevice> devices = client.listDevices();
+                JSONObject account = client.verifyAccountSession();
+                String displayName = account.optString("nickname",
+                        account.optString("nickName", ""));
+                String message = "SESSÃO VÁLIDA.\n\n"
+                        + "A cloud aceitou o token cifrado guardado."
+                        + (displayName.isEmpty() ? "" : "\nNome de conta: " + safeText(displayName))
+                        + "\n\nIsto ainda não confirma a presença da MC210 no catálogo cloud "
+                        + "nem transfere clips da microSD.";
                 runOnUiThread(() -> {
-                    setBusy(false, formatDeviceResult(devices));
+                    setBusy(false, message);
                     refreshSessionStatus();
                 });
             } catch (Exception e) {
-                showFailure("Não foi possível reutilizar a sessão guardada: " + safeError(e));
+                showFailure("A sessão guardada não foi aceite: " + safeError(e));
             }
         });
     }
 
     private void clearSession() {
         TPLinkSessionStore.clear(getApplicationContext());
-        pendingMfaClient = null;
-        mfaInput.setText("");
-        mfaInput.setVisibility(android.view.View.GONE);
-        mfaButton.setVisibility(android.view.View.GONE);
         refreshSessionStatus();
-        setStatus("Sessão cifrada e chave local eliminadas.");
-    }
-
-    private String formatDeviceResult(List<TPLinkCloudAuth.CloudDevice> devices) {
-        StringBuilder text = new StringBuilder();
-        text.append("Consulta cloud concluída. Dispositivos devolvidos: ")
-                .append(devices.size()).append(".\n\n");
-        boolean found = false;
-        for (TPLinkCloudAuth.CloudDevice device : devices) {
-            text.append("• ").append(device.displayLine()).append("\n");
-            if (device.isMc210()) found = true;
-        }
-        if (found) {
-            text.append("\nRESULTADO POSITIVO: a cloud devolveu um dispositivo identificado como MC210.");
-        } else {
-            text.append("\nA MC210 não foi identificada nesta listagem. Isto não prova, por si só, "
-                    + "que a assinatura falhou; pode haver separação de catálogo, região ou serviço.");
-        }
-        text.append("\n\nEste teste não iniciou qualquer download de vídeo.");
-        return text.toString();
+        setStatus("Token cifrado e chave local apagados. As notificações MERCUSYS continuam independentes.");
     }
 
     private void setBusy(boolean busy, String message) {
         runOnUiThread(() -> {
             loginButton.setEnabled(!busy);
-            storedSessionButton.setEnabled(!busy);
-            mfaButton.setEnabled(!busy);
+            sessionButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
+            clearButton.setEnabled(!busy);
             statusView.setText(message);
         });
+    }
+
+    private void refreshSessionStatus() {
+        boolean hasSession = TPLinkSessionStore.hasStoredSession(this);
+        sessionButton.setEnabled(hasSession);
+        clearButton.setEnabled(hasSession);
+        if (!hasSession && statusView != null && statusView.getText().length() == 0) {
+            statusView.setText("Não existe sessão cloud guardada.");
+        }
     }
 
     private void setStatus(String message) {
@@ -262,10 +216,6 @@ public final class MainActivity extends Activity {
             setBusy(false, message);
             refreshSessionStatus();
         });
-    }
-
-    private void refreshSessionStatus() {
-        storedSessionButton.setEnabled(TPLinkSessionStore.hasStoredSession(this));
     }
 
     private void requestNotificationPermission() {
@@ -289,10 +239,13 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static String safeText(String value) {
+        return value == null ? "" : value.replaceAll("[\\r\\n\\t]", " ").trim();
+    }
+
     private static String safeError(Exception error) {
-        String message = error.getMessage();
-        if (message == null || message.trim().isEmpty()) return error.getClass().getSimpleName();
-        message = message.replaceAll("[\\r\\n\\t]", " ").trim();
+        String message = safeText(error.getMessage());
+        if (message.isEmpty()) return error.getClass().getSimpleName();
         if (message.matches("(?i).*(password|token|secret|authorization|signature).*")) {
             return "detalhe sensível omitido";
         }
