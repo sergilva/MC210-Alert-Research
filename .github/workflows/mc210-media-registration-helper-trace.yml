@@ -3,7 +3,7 @@ name: MC210 media registration helper trace
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/automatic-download-reconstruction-0.8.0]
     paths:
       - ".github/workflows/mc210-media-registration-helper-trace.yml"
 
