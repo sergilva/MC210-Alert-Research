@@ -1,0 +1,108 @@
+name: MERCUSYS login Q3 config object and v1 trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-auth-q3-object-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          with zipfile.ZipFile("work/base.apk") as z:
+              dex=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dex: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX count:",len(dex))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace Q3, v1, c81.a configuration and authentication callsites
+        env:
+          ANDROGUARD_LOG_LEVEL: ERROR
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          targets={
+            ("Lcom/tplink/libtpnetwork/MeshNetwork/MeshNetworkManager;","Q3"),
+            ("Lcom/tplink/libtpnetwork/MeshNetwork/MeshNetworkManager;","v1"),
+            ("Lcom/tplink/mercusys/component/core/lifecycle/k0;","k"),
+            ("Lc81/a;","<init>"),
+          }
+          methods=[]; implementers=[]; callers=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              if cn=="Lc81/a;" or c.get_superclassname()=="Lc81/a;" or any("Lc81/a;" in x for x in c.get_interfaces()):
+                implementers.append({"dex":p.name,"class":cn,"super":c.get_superclassname(),
+                  "interfaces":c.get_interfaces(),
+                  "fields":[{"name":f.get_name(),"descriptor":f.get_descriptor()} for f in c.get_fields()],
+                  "methods":[{"name":m.get_name(),"descriptor":m.get_descriptor()} for m in c.get_methods()]})
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=list(code.get_bc().get_instructions())
+                outs=[(x.get_name(),x.get_output()) for x in ins]
+                refs=[o for _,o in outs if any(k in o for k in (
+                  "TCAccountRepository;->","AccountV2Api;->","LoginV2Params;",
+                  "AppContext;","lt/b;","c81/a;->","CloudEnvironmentInitTask"))]
+                target=(cn,m.get_name()) in targets
+                if not target and not refs: continue
+                decoded=[]; offset=0
+                for x in ins:
+                  out=x.get_output()
+                  if x.get_name()=="const-string":
+                    match=re.search(r',\s*"(.*)"$',out)
+                    val=match.group(1) if match else ""
+                    if any(s in val.lower() for s in ("password","secret","accesskey","token","signature","authorization","cookie")) or re.fullmatch(r"[a-fA-F0-9]{16,}",val):
+                      safe="[REDACTED_LITERAL]"
+                    else:
+                      safe=val[:140]
+                    out=re.sub(r',\s*".*"$', ', "'+safe.replace('"','\\"')+'"', out)
+                  decoded.append({"offset":offset,"opcode":x.get_name(),"output":out})
+                  offset+=x.get_length()
+                entry={"dex":p.name,"class":cn,"method":m.get_name(),
+                  "descriptor":m.get_descriptor(),"target":target,"references":refs,
+                  "instructions":decoded}
+                methods.append(entry)
+                if any("Lc81/a;->" in h or "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;" in h or
+                       "Lcom/tplink/libcloud/repository/TCAccountRepository;" in h for h in refs):
+                  callers.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"references":refs})
+          report={"methods":methods,"c81_config_classes":implementers,"related_callers":callers}
+          Path("output/q3-config-trace.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          lines=[]
+          for m in methods:
+            lines += ["\n### "+m["dex"]+" "+m["class"]+"->"+m["method"]+m["descriptor"]]
+            lines += ["REFERENCES: "+json.dumps(m["references"],ensure_ascii=False)]
+            lines += [f'{i["offset"]:04x} {i["opcode"]:<22} {i["output"]}' for i in m["instructions"]]
+          Path("output/q3-config-trace.txt").write_text("\n".join(lines)+"\n")
+          print("Methods traced:",len(methods),"c81 config classes:",len(implementers))
+          print(json.dumps(implementers,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-q3-config-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
