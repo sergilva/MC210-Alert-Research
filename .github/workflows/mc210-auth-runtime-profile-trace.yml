@@ -1,0 +1,74 @@
+name: MERCUSYS account login runtime profile trace
+on:
+  push:
+    branches:
+      - feature/tapo-cloud-login-compatibility-0.10.0
+    paths:
+      - ".github/workflows/mc210-auth-runtime-profile-trace.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              member=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(member))
+          PY
+      - name: Set up Java 17 and JADX
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jre-headless
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o work/jadx.zip
+          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  work/jadx.zip" | sha256sum --check
+          unzip -q work/jadx.zip -d work/jadx
+          chmod +x work/jadx/bin/jadx
+      - name: Decompile runtime app and terminal metadata providers
+        env:
+          JAVA_OPTS: "-Xms256m -Xmx4g"
+        run: |
+          set -u
+          J=work/jadx/bin/jadx
+          classes=(
+            "com.tplink.mercusys.component.core.lifecycle.k0"
+            "com.tplink.libtpnetwork.MeshNetwork.MeshNetworkManager"
+            "com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository"
+            "com.tplink.libtpnetwork.Utils.x"
+            "com.tplink.libcloud.repository.TCAccountRepository"
+            "com.tplink.mercusys.MercusysApplication"
+            "com.tplink.mercusys.MercusysApplication$a"
+            "pt.u" "pt.r"
+          )
+          : > output/class-results.txt
+          for c in "${classes[@]}"; do
+            safe="$(printf '%s' "$c" | tr '.$' '__')"
+            mkdir -p "output/classes/$safe"
+            if "$J" --threads-count 1 --no-res --show-bad-code --single-class "$c" --single-class-output "output/classes/$safe" work/base.apk >"output/classes/$safe.log" 2>&1; then
+              echo "OK $c" | tee -a output/class-results.txt
+            else
+              echo "NOT FOUND/FAILED $c" | tee -a output/class-results.txt
+            fi
+          done
+      - name: Index runtime login constants and helper methods
+        if: always()
+        run: |
+          grep -RniE 'TP-Link_Tapo_Android|Mercusys_Halo_Android|appType|appVersion|terminalMeta|terminalName|terminalUUID|Build.VERSION|Q3\(|F0\(|E0\(|getAccessKey|getSecret|setPlatform|setAppType|setTerminal' output/classes --include='*.java' > output/runtime-profile-index.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-auth-runtime-profile
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
