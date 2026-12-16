@@ -131,3 +131,30 @@ Para a finalidade probatória, manter o original sem re-encode, preservar timest
 - 0.9.0: nova linha de desenvolvimento para downloader independente, iniciado por evento e sem dependência de UI.
 
 A 0.8.0 fica preservada para comparação; não é a base arquitectural da solução final.
+
+
+## 9. MERCUSYS-owned cloud stack and relay headers — new static evidence (2026-12-16)
+
+A second whole-DEX audit of MERCUSYS 2.4.931 confirms that the APK includes the TP-Link cloud account and device-service stack used for its own cloud sessions:
+
+- `AccountV2Api.loginByAccount` is called by `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository.o0`.
+- `AccountV2Api.checkMFACodeAndLogin` is called by the cloud account repository MFA path.
+- Login result handling reads `appServerUrl`, `appServerUrlV2`, token, refresh token and region fields.
+- `ThingCloudRepository` uses the `passthrough` service over `/v1/things/{thingName}/services-sync`.
+- The cloud camera Method catalogue includes `searchDateWithVideo` and `searchVideoOfDay`.
+- `SimpleCipcClient.e()` returns `/v2/relay/request`.
+- `SimpleCipcClient.d()` builds relay headers including `Authorization`, `X-Source`, `X-Brand`, `X-Ca-Type` and `X-Client-Id`.
+- `X-Ca-Type` is selected as `mercusys-self` when `Ly31/m.g()` is true, otherwise `cloud-self`.
+- The CIPC hostname selector `Ly31/y.b(region, env)` includes APS, EUW and USE regions, with separate beta/production endpoints.
+
+This gives a concrete provider-specific relay variation to check against OnTapo. It does **not** yet prove that the relay's returned session parameters or its download stream are identical to the Tapo implementation, and does not prove that the user's account can be authenticated outside MERCUSYS.
+
+## 10. Caution: OnTapo is a protocol reference, not an evidence-preservation dependency
+
+The upstream OnTapo README explicitly labels the client educational/research-only, unofficial, reverse-engineered and without warranty; it specifically advises against depending on it for security, alarms or evidence. Its live tests cover Tapo C216 and TC65, not the MC210.
+
+We will therefore use its source to compare protocol structure only. No package/dependency will be embedded in the Android app. MC210 compatibility must be established against the MERCUSYS APK and then verified live on the user's own camera/account before any automatic-preservation claim is made.
+
+## 11. Export helper clarification
+
+Static code shows that `r71.g.Y/w` can copy a completed local file into `DCIM/Halo` and register it in MediaStore. The helper is real. However, the current static direct-caller trace has not established that the manual playback download button is the caller of this helper. The independent downloader does not need to use the MERCUSYS helper: it should stream to a pending MediaStore item under `DCIM/Halo` and publish only after validation.
