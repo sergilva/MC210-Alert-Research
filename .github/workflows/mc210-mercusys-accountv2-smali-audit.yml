@@ -1,0 +1,117 @@
+name: MC210 MERCUSYS AccountV2 smali and key-source trace
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-mercusys-accountv2-smali-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smali-trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract APKM
+        run: |
+          set -euo pipefail
+          test "$(stat -c '%s' com.mercusys.halo.apkm)" -eq 252989286
+          echo "APKM SHA-256: $(sha256sum com.mercusys.halo.apkm)"
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              if z.testzip(): raise SystemExit("APKM ZIP integrity failure")
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work").mkdir(exist_ok=True)
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              if z.testzip(): raise SystemExit("base.apk ZIP integrity failure")
+          PY
+
+      - name: Decode DEX annotations and call sites with Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o work/apktool.jar
+          java -jar work/apktool.jar d -f -s work/base.apk -o work/decoded
+          mkdir -p output
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json
+          root=Path("work/decoded/smali")
+          roots=[root]
+          roots += sorted(Path("work/decoded").glob("smali_classes*"))
+          files=[]
+          for r in roots:
+              if r.exists(): files.extend(r.rglob("*.smali"))
+          targets={
+            "AccountV2Api": "com/tplink/cloud/api/AccountV2Api.smali",
+            "lt_a": "lt/a.smali",
+            "Lot_a": "Lot/a.smali",
+            "kt_a": "kt/a.smali",
+            "pt_u": "pt/u.smali",
+            "pt_r": "pt/r.smali",
+            "mt_b": "mt/b.smali",
+          }
+          found={}
+          for key, rel in targets.items():
+              hits=[p for p in files if p.as_posix().endswith("/"+rel)]
+              if hits:
+                  found[key]=hits[0].read_text(errors="replace")
+          if "AccountV2Api" not in found or "lt_a" not in found:
+              raise SystemExit("Required smali classes not found: "+repr(list(found)))
+          # Preserve the full relevant class smali. It contains code and annotations;
+          # redact any 32-hex literal before uploading.
+          def redact(s):
+              return re.sub(r'(?i)\\b[0-9a-f]{32}\\b','<REDACTED_32_HEX>',s)
+          for key, body in found.items():
+              Path("output/"+key+".smali.txt").write_text(redact(body),encoding="utf-8")
+          # Find all invoke sites to the two mutable string setters in lt/a:
+          # x(String) writes field l; O(String) writes field m.
+          needles=("Llt/a;->x(Ljava/lang/String;)V","Llt/a;->O(Ljava/lang/String;)V")
+          hits=[]
+          for p in files:
+              lines=p.read_text(errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if any(n in line for n in needles):
+                      lo=max(0,i-18); hi=min(len(lines),i+8)
+                      hits.append({"file":str(p.relative_to(Path("work/decoded"))),
+                                   "line":i+1,"context":redact("\n".join(lines[lo:hi]))})
+          Path("output/lt-a-key-setter-call-sites.json").write_text(json.dumps(hits,indent=2),encoding="utf-8")
+          # Extract the two Retrofit method blocks with all adjacent annotations.
+          api=found["AccountV2Api"].splitlines()
+          blocks=[]
+          for i,line in enumerate(api):
+              if ".method" in line and any(n in line for n in ("getAccountStatusAndUrl","loginByAccount")):
+                  start=i
+                  while start>0 and api[start-1].strip().startswith((".annotation","value","name","param")):
+                      start-=1
+                  end=i+1
+                  while end<len(api) and not api[end].startswith(".end method"): end+=1
+                  end=min(len(api),end+1)
+                  blocks.append("\n".join(api[start:end]))
+          Path("output/accountv2-endpoint-methods-smali.txt").write_text(redact("\n\n".join(blocks)),encoding="utf-8")
+          print("Decoded smali files:",len(files))
+          print("Relevant classes:",sorted(found))
+          print("lt/a key setter call sites:",len(hits))
+          print("AccountV2 endpoint method blocks:",len(blocks))
+          if not hits: print("WARNING: no setter call sites found")
+          if len(blocks)<2: print("WARNING: fewer than two endpoint blocks found")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-accountv2-smali-key-trace
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
