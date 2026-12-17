@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o work/apktool.jar
-          java -jar work/apktool.jar d -f -s work/base.apk -o work/decoded
+          java -jar work/apktool.jar d -f work/base.apk -o work/decoded
           mkdir -p output
           python3 - <<'PY'
           from pathlib import Path
