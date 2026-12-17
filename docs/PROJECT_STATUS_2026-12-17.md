@@ -950,3 +950,33 @@ O percurso AAC directo pode ser implementado sem transcodificação: retirar ADT
 **Ainda por fechar:** correspondência exacta entre os timestamps de áudio e vídeo depois de descodificação/encoding, latência/offset introduzido pelo encoder, flags de fim de stream, tratamento de gaps e se o perfil real da MC210 usa AAC, Opus ou outro formato. A existência de `FFMpegOpusCodec` no APK não prova que todos os clips MC210 usem Opus.
 
 A baseline funcional **MC210 Alert 0.6.0 permanece intocada**. Não foi efectuado download cloud real nem teste de MP4 no Pixel 10 Pro.
+
+### 12.39 Ligação do signer ao Retrofit concreto de AccountV2
+
+Foi descarregado e analisado o artefacto `mc210-mercusys-login-callgraph-audit` do run **50154216247**:
+- Job `154659662314`, conclusão `success`.
+- Artefacto `17169565290`, 171 207 047 bytes.
+- SHA-256 verificado localmente: `f22f3ced04cdaf66c11414ac3d708c05147c0be18de213bfb1caade5dcc84070`, coincidente com o digest publicado pelo GitHub.
+- ZIP íntegro; contém o relatório de call-graph, índice de strings e métodos serializados.
+
+**Cadeia concreta agora demonstrada:**
+
+1. O construtor de `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository` recebe `lt/b`, chama `lt/b.m()` e pede ao service manager `kt/a` a instância Retrofit de `AccountV2Api` (e de `WebServiceV2Api`).
+2. `kt/a.<init>(Lot/a)` passa `Lot/a.j()` como base URL ao construtor Retrofit e cria `Lpt/u` com o mesmo objecto de configuração como implementação do fornecedor `Lpt/u$a`.
+3. `Lpt/u.create()` constrói o `OkHttpClient`, instala os interceptors auxiliares `Lpt/m` e `Lpt/q` e, se o fornecedor devolver AccessKey e SecretKey não nulas, instancia `Lpt/r` com esses dois valores e adiciona-o como interceptor HTTP.
+4. `Lpt/r` é o signer já analisado: só assina pedidos com `signature-required: true`, calcula Content-MD5, cria nonce UUID, usa o caminho codificado, timestamp `9999999999` e HMAC-SHA1, e produz `X-Authorization`.
+5. O construtor de `Lot/a` recebe `lt/a` e copia para o seu objecto os valores/configurações desse contexto. Em particular, os campos que alimentam o par AccessKey/SecretKey do signer provêm do fornecedor `lt/a`; não são escolhidos por inferência a partir de uma implementação Tapo.
+6. O construtor de `TCAccountRepository` obtém a interface `AccountV2Api` através desse service manager/Retrofit. Os métodos `n0` e `o0` invocam `loginByAccount` na interface guardada no próprio repositório, incluindo o caminho de repetição com `appServerUrlV2`.
+
+**Distinção importante — o par de `Lyw0/a` não é a fonte do signer AccountV2:**
+
+A auditoria também encontrou `Lqz0/fh.d(...)`, que instancia outro `Lpt/r` com os valores de `Lyw0/a.d()` e `Lyw0/a.e()`. Contudo, esse factory cria explicitamente a interface `com.tplink.libtapocameranetwork.transport.remote.CloudAccessApi`, no cliente da stack de acesso remoto/câmara. Não é o factory `kt/a` usado pelo campo `AccountV2Api` do `TCAccountRepository`. Portanto, não transferir automaticamente o par `Lyw0/a` para o login AccountV2.
+
+**Efeito sobre a implementação 0.11.0:**
+
+- A incerteza principal da secção 11.2 — qual o signer e qual o fornecedor usados pelo cliente Retrofit de login — fica fechada no plano estático: é `Lpt/r` através de `Lpt/u`, com valores fornecidos pelo contexto `lt/a` adaptado por `Lot/a`.
+- A implementação actual com valores estáticos só pode ser aceite depois de comparar, sem imprimir nem registar segredos, o par que usa com o par devolvido pelo contexto MERCUSYS correcto. Se o par tiver sido copiado do cliente `Lyw0/a`/CloudAccessApi, está a usar a origem errada.
+- O contexto inicial vazio criado pela factory não é uma sessão autenticada; a app própria terá de reproduzir a configuração de cliente/assinatura correspondente sem depender de um contexto TP-Link interno que não existe no nosso processo.
+- Não se devem incluir AccessKey/SecretKey em logs, documentação, artefactos ou commits públicos. A comparação deve produzir apenas um resultado booleano e, se necessário, hashes não reversíveis calculados localmente.
+
+**Estado:** a cadeia Retrofit → OkHttp → signer → fornecedor de chaves para AccountV2 está confirmada por análise estática. Continua por provar no dispositivo que o par/configuração reproduzidos na nossa app são aceites pelo endpoint MERCUSYS. Não foi efectuado login real nem pedido autenticado com credenciais do utilizador. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
