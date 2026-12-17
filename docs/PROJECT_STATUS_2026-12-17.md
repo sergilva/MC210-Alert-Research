@@ -933,3 +933,20 @@ Ainda não é correcto afirmar que esta implementação é trivial ou que todos 
 5. Em paralelo, continuar a fechar autenticação AccountV2, entitlement MER_CAMERA e correlação FCM→UUID.
 
 **Limitações mantidas:** não foi efectuado login real, não foi provado entitlement CloudVideo da conta/MC210, não foi demonstrada a correlação da notificação com `CloudVideoV2.uuid`, não foi descarregado qualquer clip cloud e não existe teste MP4 real no Pixel 10 Pro. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
+
+### 12.38 Fecho do percurso de áudio e transcodificação AAC
+
+A leitura complementar de `Lzc1/e.o(StreamMediaData)`, `La41/a`, `Lz31/e` e dos chamadores do motor permite distinguir os percursos de áudio:
+
+- Quando a amostra recebida já é AAC (`audio/mp4a-latm`), `Lzc1/e` interpreta o cabeçalho ADTS, cria o `MediaFormat` AAC com AudioSpecificConfig, sample rate e channel count, remove o cabeçalho ADTS e encaminha a amostra comprimida com PTS para a fila de saída.
+- Quando recebe áudio raw/PCM, `Lzc1/e` cria `La41/a`, configura um encoder Android `MediaCodec` para `audio/mp4a-latm` e alimenta-o com PCM. A classe procura um encoder AAC disponível através de `MediaCodecList`, configura o formato AAC e recolhe as amostras comprimidas de saída e o respectivo `MediaCodec.BufferInfo`; o callback recebe também o timestamp ajustado.
+- O caminho Opus usa `Lz31/e`, que contém uma dependência explícita de `com.tplink.libtpffmpeg.FFMpegOpusCodec`. O método `Lz31/e.b(StreamMediaData)` envia os bytes Opus para esse descodificador e transforma os `AudioFrame` resultantes em áudio raw/PCM. Esse PCM pode seguir para `La41/a` para codificação AAC antes de entrar no MP4.
+- O caminho de codificação AAC é, portanto, uma conversão real por `MediaCodec`, não uma simples mudança do MIME type. O inventário nativo anterior identificou bibliotecas FFmpeg no APKM, mas continua por estabelecer qual a biblioteca exacta carregada por `FFMpegOpusCodec` e se é viável substituí-la por um descodificador Android independente.
+
+**Consequência para a implementação própria:**
+
+O percurso AAC directo pode ser implementado sem transcodificação: retirar ADTS, construir correctamente `csd-0`/MediaFormat e muxar as amostras AAC com PTS. Para áudio Opus, será necessário descodificar para PCM e voltar a codificar AAC (ou adoptar outro percurso de container/codec compatível); não se pode enviar Opus directamente para a pista AAC. O caminho raw também exige um encoder AAC disponível no dispositivo, com fallback e tratamento de falha.
+
+**Ainda por fechar:** correspondência exacta entre os timestamps de áudio e vídeo depois de descodificação/encoding, latência/offset introduzido pelo encoder, flags de fim de stream, tratamento de gaps e se o perfil real da MC210 usa AAC, Opus ou outro formato. A existência de `FFMpegOpusCodec` no APK não prova que todos os clips MC210 usem Opus.
+
+A baseline funcional **MC210 Alert 0.6.0 permanece intocada**. Não foi efectuado download cloud real nem teste de MP4 no Pixel 10 Pro.
