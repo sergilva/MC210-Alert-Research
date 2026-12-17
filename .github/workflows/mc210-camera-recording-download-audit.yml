@@ -111,6 +111,11 @@ jobs:
               "Lcom/tplink/iot/cloud/bean/cloudvideo/params/DevicesFilter;",
               "Lcom/tplink/camera/tmp/viewmodel/cloudvideo/CloudVideoDeviceListViewModel;",
               "Lcom/tplink/libmediaapi/cloudvideo/CloudVideoMediaAPI;",
+              "Lwc1/b;",
+              "Lcom/tplink/libtpdemux/tsdemux/b;",
+              "Lcom/tplink/libtpdemux/tsdemux/b$b;",
+              "Lcom/tplink/libtpappcommonmedia/bean/stream/StreamMediaData;",
+              "Lcom/tplink/libtpappcommonmedia/bean/renderer/AudioFrame;",
               "Lcom/tplink/camera/tmp/viewmodel/cloudvideo/CloudNewVideoViewModel;",
               "Lcom/tplink/camera/tmp/viewmodel/cloudvideo/CloudVideoViewModel;",
           ]
@@ -121,6 +126,11 @@ jobs:
               r"Lcom/tplink/libiotcloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/iot/cloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/libmediaapi/.*(cloudvideo|CloudVideo).*;",
+              r"Lcom/tplink/libtpvideooutputengine/.*;",
+              r"Lcom/tplink/libtpdemux/.*;",
+              r"Lwc1/.*;",
+              r"Lad1/.*;",
+              r"Lmc1/.*;",
           ]
           needles = [
               "isSupportRemoteRecordDownload", "isSupportRecordDownload",
@@ -138,6 +148,9 @@ jobs:
               "getCloudVideo", "ListActivitiesParams", "ActivitiesResponse",
               "VideoBean", "CloudVideoV2", "CloudVideoApiV2",
               "CameraSettingRepository", "TPCameraDeviceContext",
+              "System.loadLibrary", "loadLibrary", "native ", "TPVideoOutputEngine",
+              "tpvideooutputengine", "libtpvideooutputengine", "libtpdemux",
+              "setOutputPath", "setDeviceId", "writeData", "flush", "generateMP4",
           ]
 
           records = []
