@@ -454,6 +454,36 @@ O artefacto `17140781445` (run `50104729231`) contém 11 contextos de construç�
 
 A classe `k0` também implementa `c()`, que constrói um `TCAccountBean` com credenciais-placeholder de teste. Não confundir esse objeto inicial de contexto com as credenciais reais introduzidas pelo utilizador durante o login; o papel e ciclo de vida desse bean serão esclarecidos ao inspecionar `b81/a` e `TCAccountRepository`.
 
+### 12.20 Resultado da auditoria: ciclo de vida do contexto e repositório V2
+
+O artefacto `17140223358` (run `50106873409`) permitiu fechar a distinção entre o contexto inicial e a sessão autenticada, bem como identificar duas classes diferentes com o nome `TCAccountRepository`.
+
+**Fábrica de contexto `b81/a`:**
+- `b81/a.l(provider)` regista o provider de contexto (`k0`).
+- Se `SP.L()` devolver uma conta persistida, a fábrica cria/recupera o contexto dessa conta através de `b81/a.d(TCAccountBean)`.
+- Se não existir conta persistida, cria um contexto inicial com `TCAccountBean` vazio e com a configuração `lt/a` fornecida pelo provider; guarda-o em `b81/a.d`.
+- Cria ainda um segundo contexto a partir de `provider.c()`, guardado em `b81/a.e`. Este é o contexto associado ao bean devolvido por `k0.c()` (placeholder inicial).
+- `b81/a.i()` devolve o contexto ativo (`b`) quando existe; caso contrário devolve o contexto inicial (`d`). `b81/a.j()` devolve o contexto separado (`e`).
+
+**Implicação importante:** o placeholder não representa uma sessão autenticada. É um contexto de arranque construído para permitir que os serviços cloud existam antes do login. Após existir uma conta persistida, a fábrica usa o bean persistido para criar/recuperar o contexto dessa conta, sempre com a configuração cloud do provider.
+
+**Dois repositórios com o mesmo nome — não confundir:**
+1. `com.tplink.libcloud.repository.TCAccountRepository`: implementação legada, que também contém chamadas AccountV2 em certos caminhos.
+2. `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository`: implementação V2 que mantém campos explícitos `AccountV2Api` e `WebServiceV2Api`. O construtor recebe `lt/b`, chama `lt/b.m()` e obtém as duas interfaces por `Retrofit.create`. É esta a implementação a usar como referência primária para o fluxo atual de login.
+
+**Fluxo de login V2 confirmado na implementação TPCloudNetwork:**
+- O método público `F0(...)` cria `LoginV2Params` e preenche `cloudUserName`, `cloudPassword`, `appType`, `terminalUUID`, `terminalName`, `terminalMeta`, `platform`, `appVersion` e `refreshTokenNeeded`.
+- Antes do login, `F0` chama `V(username, appType)`. Se não existir `appServerUrl` em cache, `V` chama `W` e depois `X`, que cria `AccountStatusAndUrlParams` com username, appType e regionCode e chama `AccountV2Api.getAccountStatusAndUrl`.
+- O resultado do passo anterior permite resolver o URL de serviço; o método `n0` executa `loginByAccount(appServerUrl, LoginV2Params)`.
+- O tratamento de resposta `o0` verifica o código de negócio. No caminho de redirecionamento específico, guarda o `appServerUrlV2` em `AppServiceUrlStore` e repete `loginByAccount` usando esse URL.
+- O método `b1` copia para o `TCAccountBean` ativo os dados devolvidos no login, incluindo accountId, email, token, username, nickname, regTime e refreshToken. O código completo de persistência/atualização subsequente deve ser lido antes de implementar o nosso armazenamento de sessão.
+
+Os parâmetros `terminalName` e `terminalMeta` são gerados por utilitários da própria aplicação (`Utils.x.j()` e `Utils.x.i()`); não devem ser substituídos por valores inventados. `appType` é o valor já confirmado `Mercusys_Halo_Android`.
+
+### 12.21 Próximo passo
+
+O workflow foi expandido no commit `5541d6eaed41fb9b0f0bf755a6e9e03830a6fc05` para recolher o repositório V2 e métodos AccountV2 dirigidos, bem como procurar as classes de API/repositório de dispositivos. A execução correspondente deve ser validada e o resultado inspecionado antes de considerar concluída a auditoria de login.
+
 ### 12.19 Próxima auditoria: fábrica do contexto e repositório de conta
 
 O workflow foi expandido no commit `76f45668f8b1b2086b3ccadc68f0e02a0bda47cd` para recolher:
