@@ -121,7 +121,31 @@ jobs:
                   class_match = cn in exact_classes or any(re.search(p, cn) for p in class_patterns)
                   for method in cls.get_methods():
                       code = method.get_code()
-                      if code is None: continue
+                      if code is None:
+                          # Retrofit API interfaces are abstract: their HTTP
+                          # contract is stored in DEX annotations, not code.
+                          if cn == "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;":
+                              ann = ""
+                              try:
+                                  ann_obj = method.get_annotations()
+                                  ann = str(ann_obj)
+                              except Exception as exc:
+                                  ann = "ANNOTATION_READ_ERROR: " + repr(exc)
+                              flags = ""
+                              try:
+                                  flags = method.get_access_flags_string()
+                              except Exception:
+                                  pass
+                              records.append({
+                                  "dex":dex_path.name,
+                                  "key":cn + "->" + method.get_name() + method.get_descriptor(),
+                                  "class":cn,"method":method.get_name(),
+                                  "descriptor":method.get_descriptor(),
+                                  "class_match":True,"hits":["CloudVideoApiV2"],
+                                  "instructions":[],"annotations":ann,
+                                  "access_flags":flags
+                              })
+                          continue
                       insns = []
                       off = 0
                       for ins in code.get_bc().get_instructions():
@@ -161,6 +185,8 @@ jobs:
           for r in selected:
               lines += ["### " + r["dex"] + " " + r["key"] + (" [TARGET CLASS]" if r["class_match"] else " [CALLER/STRING HIT]")]
               if r["hits"]: lines.append("HITS: " + ", ".join(r["hits"]))
+              if r.get("access_flags"): lines.append("ACCESS: " + r["access_flags"])
+              if r.get("annotations"): lines.append("ANNOTATIONS: " + r["annotations"])
               lines += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["instructions"]]
               lines.append("")
 
