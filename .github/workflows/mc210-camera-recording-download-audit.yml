@@ -77,11 +77,27 @@ jobs:
               "Lcom/tplink/iot/viewmodel/ipcamera/onboardingv2/CameraOnBoardingViewModel;",
               "Lfr0/w4;",
               "Lcom/tplink/iot/adapter/feedback/DeviceTypeListAdapter;",
+              "Lcom/tplink/libiotcloud/repository/CloudVideoRepository;",
+              "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;",
+              "Lcom/tplink/libiotcloud/params/ListActivitiesParams;",
+              "Lcom/tplink/libiotcloud/params/ListActivitiesParamsByDate;",
+              "Lcom/tplink/libiotcloud/params/ActivitiesResponse;",
+              "Lcom/tplink/libiotcloud/bean/cloudvideo/Activity;",
+              "Lcom/tplink/libiotcloud/bean/cloudvideo/Event;",
+              "Lcom/tplink/libiotcloud/bean/cloudvideo/VideoBean;",
+              "Lcom/tplink/libiotcloud/bean/cloudvideo/CloudVideoV2;",
+              "Lcom/tplink/libiotcloud/bean/cloudvideo/CloudVideoDevicesResultV2;",
+              "Lcom/tplink/libmediaapi/cloudvideo/CloudVideoMediaAPI;",
+              "Lcom/tplink/camera/tmp/viewmodel/cloudvideo/CloudNewVideoViewModel;",
+              "Lcom/tplink/camera/tmp/viewmodel/cloudvideo/CloudVideoViewModel;",
           ]
           class_patterns = [
               r"Lcom/tplink/camera/tmp/.*(Playback|Record|Download|Clip|Video).*;",
               r"Lcom/tplink/libtapocameraapi/.*(Playback|Record|Download|Video|Camera.*Repository).*;",
               r"Lcom/tplink/libtapocameranetwork/.*(Playback|Record|Download|Video).*;",
+              r"Lcom/tplink/libiotcloud/.*(cloudvideo|CloudVideo).*;",
+              r"Lcom/tplink/iot/cloud/.*(cloudvideo|CloudVideo).*;",
+              r"Lcom/tplink/libmediaapi/.*(cloudvideo|CloudVideo).*;",
           ]
           needles = [
               "isSupportRemoteRecordDownload", "isSupportRecordDownload",
@@ -90,6 +106,10 @@ jobs:
               "searchVideoWithUTC", "getDeviceListWithVideoRange",
               "searchVideoWithFilter", "download", "playback",
               "GrowthRecordDownloadViewModel", "CameraClipItemViewModel",
+              "getCloudVideoDevices", "getVideoList", "listActivities",
+              "getVideoUrl", "getDownloadUrl", "downloadVideo",
+              "getCloudVideo", "ListActivitiesParams", "ActivitiesResponse",
+              "VideoBean", "CloudVideoV2", "CloudVideoApiV2",
               "CameraSettingRepository", "TPCameraDeviceContext",
           ]
 
