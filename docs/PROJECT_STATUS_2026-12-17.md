@@ -438,6 +438,8 @@ Assim, fica provado que as chaves utilizadas pelo cliente AccountV2Api são as q
 
 **Verbos HTTP — confirmados:** a definição de `u32/o` declara `POST.java` como origem da anotação. Logo, `getAccountStatusAndUrl` e `loginByAccount` são ambos POST. Os paths, body/path parameters e headers `signature-required:true` e `token-required:false` permanecem confirmados.
 
+**Origem da instância de configuração observada no lifecycle:** o método `k0.u(Context)` cria uma nova instância `lt/a`, preenche-a com parâmetros da aplicação/dispositivo e chama `k0.j()`, que seleciona o host e os parâmetros de ambiente e escreve os campos AccessKey/SecretKey. Em seguida entrega essa instância a `Lvq1/a$a.k(lt/a)`. Isto confirma que existe um objeto `lt/a` inicializado no lifecycle com a configuração MERCUSYS, mas ainda não prova que o objeto entregue a `lt/b(TCAccountBean, lt/a)` seja exatamente a mesma instância; falta seguir o registo/injeção através de `vq1/a` e localizar os call sites do construtor de `lt/b`.
+
 **Configuração de ambientes:** `k0.j()` configura a instância `lt/a` mantida em `k0.h` com host e pares de credenciais específicos por ambiente. A existência desta configuração não basta, por si só, para provar que é a mesma instância entregue a `lt/b`. Não reproduzir nem publicar os literais de chave.
 
 ### 12.17 Auditoria adicional: call sites de construção/injeção
