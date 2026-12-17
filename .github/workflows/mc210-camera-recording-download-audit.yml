@@ -131,6 +131,15 @@ jobs:
               r"Lwc1/.*;",
               r"Lad1/.*;",
               r"Lmc1/.*;",
+              r"Lzc1/.*;",
+              r"Lz31/.*;",
+              r"Lkc1/.*;",
+              r"Ly31/.*;",
+              r"La41/.*;",
+              r"Lx31/.*;",
+              r"Lcom/tplink/libtpffmpeg/.*;",
+              r"Lcom/tplink/libtpvideooutputengine/.*;",
+              r"Lcom/tplink/libtpdemux/.*;",
           ]
           needles = [
               "isSupportRemoteRecordDownload", "isSupportRecordDownload",
