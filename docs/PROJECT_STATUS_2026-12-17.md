@@ -128,3 +128,55 @@ Antes de cada alteração estrutural, atualizar este documento com: branch/commi
 - **hipótese ainda não testada**.
 
 **Ponto exato de retoma:** fechar a rastreabilidade do cliente HTTP e do fornecedor de chaves efetivamente utilizados por `LoginViewModel.R2()` → `TCAccountRepository.O0()` → `AccountV2Api.loginByAccount`. Não avançar para testar credenciais com o perfil Tapo por suposição.
+
+
+## 11. Revisão direta do código 0.11.0 (2026-12-17)
+Nesta sessão foram lidos diretamente no branch `feature/mercusys-native-cloud-auth-0.11.0`:
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudTransport.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudAuth.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkSessionStore.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MainActivity.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MercusysNotificationListener.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MercusysMediaImporter.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MercusysEventStore.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MercusysEventTimestamp.java`
+- `mc210-alert-poc/app/src/main/java/org/mc210alert/poc/MercusysMp4Validator.java`
+- `mc210-alert-poc/app/src/main/AndroidManifest.xml`
+
+### 11.1 O que a implementação 0.11.0 já contém
+- `TPLinkCloudAuth` tenta resolver o servidor regional por `/api/v2/account/getAccountStatusAndUrl`, faz login em `/api/v2/account/login` e valida a sessão em `/api/v2/account/getAccountInfo`.
+- Usa `appType=Mercusys_Halo_Android` e `appVersion=2.4.931` no corpo do login.
+- O transporte compõe query parameters `appName`, `appVer`, `netType`, `termID`, `ospf`, `brand`, `locale`, `model`, `termName`, `termMeta` e, em chamadas autenticadas, `token`.
+- A assinatura implementada calcula MD5 do corpo JSON, codifica o digest em Base64, cria nonce UUID, assina `Content-MD5 + newline + timestamp + newline + nonce + newline + path` com HMAC-SHA1 e envia `X-Authorization`.
+- A sessão é cifrada com AES-GCM e chave Android Keystore sem requisito biométrico, permitindo em princípio o uso em background com o ecrã bloqueado.
+- A palavra-passe não é intencionalmente guardada; o código limpa a caixa de texto e o array temporário, embora uma cópia imutável Java exista transitoriamente.
+- A validação `MercusysMp4Validator` é uma verificação superficial de estrutura MP4 (ftyp/moov/mdat), não uma validação integral de descodificação ou integridade criptográfica.
+
+### 11.2 Bloqueio crítico: origem das chaves de assinatura não demonstrada
+`TPLinkCloudTransport` contém uma AccessKey e SecretKey estáticas hardcoded, descritas no comentário como identidade de produção obtida do bootstrap MERCUSYS. Isto é precisamente o ponto que a análise anterior ainda tinha deixado em aberto: **não foi encontrada, nesta sessão, evidência Dalvik que prove que este par é o fornecedor efetivamente utilizado pelo cliente concreto de `AccountV2Api` invocado por `LoginViewModel.R2()`.**
+A implementação 0.11.0 não pode ser considerada autenticada/correta só porque compila, usa o appType MERCUSYS e reproduz o formato HMAC. Antes de testar/aceitar o perfil:
+1. rastrear no DEX a construção de `AccountV2Api` usada pelo login;
+2. provar o interceptor/signer e o fornecedor de AccessKey/SecretKey desse cliente;
+3. comparar, sem expor segredos em logs, os valores/derivação com os constantes de `TPLinkCloudTransport`;
+4. confirmar o valor exato de `appName`, `appVer`, parâmetros e headers face ao cliente MERCUSYS 2.4.931;
+5. só depois aceitar ou substituir o perfil estático.
+
+O comentário no código não é evidência. A existência de chaves OnTapo no APK também não é prova de que sejam usadas no login MERCUSYS. Não publicar nem repetir os valores das chaves em documentação, respostas, logs ou artefactos.
+
+### 11.3 Riscos adicionais observados no código
+- `MercusysNotificationListener` preserva o PendingIntent original e a correlação temporal da baseline, mas o manifesto lido contém apenas o NotificationListenerService e a Activity. Não foi identificado um serviço de transferência em foreground, fila persistente, Worker ou receiver de arranque associado a downloads.
+- `TPLinkCloudAuth` é acionado pela Activity através de um executor de thread único; não está ligado ao callback de notificação nem a uma transferência automática.
+- `MercusysMediaImporter` continua a observar/copiar vídeos já publicados em `DCIM/Halo` para `DCIM/MC210`. É um importador auxiliar, não o download cloud requerido; não deve ser confundido com o objetivo principal.
+- `TPLinkSessionStore` não exige autenticação biométrica para desencriptar a sessão. Isto é favorável ao uso com ecrã seguro, mas ainda falta testar após reinício, antes do primeiro desbloqueio (Direct Boot), e sob as condições reais do Pixel.
+- A implementação de login não demonstra MFA, refresh-token/renovação de sessão, rate limiting, nem recuperação robusta de erros/rede.
+- A whitelist de host aceita qualquer subdomínio de `mercusyscloud.com` e `tplinkcloud.com`; o hostname verifier TLS permanece ativo. A validação de domínio deve ser revista contra os domínios efetivamente devolvidos pela cloud, sem abrir a possibilidade de host arbitrário.
+- A leitura do manifesto desta branch mostra permissões `INTERNET` e `POST_NOTIFICATIONS`, mas não há permissões/declarações de serviço que comprovem execução de transferência contínua. Isto confirma que 0.11.0 é, pelo código lido, uma prova de conceito de autenticação manual e não a app final de preservação automática.
+
+### 11.4 Estado após revisão
+- **Confirmado por leitura de código da app 0.11.0:** existe uma tentativa de implementação de login regional MERCUSYS e assinatura HMAC-SHA1 com perfil hardcoded.
+- **Não confirmado:** que as chaves hardcoded sejam as chaves do cliente real de login no APK oficial.
+- **Não confirmado no dispositivo nesta sessão:** login com credenciais reais, validação de sessão, acesso ao catálogo da MC210 ou download de qualquer gravação.
+- **Não implementado no código lido:** download cloud automático após notificação.
+- **Não demonstrado:** execução de transferência sob ecrã bloqueado/secure lock.
+
+**Próxima ação de engenharia:** suspender a aceitação do perfil hardcoded. Fazer a auditoria Dalvik dirigida à cadeia concreta de construção de `AccountV2Api` e fornecedor de assinatura. Em paralelo, não investir em mais lógica de cópia de MediaStore; o próximo incremento funcional deve ser um cliente de download cloud real, só depois de a autenticação estar comprovada.
