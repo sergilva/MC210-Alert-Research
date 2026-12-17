@@ -1,0 +1,137 @@
+name: MC210 MERCUSYS AccountV2 signer audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-mercusys-accountv2-signer-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  targeted-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f com.mercusys.halo.apkm
+          test "$(stat -c '%s' com.mercusys.halo.apkm)" -eq 252989286
+          echo "$(sha256sum com.mercusys.halo.apkm)"
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              if z.testzip(): raise SystemExit("APKM ZIP integrity failure")
+              base = next(n for n in z.namelist() if Path(n).name.lower() == "base.apk")
+              Path("work").mkdir(exist_ok=True)
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              if z.testzip(): raise SystemExit("base.apk ZIP integrity failure")
+              dexes = [n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in dexes: Path("work", Path(n).name).write_bytes(z.read(n))
+          print("DEX files:", len(dexes))
+          PY
+
+      - name: Install pinned DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Trace AccountV2 API factory, interceptors and signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          exact_classes = {
+              "Lcom/tplink/cloud/api/AccountV2Api;",
+              "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;",
+              "Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;",
+              "Llt/b;", "Lmt/b;", "Lkt/a;", "Lyw0/a;",
+              "Ll90/d$e$b;"
+          }
+          class_prefixes = (
+              "Lcom/tplinkra/", "Lcom/tplink/cloud/api/",
+              "Lokhttp3/", "Lretrofit2/"
+          )
+          indicators = (
+              "AccountV2Api", "getAccountStatusAndUrl", "loginByAccount",
+              "getAccountInfo", "Mercusys_Halo_Android", "appServerUrlV2",
+              "X-Authorization", "Content-MD5", "HmacSHA1",
+              "AccessKey", "SecretKey", "Authorization",
+              "/api/v2/account/login", "sign"
+          )
+          targets = (
+              "AccountV2Api", "getAccountStatusAndUrl", "loginByAccount",
+              "getAccountInfo", "Lyw0/a;", "Ll90/d$e$b;",
+              "X-Authorization", "Content-MD5"
+          )
+          found = {}
+          callers = {}
+          api_methods = []
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex = DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cname = cls.get_name()
+                  for method in cls.get_methods():
+                      key = cname + "->" + method.get_name() + method.get_descriptor()
+                      code = method.get_code()
+                      if code is None:
+                          if cname == "Lcom/tplink/cloud/api/AccountV2Api;":
+                              api_methods.append(key)
+                          continue
+                      insns = []
+                      invokes = []
+                      strings = []
+                      offset = 0
+                      for ins in code.get_bc().get_instructions():
+                          out = ins.get_output()
+                          op = ins.get_name()
+                          insns.append((offset, op, out))
+                          if op.startswith("invoke-"): invokes.append(out)
+                          if op.startswith("const-string"): strings.append(out)
+                          offset += ins.get_length()
+                      hay = cname + " " + key + " " + " ".join(x[2] for x in insns)
+                      hit = any(t.lower() in hay.lower() for t in indicators)
+                      relevant_class = cname in exact_classes or cname.startswith(class_prefixes)
+                      if hit or relevant_class:
+                          safe = []
+                          for off, op, out in insns:
+                              # Do not publish 32-hex embedded key literals in artifacts.
+                              out = re.sub(r'(?i)\\b[0-9a-f]{32}\\b', '<REDACTED_32_HEX>', out)
+                              safe.append({"offset":off,"opcode":op,"output":out})
+                          found[key] = {"dex":dex_path.name,"class":cname,"method":method.get_name(),
+                                        "descriptor":method.get_descriptor(),"indicator_hit":hit,
+                                        "instructions":safe}
+                      if any(t.lower() in " ".join(invokes).lower() for t in targets):
+                          callers[key] = {"dex":dex_path.name,"class":cname,"method":method.get_name(),
+                                          "descriptor":method.get_descriptor(),"invokes":[x for x in invokes
+                                          if any(t.lower() in x.lower() for t in targets)]}
+          out = Path("output")
+          out.mkdir(exist_ok=True)
+          (out/"accountv2-targeted-methods.json").write_text(json.dumps(found,indent=2),encoding="utf-8")
+          (out/"accountv2-direct-callers.json").write_text(json.dumps(callers,indent=2),encoding="utf-8")
+          (out/"accountv2-api-signatures.txt").write_text("\\n".join(sorted(api_methods))+"\\n",encoding="utf-8")
+          print("Targeted method bodies:",len(found))
+          print("Direct caller candidates:",len(callers))
+          print("AccountV2Api interface signatures:",len(api_methods))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-accountv2-signer-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
