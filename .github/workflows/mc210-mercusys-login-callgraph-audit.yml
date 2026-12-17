@@ -81,7 +81,16 @@ jobs:
               "getAccountStatusAndUrl", "appServerUrlV2", "mercusyscloud.com",
               "tplinkcloud.com", "AccessKey", "SecretKey", "HmacSHA1",
               "X-Authorization", "Content-MD5", "9999999999",
-              "Lyw0", "AccountV2Api"
+              "Lyw0", "AccountV2Api",
+              "getDeviceListByPage", "TCDeviceRepository;->G()",
+              "TCDeviceRepository;->L()", "pd1/a", "ALCameraDevice",
+              "isSupportRemoteRecordDownload", "recordDownload",
+              "searchVideoOfDay", "searchDateWithVideo", "searchDetectionList",
+              "searchVideoWithUTC", "getDeviceListWithVideoRange",
+              "searchVideoWithFilter", "VideoDownLoader", "VideoDataFetcher",
+              "VideoStreamConnection", "GetDownloadRequest",
+              "recordDownloadOccupy", "CameraComponent", "TPCameraDeviceContext",
+              "TPIoTClientManager", "cloud_video_device"
           ]
           records = []
           for dex_path in sorted(Path("work").glob("classes*.dex")):
@@ -151,8 +160,8 @@ jobs:
               json.dumps(index, indent=2, ensure_ascii=False), encoding="utf-8"
           )
           lines = [
-              "MERCUSYS 2.4.931 — login construction / signer / key-provider audit",
-              "This is static DEX evidence; it does not prove runtime selection or cloud acceptance.",
+              "MERCUSYS 2.4.931 — authentication, device discovery and cloud-video call-graph audit",
+              "Static DEX evidence only; it does not prove runtime selection, cloud acceptance or a successful video download.",
               "",
               "SEED METHODS"
           ]
