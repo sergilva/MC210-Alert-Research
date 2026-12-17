@@ -590,3 +590,43 @@ O método `CloudVideoRepository.Q2(String)` chama `CloudVideoApiV2.getCloudVideo
 **Próxima recolha:** o workflow foi alargado no commit `79eb4c4649f40a28de74db468b703f33cbc44055` para incluir as implementações completas de `CloudVideoRepository`, `CloudVideoApiV2`, DTOs cloud, classes de vídeo/media e call sites. Run `50125513814` foi iniciado para esta expansão; aguardar o resultado e confirmar se a API cloud é aplicável ao tipo/modelo MERCUSYS e se existe um fluxo de download de clips de eventos sem subscrição.
 
 **Estado rigoroso:** identificámos a stack cloud genérica e uma operação de consulta de dispositivos cloud. Ainda não identificámos um endpoint de pesquisa/download aplicável à MC210 nem demonstrámos transferência de vídeo cloud. A baseline 0.6.0 permanece intocada.
+
+
+### 12.25 Auditoria alargada da stack CloudVideo — run 50125513814
+
+A execução 50125513814 terminou com sucesso. O artefacto 17149529227 foi descarregado e validado localmente:
+- nome: mc210-camera-recording-download-audit;
+- ZIP: 6 946 362 bytes;
+- SHA-256: 858b4b7b0587cb3bead001e6cb2416df6a4ae12a346907574a9aa7154664d42d;
+- conteúdo: listagem Smali de 70 484 792 bytes e índice JSON de 12 898 470 bytes;
+- APKM real verificado pelo workflow antes da extração dos DEX.
+
+**Novas chamadas concretas da API CloudVideoV2 identificadas no repositório** com.tplink.libiotcloud.repository.CloudVideoRepository:
+- getActivityCenterListV2(url, ListActivitiesParams): lista atividades/eventos;
+- getCloudListByDateStringV2(url, ListActivitiesParamsByDate): lista atividades por data;
+- getCloudVideos(...): consulta páginas de vídeos cloud;
+- getAllHasCloudProductDevices(...): enumera dispositivos com produto cloud;
+- getCloudVideoDevices(url) e variante com dois parâmetros: consulta dispositivos cloud;
+- retrieveOneActivityV2(url, Activity): recupera uma atividade individual;
+- getSupportedDeviceIdList(url, ...): obtém IDs de dispositivos suportados;
+- getSubscriptions(...), getProductList(...), getCareServiceCountryList(...) e getCloudProduct(...): operações de produto/subscrição/serviço cloud.
+
+Os DTOs de paginação confirmam que ListActivitiesParams transporta intervalo temporal, filtro, cursor from, tamanho de página e ordem temporal; ActivitiesResponse devolve listing, limites temporais, cursor e tamanho de página. O ViewModel percorre a listagem e compara Activity.id com UUIDs, pelo que existe um mecanismo de correlação por UUID dentro desta stack — ainda não há qualquer prova de que o UUID de uma notificação MERCUSYS seja o mesmo identificador.
+
+**O que esta auditoria ainda não encontrou:** não foi identificado um método Retrofit chamado downloadVideo, getDownloadUrl ou equivalente na interface CloudVideoApiV2. A interface invocada pelo repositório expõe consultas/listagens, gestão de subscrição/produto e operações sobre atividades. A camada CloudVideoMediaAPI expõe controlos de reprodução/media (por exemplo, preparar/reproduzir e associar MediaSource), mas não foi demonstrada uma API de exportação para ficheiro local. A existência de getCloudVideos não equivale a uma transferência integral nem prova que a resposta contenha um URL descarregável.
+
+**Indícios fortes de que esta stack é partilhada com Tapo/Kasa, e não prova de suporte à MC210:**
+- o repositório mantém estado TapoCareCache;
+- consulta explicitamente países/planos/subscrições de Care;
+- o CloudNewVideoViewModel resolve repositórios de dispositivos através de namespaces Tapo e Kasa (libtpnetwork_tapo, libtapocameraapi, hellotp);
+- os fluxos e métodos associados incluem explicitamente variantes Tapo/Kasa.
+
+Isto reforça a hipótese de código partilhado de cloud video orientado a Tapo/Kasa. Não permite, isoladamente, afirmar que a MC210 é incompatível, mas também não há evidência de elegibilidade MERCUSYS nem de que as gravações de deteção apresentadas pela app em Reprodução pertençam a este serviço cloud. A ligação entre o serviço e o produto/câmara tem de ser provada por filtros de modelo/tipo e pelo call site de UI/dispositivo.
+
+**Próxima investigação necessária:**
+1. extrair as anotações Retrofit da interface abstrata CloudVideoApiV2 (paths, verbos, headers e parâmetros), que não foram incluídas como corpos Smali pelo extrator atual;
+2. mapear os parâmetros e resultados de getCloudVideos e retrieveOneActivityV2, incluindo se os DTOs contêm URL/token/segmentos e que tipo de media representam;
+3. seguir o percurso de CloudVideoDevicesResultV2 e DeviceCloudProductV2 até ao filtro de tipos/modelos e verificar se existe algum ramo MERCUSYS;
+4. em paralelo, prosseguir a cadeia independente de gravações da câmara (RPC/Thing/recording download) e relacionar a notificação real com o identificador usado na reprodução oficial.
+
+**Estado rigoroso:** temos agora operações de listagem de atividades e vídeos cloud identificadas, mas ainda não existe prova de endpoint de download de ficheiro nem de aplicabilidade à MC210. Não implementar esta stack como solução MC210 nesta fase. A baseline 0.6.0 permanece intocada.
