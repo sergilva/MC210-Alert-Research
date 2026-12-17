@@ -1,0 +1,134 @@
+name: MC210 MERCUSYS account key config and Retrofit annotations
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-mercusys-account-annotations.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  annotation-trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(stat -c '%s' com.mercusys.halo.apkm)" -eq 252989286
+          echo "SHA-256: $(sha256sum com.mercusys.halo.apkm)"
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              if z.testzip(): raise SystemExit("APKM integrity failure")
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work").mkdir(exist_ok=True)
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              if z.testzip(): raise SystemExit("base.apk integrity failure")
+              ds=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in ds: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX:",len(ds))
+          PY
+
+      - name: Install pinned parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Extract key configuration sources and endpoint annotations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          targets={
+            "Llt/a;","Lot/a;","Lkt/a;","Lpt/u;","Lpt/u$a;","Lpt/r;","Lmt/b;","Lmt/c;","Lmt/d;",
+            "Lcom/tplink/cloud/api/AccountV2Api;",
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;",
+            "Lcom/tplink/cloud/bean/account/params/AccountStatusAndUrlParams;",
+            "Lcom/tplink/cloud/bean/account/params/LoginV2Params;"
+          }
+          def safe_value(v, depth=0):
+            if depth>5: return repr(v)[:300]
+            if v is None or isinstance(v,(str,int,float,bool)): return v
+            if isinstance(v,(list,tuple)): return [safe_value(x,depth+1) for x in v]
+            for name in ("get_value","get_value_type","get_type","get_name","get_elements","get_annotations","get_annotation"):
+              if hasattr(v,name):
+                try:
+                  z=getattr(v,name)()
+                  if name in ("get_elements","get_annotations"):
+                    return [safe_value(x,depth+1) for x in z]
+                  return {name:safe_value(z,depth+1)}
+                except Exception: pass
+            s=str(v)
+            # Never emit likely embedded secret values.
+            s=re.sub(r'(?i)\\b[0-9a-f]{32}\\b','<REDACTED_32_HEX>',s)
+            return s[:1000]
+          records={}
+          introspection=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(dp.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              if cn not in targets: continue
+              rec={"dex":dp.name,"class":cn,"super":c.get_superclassname(),
+                   "interfaces":list(c.get_interfaces()),"fields":[],"methods":[]}
+              for fld in c.get_fields():
+                rec["fields"].append({"name":fld.get_name(),"type":fld.get_descriptor()})
+              for m in c.get_methods():
+                mr={"name":m.get_name(),"descriptor":m.get_descriptor()}
+                try:
+                  ann=m.get_annotations()
+                  mr["annotations_type"]=type(ann).__name__
+                  if ann is not None:
+                    try:
+                      items=ann.get_annotations()
+                      mr["annotations"]=[safe_value(x) for x in items]
+                      if cn=="Lcom/tplink/cloud/api/AccountV2Api;" and m.get_name() in ("getAccountStatusAndUrl","loginByAccount"):
+                        introspection.append({"method":m.get_name(),"annotation_item_type":[type(x).__name__ for x in items],"annotations":mr["annotations"]})
+                    except Exception as e: mr["annotations_error"]=type(e).__name__+":"+str(e)[:300]
+                except Exception as e: mr["annotations_error"]=type(e).__name__+":"+str(e)[:300]
+                try:
+                  pa=m.get_parameter_annotations()
+                  mr["parameter_annotations"]=safe_value(pa)
+                except Exception: pass
+                code=m.get_code()
+                if code:
+                  ins=[]; off=0
+                  for x in code.get_bc().get_instructions():
+                    out=x.get_output()
+                    out=re.sub(r'(?i)\\b[0-9a-f]{32}\\b','<REDACTED_32_HEX>',out)
+                    ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                    off+=x.get_length()
+                  mr["instructions"]=ins
+                rec["methods"].append(mr)
+              records[cn]=rec
+          out=Path("output"); out.mkdir(exist_ok=True)
+          (out/"account-key-config-annotations.json").write_text(json.dumps(records,indent=2,ensure_ascii=False),encoding="utf-8")
+          (out/"accountv2-annotation-introspection.json").write_text(json.dumps(introspection,indent=2,ensure_ascii=False),encoding="utf-8")
+          print("Classes extracted:",len(records))
+          for n,r in records.items(): print(n,"methods",len(r["methods"]),"fields",len(r["fields"]))
+          print("AccountV2 endpoint annotation records:",len(introspection))
+          if "Llt/a;" not in records: raise SystemExit("lt/a key configuration source not found")
+          if "Lcom/tplink/cloud/api/AccountV2Api;" not in records: raise SystemExit("AccountV2Api not found")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-account-key-config-annotations
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
