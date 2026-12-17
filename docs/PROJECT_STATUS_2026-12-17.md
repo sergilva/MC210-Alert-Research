@@ -202,3 +202,19 @@ Execução GitHub Actions `50029469942`, job `154223167353`, em 2026-12-17:
 - Consequência: a auditoria Dalvik não começou e não existe artefacto de call-graph desta execução.
 
 **Ação necessária antes de repetir:** corrigir a referência LFS do APKM com o hash SHA-256 verdadeiro do ficheiro original (64 caracteres) e confirmar o tamanho/objeto LFS. Não inventar nem completar o carácter em falta por suposição. Depois repetir o workflow e confirmar que o ficheiro descarregado é um ZIP/APKM válido antes da extração.
+
+
+### 11.7 Correção do workflow após a falha — 2026-12-17
+Foi corrigido o passo de validação em `.github/workflows/mc210-mercusys-login-callgraph-audit.yml`:
+- removida a linha `sha256sum --check` com um digest literal malformado (63 caracteres);
+- o workflow calcula agora o SHA-256 real do ficheiro presente no runner;
+- verifica se o checkout deixou um ponteiro LFS em vez do binário;
+- verifica tamanho mínimo, integridade ZIP do APKM, presença de `base.apk`, integridade ZIP do APK e presença de DEX antes de iniciar Androguard.
+
+Commit da correção: `73b8d3f99e9695a6defd7c5ade322f48e7d0547f`.
+
+**Limitação ainda não resolvida:** o próprio ponteiro LFS devolvido pelo GitHub para `com.mercusys.halo.apkm` contém um campo `oid sha256` com 63 caracteres, e declara 252989286 bytes. Um SHA-256 válido tem 64 caracteres. A correção do workflow não inventa o carácter em falta: se o runner receber apenas o ponteiro, o novo passo falhará explicitamente. É necessário recuperar o APKM original (ou o objeto LFS correto) e voltar a registá-lo no Git LFS para corrigir definitivamente o ponteiro.
+
+A integração GitHub disponível nesta sessão permite ler/escrever ficheiros e consultar execuções, mas não expõe uma ação de `workflow_dispatch`. Após o commit `73b8d3f`, a consulta de execuções associadas ao commit não devolveu uma run. Assim, **a versão corrigida ainda não foi executada**; não declarar que passou.
+
+Pesquisas no repositório pelo nome do APKM e pelo digest existente não localizaram uma segunda cópia ou um digest alternativo. Próximo passo concreto: obter novamente o APKM original 2.4.931 e carregá-lo para Git LFS, depois executar `MC210 MERCUSYS login call-graph audit` com `Run workflow`. Só quando o job produzir os relatórios é que se prossegue com a análise da cadeia Dalvik.
