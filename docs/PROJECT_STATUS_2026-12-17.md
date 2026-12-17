@@ -354,3 +354,32 @@ Foi criado o workflow `.github/workflows/mc210-mercusys-account-annotations.yml`
 - não publicar valores de chaves: cadeias hexadecimais de 32 caracteres são ocultadas.
 
 Execução GitHub Actions: `50094776891`, job `154450287397`. Na última consulta (2026-12-17 15:56:37 UTC), o job estava `in_progress`, com checkout em curso; os restantes passos ainda não tinham começado. Ainda não existe artefacto nem resultado desta auditoria. Consultar: https://github.com/sergilva/MC210-Alert-Research/actions/runs/50094776891
+
+### 12.10 Resultado da auditoria de anotações/configuração — 2026-12-17
+
+A execução 50094776891 terminou com sucesso (job 154450287397; artefacto mc210-account-key-config-annotations, ID 17134308461). O APKM voltou a ser validado com 252989286 bytes, SHA-256 fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2 e 17 DEX.
+
+**Limitação do resultado:** a tentativa de obter anotações através de EncodedMethod.get_annotations() falhou porque esse método não existe nessa classe no Androguard 4.1.3. O relatório contém annotations_error para os métodos; accountv2-annotation-introspection.json ficou vazio. Portanto, esta execução não confirmou paths, verbos HTTP nem a anotação signature-required.
+
+**Origem imediata das chaves — agora confirmada:**
+- Lot/a.getAccessKey() lê Lot/a.l.
+- Lot/a.getSecret() lê Lot/a.m.
+- O construtor Lot/a.<init>(lt/a) preenche Lot/a.l chamando lt/a.a() e Lot/a.m chamando lt/a.t().
+- lt/a.a() devolve diretamente o campo lt/a.l; lt/a.t() devolve diretamente lt/a.m.
+- Os setters correspondentes são lt/a.x(String), que escreve lt/a.l, e lt/a.O(String), que escreve lt/a.m.
+
+Isto prova o encadeamento de campos e getters/setters, mas **não identifica ainda quem chama os setters nem a origem/derivação dos valores**. Não foram publicados valores de chave.
+
+### 12.11 Nova auditoria smali dirigida — em execução
+
+Foi criado .github/workflows/mc210-mercusys-accountv2-smali-audit.yml no branch de autenticação, commit a7040186c85c90ed6af4f56a6f4d91b0292132c8.
+
+Esta auditoria usa Apktool para desassemblar o APK e contornar a limitação de introspeção de anotações do Androguard. Recolhe:
+- classes smali completas de AccountV2Api, lt/a, Lot/a, kt/a, pt/u, pt/r e mt/b;
+- blocos de método de getAccountStatusAndUrl e loginByAccount, incluindo as anotações Retrofit;
+- todos os locais de chamada dos setters lt/a.x(String) e lt/a.O(String), com contexto circundante;
+- redação de cadeias hexadecimais de 32 caracteres antes de carregar o artefacto.
+
+Execução automática após o commit: run 50099209637, inicialmente queued. Link: https://github.com/sergilva/MC210-Alert-Research/actions/runs/50099209637
+
+**Ponto de retoma atualizado:** aguardar e analisar esta auditoria smali. Primeiro identificar quem preenche lt/a.l e lt/a.m, e confirmar anotações/path/verb dos dois métodos AccountV2Api. Só depois ajustar o perfil de autenticação e preparar teste cloud real. O login real e o download de vídeo cloud continuam não demonstrados.
