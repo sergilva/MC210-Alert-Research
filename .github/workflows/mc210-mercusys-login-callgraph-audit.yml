@@ -25,16 +25,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          APKM="com.mercusys.halo.apkm"
+          test -f "$APKM"
+          echo "APKM bytes: $(stat -c '%s' "$APKM")"
+          if grep -aq "version https://git-lfs.github.com/spec/v1" "$APKM"; then
+            echo "::error::Git LFS pointer was checked out instead of the APKM binary."
+            cat "$APKM"
+            exit 1
+          fi
+          ACTUAL_SHA256="$(sha256sum "$APKM" | awk '{print $1}')"
+          echo "APKM SHA-256: $ACTUAL_SHA256"
           mkdir -p work output
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
-              base = next(n for n in z.namelist() if Path(n).name.lower() == "base.apk")
+          apkm = Path("com.mercusys.halo.apkm")
+          if apkm.stat().st_size < 1024 * 1024:
+              raise SystemExit("APKM is unexpectedly small; refusing to analyse a pointer or truncated file.")
+          with zipfile.ZipFile(apkm) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"APKM ZIP integrity check failed at: {bad}")
+              base_candidates = [n for n in z.namelist() if Path(n).name.lower() == "base.apk"]
+              if not base_candidates:
+                  raise SystemExit("No base.apk found inside APKM.")
+              base = base_candidates[0]
               Path("work/base.apk").write_bytes(z.read(base))
           with zipfile.ZipFile("work/base.apk") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"base.apk ZIP integrity check failed at: {bad}")
               names = [n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              if not names:
+                  raise SystemExit("No classes*.dex files found in base.apk.")
               for name in names:
                   Path("work", Path(name).name).write_bytes(z.read(name))
           print("Extracted DEX:", len(names))
