@@ -383,3 +383,10 @@ Esta auditoria usa Apktool para desassemblar o APK e contornar a limitação de 
 Execução automática após o commit: run 50099209637, inicialmente queued. Link: https://github.com/sergilva/MC210-Alert-Research/actions/runs/50099209637
 
 **Ponto de retoma atualizado:** aguardar e analisar esta auditoria smali. Primeiro identificar quem preenche lt/a.l e lt/a.m, e confirmar anotações/path/verb dos dois métodos AccountV2Api. Só depois ajustar o perfil de autenticação e preparar teste cloud real. O login real e o download de vídeo cloud continuam não demonstrados.
+
+
+### 12.12 Correção da primeira execução smali
+
+A primeira execução da auditoria smali (run 50099209637, job 154466020871) falhou após a validação do APKM. Causa exata: a invocação inicial de Apktool usava a opção `-s` (`--no-src`), que copia os DEX sem os desassemblar em ficheiros smali; por isso, a pesquisa não encontrou nenhuma classe smali. Não foi uma falha de integridade do APKM nem de Apktool.
+
+O workflow foi corrigido no commit 335b543010fd69e9d5b883558e8aa4de69e4be61, removendo `-s` para produzir os ficheiros smali. A segunda execução foi criada automaticamente: run 50099455027, job 154466881785; estava queued na última consulta. Aguardar o resultado antes de considerar resolvida a extração das anotações ou dos call sites.
