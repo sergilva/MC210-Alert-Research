@@ -889,3 +889,47 @@ A execução 50177050913 terminou com sucesso. Artefacto 17172569911:
 **Próxima auditoria:** a selecção do workflow foi corrigida para incluir explicitamente Lzc1/*, Lz31/*, Lkc1/*, Ly31/*, La41/*, Lt71/*, Lyc1/*, Lxc1/* e dependências próximas. O commit 53972c144a18f329a2013441f0e0b12d26832df8 iniciou o run 50178510244, que ainda estava em curso na última consulta. Uma alteração adicional para ampliar dependências foi preparada no commit 959a1159d0de48210af4ab953d3062fe0ac8879e e iniciou o run 50178563852, que também se encontrava em curso na última consulta. Este segundo run inclui Lt71/*, Lyc1/*, Lxc1/* e outras dependências directas para localizar o writer MP4.
 
 Não houve download cloud real nem teste MP4 no Pixel 10 Pro. A baseline funcional 0.6.0 permanece intocada.
+
+### 12.37 Confirmação do writer MP4 Android — runs 50178510244 e 50178563852
+
+As duas auditorias complementares terminaram com sucesso e os artefactos foram descarregados e verificados:
+
+- Run **50178510244**, commit de origem `53972c144a18f329a2013441f0e0b12d26832df8`, artefacto `17174722184`, ZIP com 8 499 506 bytes, SHA-256 `7326ac1016348a1d583bf9dcee4f785a8f2280bed2a6a05a73c01d9c4624b59a`; ZIP íntegro.
+- Run **50178563852**, commit de origem `959a1159d0de48210af4ab953d3062fe0ac8879e`, artefacto `17174990359`, ZIP com 8 515 641 bytes, SHA-256 `f7a0dec6dfba72222a23aa26bbf8ea49fbaa60bae6a277dc60756aa278a16d9a`; ZIP íntegro.
+- Ambos incluem relatório Smali, índice JSON e inventário de bibliotecas nativas. Os métodos centrais de processamento foram recuperados nos dois artefactos; a segunda auditoria inclui a selecção expandida de classes/dependências.
+
+**Correcção da conclusão da secção 12.36 — MediaMuxer faz parte, sim, do caminho cloud:**
+
+A leitura integral da classe `Lt71/a` e dos seus chamadores fecha a questão:
+
+- `Lt71/a.<init>(String)` instancia directamente `android.media.MediaMuxer(outputPath, 0)`.
+- `Lt71/a.b(MediaFormat)` adiciona a pista de vídeo; `Lt71/a.a(MediaFormat)` adiciona a pista de áudio.
+- `Lt71/a.c()` chama `MediaMuxer.start()`.
+- `Lt71/a.g(ByteBuffer, BufferInfo)` escreve amostras de vídeo e `Lt71/a.e(ByteBuffer, BufferInfo)` escreve amostras de áudio; ambas delegam para `writeSampleData(trackIndex, buffer, bufferInfo)`.
+- `Lt71/a.d()` fecha o muxer com `stop()` e `release()`, quando as pistas necessárias foram configuradas.
+- O caminho não é apenas uma referência incidental ao MediaMuxer: `Lzc1/e.w()` cria `Lt71/a` com o caminho `.mp4`; `Lzc1/e.J()` adiciona as pistas e inicia o muxer; os métodos de saída encaminham os buffers/timestamps para as rotinas de escrita de `Lt71/a`.
+
+Assim, as referências CameraX identificadas na secção 12.36 eram irrelevantes para a cadeia cloud, mas a ausência de uma referência directa a MediaMuxer no relatório daquela execução era uma limitação da extracção/análise, não uma característica do código oficial. A conclusão anterior de que o writer continuava por identificar fica substituída por esta evidência.
+
+**O que o pipeline prepara antes de escrever o MP4:**
+
+- O demux TS entrega `StreamMediaData` ao motor `TPVideoOutputEngine`/fachada `Lwc1/b`; o caminho de composição continua a ser iniciado por `Lmc1/g.g(tsFile, mp4File, ...)`.
+- `Lzc1/e` separa vídeo e áudio. Para vídeo, usa o parser NAL `Ly31/q`, identifica keyframes e encaminha unidades elementares com MIME e PTS. A classe `Lxc1/a` recolhe parâmetros HEVC VPS/SPS/PPS, determina largura/altura e prepara um `MediaFormat` `video/hevc` com `csd-0`; o tratamento AVC também é reconhecido no parser de configuração.
+- Para áudio AAC, `Lzc1/e` interpreta o cabeçalho ADTS, deriva AudioSpecificConfig (`csd-0`), sample rate e número de canais, cria `MediaFormat` `audio/mp4a-latm` e remove o cabeçalho ADTS antes de encaminhar as amostras.
+- `Ly31/a.c(...)` é outro parser de ADTS/AAC no pipeline, que converte frames em `StreamMediaData` com MIME AAC e timestamps em microssegundos.
+- O writer recebe buffers e `MediaCodec.BufferInfo` com offset, tamanho, flags e `presentationTimeUs`. O fluxo analisado não exige que o downloader entregue TS bruto directamente ao MediaMuxer: o demux e os parsers transformam-no em amostras elementares e respectivos formatos antes da escrita.
+
+**Implicação para a implementação própria:**
+
+A alternativa independente com APIs Android é agora tecnicamente concreta: HLS → segmentos TS → desencriptação por segmento quando aplicável → demux TS → extracção de NAL/ADTS e parâmetros de codec → `MediaFormat` + amostras codificadas com PTS → `MediaMuxer` → MP4. Não é necessário reproduzir um container proprietário nem transportar uma biblioteca `libtpvideooutputengine.so` com esse nome.
+
+Ainda não é correcto afirmar que esta implementação é trivial ou que todos os formatos estão cobertos. É necessário fechar a semântica de offsets/flags e timestamps, o comportamento para AVC/HEVC, o sincronismo A/V, a condição exacta de início/fecho do muxer, os caminhos alternativos de transcodificação e o tratamento de segmentos/ficheiros incompletos. O modo alternativo que usa `La41/a` e os caminhos de áudio Opus/raw carecem de análise dirigida; não generalizar o caminho AAC observado a todos os clips.
+
+**Próximas acções:**
+1. Recuperar os métodos completos `Lzc1/e.f/g/h/j/k`, `Lzc1/e.x` e os callbacks do demux para mapear flags, PTS, DTS, offsets e condição de início/fim.
+2. Inspeccionar `La41/a`, `Lz31/e` e os caminhos Opus/raw para saber se são usados em clips cloud e se envolvem transcodificação.
+3. Identificar os formatos efectivamente emitidos pela MC210 e confirmar suporte AVC/HEVC no percurso cloud.
+4. Implementar primeiro um módulo isolado de conversão TS→MP4 com amostras de teste não sensíveis; validar reprodução integral, duração, áudio e sincronização antes de o ligar à cloud.
+5. Em paralelo, continuar a fechar autenticação AccountV2, entitlement MER_CAMERA e correlação FCM→UUID.
+
+**Limitações mantidas:** não foi efectuado login real, não foi provado entitlement CloudVideo da conta/MC210, não foi demonstrada a correlação da notificação com `CloudVideoV2.uuid`, não foi descarregado qualquer clip cloud e não existe teste MP4 real no Pixel 10 Pro. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
