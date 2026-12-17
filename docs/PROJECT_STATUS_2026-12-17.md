@@ -849,3 +849,17 @@ A execução 50174801889 terminou com sucesso. Artefacto 17172267429:
 - A alternativa mais promissora a investigar é compreender os componentes zc1/* e cd1/*, determinar se usam MediaCodec/MediaMuxer ou FFmpeg, e só então escolher uma implementação independente. Não reutilizar binários proprietários sem análise de licença.
 
 **Próximas acções:** (i) extrair integralmente Lzc1/b, Lzc1/e, Lzc1/f, Lcd1/g e as suas dependências; (ii) identificar todos os métodos native e bibliotecas carregadas indirectamente por essas classes; (iii) confirmar se o demux produz amostras H.264/H.265/AAC e os respectivos PTS/DTS; (iv) prosseguir em paralelo a autenticação AccountV2, a descoberta efectiva de MER_CAMERA e a correlação FCM→UUID. Não houve download cloud real nem teste no Pixel 10 Pro. A baseline funcional 0.6.0 permanece intocada.
+
+
+### 12.35 Evidência de utilização do framework multimédia Android
+
+A leitura dos métodos concretos de Lzc1/b, Lzc1/e e Lcd1/g revelou uma pista mais específica sobre a implementação do motor:
+- Lzc1/b e Lzc1/e processam objetos StreamMediaData, incluindo MIME type, rawData, PTS/DTS, indicação de keyframe e parâmetros de áudio.
+- Lzc1/b constrói MediaFormat para áudio AAC (audio/mp4a-latm), extraindo configuração AudioSpecificConfig (csd-0), sample-rate e channel-count. O mesmo método encaminha amostras e timestamps para o componente Ly31/q.
+- Lzc1/e repete a preparação do MediaFormat AAC, regista PTS em MediaCodec.BufferInfo e encaminha os dados para o componente Ly31/q ou para um caminho de codificação de áudio La41/a.
+- Lcd1/g gere uma fila de StreamMediaData e entrega amostras ao pipeline de transcodificação; os dados incluem PTS em microssegundos e SEI. O pipeline selecciona implementações Kc1/f ou Kc1/h e pode alternar o modo de descodificação perante erro.
+- A auditoria encontra referências directas a Android MediaCodec.BufferInfo e MediaFormat no pipeline, o que confirma integração com o framework multimédia Android. Não foi encontrada referência directa a Android MediaMuxer no relatório.
+
+**Interpretação:** o motor não é simplesmente um wrapper que despeja TS para uma biblioteca FFmpeg. Há processamento de amostras e configuração de formatos no código Java/Kotlin, com componentes internos de transcodificação/descodificação e uso de APIs multimédia Android. Isto torna plausível uma reimplementação nativa da aplicação com MediaCodec e MediaMuxer, mas não prova que seja trivial: ainda é necessário fechar a separação de áudio/vídeo, os codecs suportados, extradata, timestamps, sincronização A/V e a função exacta dos componentes Ly31/q, Z31/* e Kc1/*.
+
+**Direcção técnica revista:** não assumir FFmpeg nem MediaMuxer como solução já demonstrada. Primeiro mapear o pipeline de saída Ly31/q e os componentes Z31/*, identificar onde é criado o MP4 e se existe um muxer encapsulado em classes auxiliares. Se o motor oficial usar apenas APIs Android, a app poderá implementar uma alternativa independente sem transportar bibliotecas proprietárias. Não houve ainda MP4 real para validação.
