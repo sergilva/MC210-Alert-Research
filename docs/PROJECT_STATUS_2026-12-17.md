@@ -1000,3 +1000,26 @@ Foi feita uma comparação local, sem imprimir os valores, entre as constantes `
 **Conclusão revista:** a hipótese de que a 0.11.0 tenha copiado por engano o par de `Lyw0/a` fica afastada. O par estático actual corresponde ao perfil MERCUSYS de produção encontrado em `k0.j()`. A configuração beta é distinta e não deve ser seleccionada para a conta normal sem evidência de que a app oficial esteja em ambiente de teste.
 
 **Ainda necessário antes de aceitar o login:** (i) recuperar `se1/a$a.c()` e confirmar a semântica da flag; (ii) confirmar que a configuração de URL/region e os parâmetros de cliente da nossa app reproduzem a cadeia oficial; (iii) confirmar que o endpoint inicial `getAccountStatusAndUrl` e o redireccionamento `appServerUrlV2` funcionam com este perfil; (iv) fazer um teste real com credenciais introduzidas localmente pelo utilizador, sem as persistir em GitHub/artefactos/logs. A comparação de chaves é evidência estática, não prova de autenticação bem-sucedida.
+
+### 12.41 Revisão de fidelidade do transporte AccountV2 na implementação 0.11.0
+
+A comparação do código actual `TPLinkCloudTransport.java`/`TPLinkCloudAuth.java` com os métodos Smali recuperados revelou que a assinatura HMAC e o par de produção estão alinhados, mas **os parâmetros de terminal e parte dos metadados ainda não reproduzem comprovadamente o cliente oficial**. Não se deve tratar a 0.11.0 como pronta para login real.
+
+**Confirmado por comparação estática:**
+- O método oficial `TCAccountRepository.F0(...)` constrói `LoginV2Params` e chama `Utils.x.j()` para `terminalName` e `Utils.x.i()` para `terminalMeta`.
+- O código de `TPLinkCloudTransport.terminalName()` reproduz a regra geral de concatenar `Build.MANUFACTURER` e `Build.MODEL`, mas usa comparação de prefixo sem distinção entre maiúsculas/minúsculas. O método oficial `Utils.x.j()` usa a comparação case-sensitive. No Pixel 10 Pro, isto provavelmente não altera o resultado, mas a implementação deve copiar a regra exacta.
+- O código actual escreve literalmente `terminalMeta = "1"` no corpo de login e também acrescenta `termMeta=1` à query string. Isto não está validado: o cliente oficial obtém o valor através de `Utils.x.i()`. O corpo integral de `Utils.x.i()` ainda não foi recuperado.
+- O código actual acrescenta `brand=MERCUSYS`. O interceptor oficial `Lpt/q` obtém o brand do fornecedor `Lpt/u$a.d()` e só usa `TPLINK` como fallback quando o fornecedor devolve null. Ainda não está provado que o fornecedor usado pelo contexto MERCUSYS devolva exactamente `MERCUSYS`.
+- Os restantes parâmetros de query são injectados pelo interceptor oficial a partir do provider (`appName`, `appVer`, `netType`, `termID`, `ospf`, `locale`, `model`, `termName`, `termMeta`, e token quando aplicável). A nossa implementação reconstrói-os manualmente; a correspondência campo a campo do provider ainda não está fechada.
+- O método oficial `Utils.x.j()` usa `Build.MANUFACTURER` e `Build.MODEL`; não obtém o nome do terminal de uma preferência do utilizador.
+
+**Pontos já coerentes:**
+- A consulta `getAccountStatusAndUrl` recebe username, appType e regionCode; o caminho `W()` observado chama `X(username, appType, null)`, pelo que a ausência de regionCode explícito no nosso JSON não é, por si só, uma divergência.
+- O signer oficial calcula o MD5 do corpo (ou de `{}` quando o corpo não tem conteúdo), usa `HttpUrl.encodedPath()`, nonce UUID e timestamp `9999999999`, e compõe o texto HMAC com as quatro linhas MD5/timestamp/nonce/path. A construção actual de `TPLinkCloudTransport` segue essa estrutura para os pedidos JSON analisados.
+- A comparação sem exposição dos valores confirmou que o par de assinatura em código é o par de produção MERCUSYS de `k0.j()`, e não o par beta nem o par do cliente `CloudAccessApi`.
+
+**Acção técnica tomada:** o workflow `.github/workflows/mc210-mercusys-login-callgraph-audit.yml` foi expandido para incluir todas as rotinas de `com.tplink.libtpnetwork.Utils.x`, o provider `Lpt/u$a`, o adaptador `Lot/a`, o interceptor de query `Lpt/q`, o contexto `lt/a` e o selector `k0`. O commit é `a2f2420c0767a5a62f606f0822a75500d0840c4b`.
+
+**Limitação operacional:** não foi criada uma execução GitHub Actions para esse commit; a consulta de runs por SHA devolveu uma lista vazia. O workflow suporta `workflow_dispatch`, mas não existe uma acção de dispatch disponível nesta integração. É necessária uma execução manual do workflow no separador Actions, ou um mecanismo de dispatch autorizado, para obter o novo artefacto. Não vou inferir o conteúdo de `Utils.x.i()` nem alterar o valor `terminalMeta` por tentativa.
+
+**Decisão:** suspender qualquer teste de login real com a implementação actual até fechar `Utils.x.i()`, o valor efectivo de brand e os restantes valores do provider. Isto evita confundir uma rejeição causada por parâmetros incompletos com um erro no signer ou nas credenciais. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
