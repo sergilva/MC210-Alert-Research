@@ -752,3 +752,34 @@ A auditoria do run 50170360352 foi descarregada e validada localmente (ZIP ínte
 **Alteração da estratégia:** já não é necessário desenhar um downloader HLS de raiz. A prioridade passa a ser compreender e portar a implementação oficial (parser, worker de segmentos, cifra, composição, retries e callbacks) para um serviço próprio, mantendo a autenticação e a correlação de evento independentes. A existência desta implementação na APK não prova que o endpoint CloudVideo forneça clips da MC210 sem entitlement pago.
 
 **Auditoria seguinte:** commit `9b26e3c05262244f2fe625f02ee0a034b208229e` acrescenta à lista de classes-alvo `Lhy0/b`, `Lhy0/i`, `Liy0/a/b/c/d`, `Lmc1/g`, `Lsn/w` e `Lez0/d`. O novo run deve recuperar `B), composição e callbacks, construtor de `Liy0/d), e as dependências de transferência. A baseline 0.6.0 permanece intocada.
+
+
+### 12.31 Auditoria complementar do downloader e da composição MP4 — run 50171686453
+
+O run **50171686453** terminou com sucesso no commit `9b26e3c05262244f2fe625f02ee0a034b208229e`. O artefacto `17170392201` foi descarregado e validado localmente:
+- ZIP: 7 491 008 bytes;
+- SHA-256 local: `2705dacdb7910e77f1eb991519f0a759c49cc2a68467143c6b265e7a5d93c957`, igual ao digest publicado pelo GitHub;
+- `testzip=None`; conteúdo: relatório Smali de 74 779 739 bytes e índice JSON de 15 266 409 bytes.
+
+**Downloader HLS — confirmação adicional:**
+- `Lhy0/b.B(String,String,String,String,Ljy0/b)` é um wrapper que delega para `D(...)`, passando os quatro argumentos de texto, um booleano `false`, uma string vazia e o callback. A variante `C(String,String,String,Ljy0/b)` chama o mesmo método com booleano `true`. A semântica exata dos quatro argumentos ainda deve ser estabelecida lendo `D(...)` e o call site `VideoPlayerFragment.Je()`; não inferir nomes de parâmetros só pela assinatura.
+- `Lhy0/b.Q(File,Liy0/c)` percorre os segmentos descritos por `Liy0/c`. Para cada `Liy0/d`, lê URL/nome, intervalo e metadados de cifra; abre ligação HTTP com timeouts configurados, aceita respostas 200 e 206, verifica gzip, lê o fluxo e, quando o segmento declara cifra, constrói um `Cipher` por `Lez0/d.d(...)` e envolve o input em `CipherInputStream`. Os bytes são acrescentados ao ficheiro de saída em blocos, com contagem cumulativa.
+- `Liy0/c` é o contentor da base URL e da lista de segmentos. `Liy0/d` contém o identificador/nome do segmento, duração, offsets/intervalos, indicador de cifra e os dois parâmetros de cifra usados pelo worker. O parser `Lky0/a.d(...)`, chamado também pelo worker auxiliar `Lhy0/i`, transforma a playlist em tais estruturas.
+- O método de ligação `Lhy0/b.L(...)), o método de range `z(...)` e o percurso de resposta 200/206 confirmam que o downloader suporta transferência segmentada e byte ranges; não é uma simples cópia de ficheiro local.
+
+**Composição do ficheiro final:**
+- O callback `Lsn/w$b.b(Liy0/c)` inicia uma etapa de conversão, cria o ficheiro intermédio `downloading.ts` e chama `Lmc1/g.g(tsFile, mp4File, ...)`, com callbacks distintos para ficheiro inexistente, sucesso, progresso/snapshot, falha e conclusão.
+- `Lmc1/g.g(...)` configura explicitamente uma instância de `com.tplink.libtpvideooutputengine.TPVideoOutputEngine`, define o identificador de dispositivo e o caminho do MP4 de saída, e alimenta o motor com blocos lidos do TS.
+- O motor usa `com.tplink.libtpdemux.tsdemux.b` e os callbacks de demux/output; no fecho, `Lmc1/g.n(...)` faz flush/destroy do motor e rejeita ficheiros inexistentes ou vazios. O erro de composição é reportado como `generateMP4 failed`.
+- Portanto, a composição final não é mera concatenação dos segmentos TS com alteração de extensão: a APK usa um motor próprio de demux/output para gerar MP4. Ainda falta recuperar integralmente o contrato de callbacks e validar o MP4 produzido num teste real, incluindo descodificação integral.
+
+**Consequência para a implementação própria:** a sequência técnica ficou substancialmente fechada no plano estático: playlist → segmentos/ranges HTTP → desencriptação por segmento quando aplicável → TS temporário → composição por `TPVideoOutputEngine` → MP4. A parte que pode exigir maior esforço de portabilidade é o motor proprietário `libtpvideooutputengine`/demux e as suas dependências nativas, não o download HLS em si. Antes de portar, devemos verificar se a biblioteca nativa está incluída no APKM e qual a sua licença/compatibilidade; não presumir que é possível reproduzi-la apenas com código Java/Kotlin.
+
+**Limitações que permanecem:**
+1. Ainda não foi provado que a MC210 concreta e a conta do utilizador sem subscrição tenham acesso a objetos `CloudVideoV2`/HLS.
+2. Ainda não foi demonstrada a correlação entre o payload FCM MERCUSYS e `Activity.id`/`CloudVideoV2.uuid`.
+3. O relatório desta execução ainda não fecha a semântica de todos os argumentos de `Lhy0/b.D(...)`, a renovação de URLs expirados durante uma transferência longa, nem a política completa de retries/cancelamento.
+4. Não foi realizado download cloud real nem teste de MP4 no Pixel 10 Pro. Nenhum login, entitlement ou transferência deve ser considerado funcional.
+5. O destino original do downloader oficial é armazenamento privado da aplicação; a gravação final em `DCIM/MC210` continua a ser responsabilidade da nossa app.
+
+**Próximas ações concretas:** (i) extrair `Lhy0/b.D(...)` e o call site completo `VideoPlayerFragment.Je()` para mapear parâmetros e lifecycle; (ii) inspecionar `Lez0/d.d(...)` e dependências nativas de `TPVideoOutputEngine`; (iii) localizar o ponto que renova `PartCloudVideoSecure` durante/antes do download; (iv) avançar em paralelo na correlação do identificador FCM com UUID e no teste de elegibilidade MER_CAMERA. A baseline funcional 0.6.0 permanece intocada.
