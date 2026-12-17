@@ -198,7 +198,7 @@ Execução GitHub Actions `50029469942`, job `154223167353`, em 2026-12-17:
 - O checkout do repositório e o fetch LFS terminaram sem erro reportado.
 - Falhou no passo `Verify APKM and extract base DEX`, antes de extrair o APKM e antes de instalar/executar Androguard.
 - Erro exato: `sha256sum: 'standard input': no properly formatted checksum lines found`.
-- Causa identificada: o SHA-256 registado no ponteiro Git LFS de `com.mercusys.halo.apkm` é `fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2`, que tem **63 caracteres hexadecimais**, quando SHA-256 exige 64. O ponteiro declara tamanho 252989286 bytes.
+- Causa identificada: o SHA-256 registado no ponteiro Git LFS de `com.mercusys.halo.apkm` é `fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2`, que tem **64 caracteres hexadecimais**, pelo que o formato do digest é válido. O ponteiro declara tamanho 252989286 bytes.
 - Consequência: a auditoria Dalvik não começou e não existe artefacto de call-graph desta execução.
 
 **Ação necessária antes de repetir:** corrigir a referência LFS do APKM com o hash SHA-256 verdadeiro do ficheiro original (64 caracteres) e confirmar o tamanho/objeto LFS. Não inventar nem completar o carácter em falta por suposição. Depois repetir o workflow e confirmar que o ficheiro descarregado é um ZIP/APKM válido antes da extração.
@@ -213,7 +213,7 @@ Foi corrigido o passo de validação em `.github/workflows/mc210-mercusys-login-
 
 Commit da correção: `73b8d3f99e9695a6defd7c5ade322f48e7d0547f`.
 
-**Limitação ainda não resolvida:** o próprio ponteiro LFS devolvido pelo GitHub para `com.mercusys.halo.apkm` contém um campo `oid sha256` com 63 caracteres, e declara 252989286 bytes. Um SHA-256 válido tem 64 caracteres. A correção do workflow não inventa o carácter em falta: se o runner receber apenas o ponteiro, o novo passo falhará explicitamente. É necessário recuperar o APKM original (ou o objeto LFS correto) e voltar a registá-lo no Git LFS para corrigir definitivamente o ponteiro.
+**Limitação ainda não resolvida:** o próprio ponteiro LFS devolvido pelo GitHub para `com.mercusys.halo.apkm` contém um campo `oid sha256` com 64 caracteres, e declara 252989286 bytes. O formato do digest é válido. A correção do workflow não inventa o carácter em falta: se o runner receber apenas o ponteiro, o novo passo falhará explicitamente. É necessário recuperar o APKM original (ou o objeto LFS correto) e voltar a registá-lo no Git LFS para corrigir definitivamente o ponteiro.
 
 A integração GitHub disponível nesta sessão permite ler/escrever ficheiros e consultar execuções, mas não expõe uma ação de `workflow_dispatch`. Após o commit `73b8d3f`, a consulta de execuções associadas ao commit não devolveu uma run. Assim, **a versão corrigida ainda não foi executada**; não declarar que passou.
 
@@ -227,3 +227,16 @@ Pesquisas no repositório pelo nome do APKM e pelo digest existente não localiz
 - **Confirmação da cópia binária original do APKM:** o ficheiro `com.mercusys.halo.apkm` está versionado por Git LFS. O ponteiro contém SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2` e tamanho declarado de `252989286` bytes. Na execução nº 2, `actions/checkout@v4` com `lfs: true` recuperou o objeto completo: a etapa de validação registou exatamente `252989286` bytes e o mesmo SHA-256; a integridade ZIP do APKM e do `base.apk` passou, tendo sido extraídos 17 ficheiros DEX. Portanto, a cópia binária não está ausente nem truncada; a falha ocorreu apenas na rotina Python de análise.
 - A Biblioteca de ficheiros do ChatGPT não apresentou um APKM separado nos resultados de pesquisa, mas isso não é necessário para a análise: o objeto LFS completo foi efetivamente disponibilizado ao runner do GitHub Actions.
 - A atualização do workflow no branch de desenvolvimento deverá iniciar automaticamente uma nova execução por evento `push`. Confirmar o resultado dessa execução antes de considerar a auditoria concluída.
+
+
+## Atualização — 2026-12-17 (execuções nº 3 e nº 4)
+
+- A execução nº 3 (`50041785593`, job `154265533336`) terminou com conclusão `cancelled`, não com erro Python.
+- Os logs do job confirmam que a validação do APKM passou: ficheiro com 252989286 bytes, SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2`, ZIP válido e 17 DEX extraídos. A instalação de Androguard 4.1.3 também passou.
+- A etapa de análise Dalvik foi interrompida exatamente às 12:10:40 UTC. O workflow tinha `timeout-minutes: 45` e o job começou às 11:25:27 UTC. A mensagem final foi `The operation was canceled`. Isto confirma que o limite de 45 minutos foi atingido; não há evidência de nova exceção `get_idx()` nem de falha de integridade do APKM.
+- Corrigido `timeout-minutes` para `180` no workflow, tanto no branch `feature/mercusys-native-cloud-auth-0.11.0` como no `main`.
+- Commit no branch de desenvolvimento: `75eb31692f9d7a771b98fc1b582c0f099025cbfb`. Commit no `main`: `65efd5e54df11f0f5312044b001573b864e240ea`.
+- A alteração no branch de desenvolvimento iniciou automaticamente a execução nº 4: run `50053208184`, job `154304696147`. Na última consulta, o job estava `in_progress`; checkout ainda em curso e as etapas de validação, instalação e análise estavam pendentes.
+- A auditoria ainda não produziu artefactos. A próxima ação é acompanhar a execução nº 4 e, quando terminar, obter os logs e o artefacto `mc210-mercusys-login-callgraph-audit`. Se voltar a atingir o limite, será necessário otimizar a análise por DEX/método, em vez de apenas aumentar o timeout.
+
+**Correção histórica importante:** a anotação anterior que dizia que o digest LFS tinha 63 caracteres estava errada. A contagem foi posteriormente verificada: são 64 caracteres hexadecimais. O objeto LFS completo foi recuperado e validado na execução nº 2; não há bloqueio de integridade do APKM.
