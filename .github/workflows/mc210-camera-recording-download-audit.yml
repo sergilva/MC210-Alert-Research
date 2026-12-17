@@ -116,34 +116,52 @@ jobs:
           records = []
           for dex_path in sorted(Path("work").glob("classes*.dex")):
               dex = DEX(dex_path.read_bytes())
+
+              # Retrofit contracts are runtime method annotations. Androguard's
+              # EncodedMethod has no get_annotations(); resolve the DEX
+              # annotations_directory_item and method_annotation offsets.
+              method_annotations = {}
+              try:
+                  from androguard.core.dex import TypeMapItem
+                  for directory in dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM):
+                      for item in directory.get_method_annotations():
+                          method_idx = item.get_method_idx()
+                          annotation_set = dex.CM.get_obj_by_offset(item.get_annotations_off())
+                          rendered = []
+                          for off_item in annotation_set.get_annotation_off_item():
+                              annotation = off_item.get_annotation_item().get_annotation()
+                              annotation_type = dex.get_cm_type(annotation.get_type_idx())
+                              elements = {}
+                              for element in annotation.get_elements():
+                                  name = dex.get_cm_string(element.name_idx)
+                                  try:
+                                      value = element.get_value().get_value()
+                                  except Exception:
+                                      value = str(element.get_value())
+                                  elements[name] = value
+                              rendered.append({"type": annotation_type, "elements": elements})
+                          method_annotations[method_idx] = rendered
+              except Exception as exc:
+                  print("ANNOTATION_INDEX_ERROR", dex_path.name, repr(exc))
+
               for cls in dex.get_classes():
                   cn = cls.get_name()
                   class_match = cn in exact_classes or any(re.search(p, cn) for p in class_patterns)
                   for method in cls.get_methods():
                       code = method.get_code()
+                      annotations = method_annotations.get(method.get_method_idx(), [])
                       if code is None:
-                          # Retrofit API interfaces are abstract: their HTTP
-                          # contract is stored in DEX annotations, not code.
-                          if cn == "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;":
-                              ann = ""
-                              try:
-                                  ann_obj = method.get_annotations()
-                                  ann = str(ann_obj)
-                              except Exception as exc:
-                                  ann = "ANNOTATION_READ_ERROR: " + repr(exc)
-                              flags = ""
-                              try:
-                                  flags = method.get_access_flags_string()
-                              except Exception:
-                                  pass
+                          # Keep annotated abstract Retrofit methods even though
+                          # they have no executable instruction body.
+                          if cn == "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;" and annotations:
                               records.append({
                                   "dex":dex_path.name,
                                   "key":cn + "->" + method.get_name() + method.get_descriptor(),
                                   "class":cn,"method":method.get_name(),
                                   "descriptor":method.get_descriptor(),
                                   "class_match":True,"hits":["CloudVideoApiV2"],
-                                  "instructions":[],"annotations":ann,
-                                  "access_flags":flags
+                                  "instructions":[],"annotations":annotations,
+                                  "access_flags":method.get_access_flags_string()
                               })
                           continue
                       insns = []
@@ -158,7 +176,8 @@ jobs:
                       records.append({
                           "dex":dex_path.name,"key":key,"class":cn,
                           "method":method.get_name(),"descriptor":method.get_descriptor(),
-                          "class_match":class_match,"hits":hits,"instructions":insns
+                          "class_match":class_match,"hits":hits,"instructions":insns,
+                          "annotations":annotations
                       })
 
           # Include complete target-class implementations and every method that
@@ -186,7 +205,7 @@ jobs:
               lines += ["### " + r["dex"] + " " + r["key"] + (" [TARGET CLASS]" if r["class_match"] else " [CALLER/STRING HIT]")]
               if r["hits"]: lines.append("HITS: " + ", ".join(r["hits"]))
               if r.get("access_flags"): lines.append("ACCESS: " + r["access_flags"])
-              if r.get("annotations"): lines.append("ANNOTATIONS: " + r["annotations"])
+              if r.get("annotations"): lines.append("ANNOTATIONS: " + json.dumps(r["annotations"],ensure_ascii=False,default=str))
               lines += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["instructions"]]
               lines.append("")
 
