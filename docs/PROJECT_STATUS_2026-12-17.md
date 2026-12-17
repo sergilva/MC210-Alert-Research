@@ -816,6 +816,36 @@ O inventário percorreu todos os APKs internos do APKM e encontrou **182 entrada
 
 **Resultado negativo importante:** não foi encontrada qualquer entrada com nome explícito `libtpvideooutputengine.so` ou `libtpdemux.so`. Isto não prova que o motor não use código nativo: a classe Java/Kotlin `TPVideoOutputEngine` pode funcionar como wrapper sobre FFmpeg ou outras bibliotecas genéricas. O inventário também mostra que existe uma base FFmpeg relevante dentro dos splits oficiais, mas não prova que a licença/ABI/API permita reutilização independente.
 
-A classe `Lmc1/g` instancia o tipo `com.tplink.libtpvideooutputengine.TPVideoOutputEngine` (implementação/interface `wc1/b` no Smali), configura ID do dispositivo e caminho MP4, e entrega blocos de dados TS; a classe `com.tplink.libtpdemux.tsdemux.b` participa no demux TS. A nova auditoria, commit `610b449d988d49bf79d942528d944eac88d45939`, foi expandida para incluir estas classes, os pacotes `libtpvideooutputengine`/`libtpdemux`, e pesquisa por `System.loadLibrary`/métodos JNI. **À data desta actualização ainda não há run/artefacto associado ao commit de expansão**, pelo que não se deve antecipar o resultado.
+A classe `Lmc1/g` instancia o tipo `com.tplink.libtpvideooutputengine.TPVideoOutputEngine` (implementação/interface `wc1/b` no Smali), configura ID do dispositivo e caminho MP4, e entrega blocos de dados TS; a classe `com.tplink.libtpdemux.tsdemux.b` participa no demux TS. A nova auditoria, commit `610b449d988d49bf79d942528d944eac88d45939`, foi expandida para incluir estas classes, os pacotes `libtpvideooutputengine`/`libtpdemux`, e pesquisa por `System.loadLibrary`/métodos JNI. A auditoria expandida terminou no run 50174801889; os resultados estão detalhados na secção 12.34.
 
 **Próximo passo técnico:** determinar se `TPVideoOutputEngine` é interface Java implementada por wrapper concreto, quais os métodos JNI e bibliotecas carregadas, e se a composição pode ser substituída por MediaMuxer Android ou FFmpeg legalmente redistribuível. Não copiar bibliotecas do APK oficial para a app sem resolver licenciamento e compatibilidade. A baseline 0.6.0 permanece intocada.
+
+
+### 12.34 Auditoria aprofundada do motor TS→MP4 — run 50174801889
+
+A execução 50174801889 terminou com sucesso. Artefacto 17172267429:
+- 8 122 507 bytes;
+- SHA-256 verificado localmente: c1b10695a1bcb461417ee77fc61bad60784fd71f567ed09d1084d4fb404135ad, coincidente com o digest publicado pelo GitHub;
+- ZIP íntegro, sem erros de CRC;
+- relatório Smali de 80 003 640 bytes, índice JSON de 16 100 287 bytes e inventário nativo.
+
+**O que a auditoria confirmou no código:**
+- Lmc1/g.g(tsFile, mp4File, ...) cria directamente com/tplink/libtpdemux/tsdemux/b, regista o callback do demux, configura o motor de saída e só depois inicia a leitura do TS.
+- O objecto de saída é mantido pelo campo tipado como Lad1/a, mas é verificado e convertido explicitamente para com/tplink/libtpvideooutputengine.TPVideoOutputEngine (Lwc1/b). A rotina configura o identificador de dispositivo através de s(deviceIdMd5), define o caminho de saída através de p(mp4AbsolutePath) e instala callback de progresso/snapshot através de u(...).
+- O caminho de dados passa por Lmc1/e e Lmc1/f; o método Lmc1/g.l(...) entrega blocos ao demux TS através de tsdemux.b.H(byte[], int). O demux é finalizado por K().
+- No encerramento, Lmc1/g.n(...) chama flush() e destroy() no motor e verifica que o ficheiro MP4 existe e não está vazio. A rotina de composição reporta generateMP4 failed se a validação falhar.
+- A classe Lwc1/b não é uma simples interface vazia: contém estado e encaminha operações para componentes concretos Lzc1/b, Lzc1/e, Lzc1/f e Lcd1/g. Isto aponta para uma camada Java/Kotlin de orquestração do pipeline, com componentes internos separados.
+- O inventário continua a não encontrar bibliotecas com os nomes libtpvideooutputengine.so ou libtpdemux.so. As chamadas System.loadLibrary localizadas nesta auditoria pertencem a outras dependências (por exemplo, CameraX, Matter/CHIP, React Native e utilitários comuns); não foi encontrada uma chamada que associe explicitamente o motor de gravação a uma biblioteca nativa própria com esses nomes.
+
+**O que ainda não ficou provado:**
+- A auditoria não demonstra que o motor seja integralmente Java/Kotlin: os componentes internos zc1/* e cd1/* ainda carecem de leitura completa e de rastreio das suas dependências.
+- Não se identificou uma chamada JNI directa no percurso Lmc1/g/Lwc1/b, mas a ausência de uma chamada directa nesse wrapper não exclui JNI em classes inferiores nem dependências carregadas indirectamente.
+- O facto de o APKM conter bibliotecas FFmpeg não demonstra que este pipeline as use; não foi localizada nesta passagem uma ligação concreta entre TPVideoOutputEngine e essas bibliotecas.
+- Não há ficheiro de vídeo de teste para validar o MP4 final, os codecs, timestamps, áudio, compatibilidade do output ou reprodução integral.
+
+**Consequência para a estratégia de implementação:**
+- Já não é rigoroso descrever o motor como uma caixa-preta nativa autónoma com uma biblioteca libtpvideooutputengine.so identificada. O que está confirmado é um wrapper Java/Kotlin (Lwc1/b) que orquestra componentes internos e um demux TS (com/tplink/libtpdemux/tsdemux/b), sem biblioteca nativa de nome correspondente detectada.
+- Ainda não se deve substituir o pipeline por MediaMuxer sem primeiro obter os parâmetros de codec e amostras elementares do demux: MediaMuxer não aceita TS bruto e requer amostras codificadas com formatos e timestamps correctos.
+- A alternativa mais promissora a investigar é compreender os componentes zc1/* e cd1/*, determinar se usam MediaCodec/MediaMuxer ou FFmpeg, e só então escolher uma implementação independente. Não reutilizar binários proprietários sem análise de licença.
+
+**Próximas acções:** (i) extrair integralmente Lzc1/b, Lzc1/e, Lzc1/f, Lcd1/g e as suas dependências; (ii) identificar todos os métodos native e bibliotecas carregadas indirectamente por essas classes; (iii) confirmar se o demux produz amostras H.264/H.265/AAC e os respectivos PTS/DTS; (iv) prosseguir em paralelo a autenticação AccountV2, a descoberta efectiva de MER_CAMERA e a correlação FCM→UUID. Não houve download cloud real nem teste no Pixel 10 Pro. A baseline funcional 0.6.0 permanece intocada.
