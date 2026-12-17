@@ -190,3 +190,15 @@ Foi criado `.github/workflows/mc210-mercusys-login-callgraph-audit.yml` no branc
 - inclui candidatos de chamadores/callee e publica os relatórios como artefacto com retenção de 30 dias.
 
 A consulta de execuções associadas ao commit não devolveu ainda qualquer workflow run nesta sessão. Portanto, o workflow está commitado, mas o relatório DEX produzido por esta nova auditoria ainda não foi obtido nem analisado. Não presumir que o job já executou.
+
+
+### 11.6 Resultado da primeira execução do workflow de call-graph
+Execução GitHub Actions `50029469942`, job `154223167353`, em 2026-12-17:
+- Estado: `completed`; conclusão: `failure`.
+- O checkout do repositório e o fetch LFS terminaram sem erro reportado.
+- Falhou no passo `Verify APKM and extract base DEX`, antes de extrair o APKM e antes de instalar/executar Androguard.
+- Erro exato: `sha256sum: 'standard input': no properly formatted checksum lines found`.
+- Causa identificada: o SHA-256 registado no ponteiro Git LFS de `com.mercusys.halo.apkm` é `fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2`, que tem **63 caracteres hexadecimais**, quando SHA-256 exige 64. O ponteiro declara tamanho 252989286 bytes.
+- Consequência: a auditoria Dalvik não começou e não existe artefacto de call-graph desta execução.
+
+**Ação necessária antes de repetir:** corrigir a referência LFS do APKM com o hash SHA-256 verdadeiro do ficheiro original (64 caracteres) e confirmar o tamanho/objeto LFS. Não inventar nem completar o carácter em falta por suposição. Depois repetir o workflow e confirmar que o ficheiro descarregado é um ZIP/APKM válido antes da extração.
