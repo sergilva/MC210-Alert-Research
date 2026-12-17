@@ -180,3 +180,13 @@ O comentário no código não é evidência. A existência de chaves OnTapo no A
 - **Não demonstrado:** execução de transferência sob ecrã bloqueado/secure lock.
 
 **Próxima ação de engenharia:** suspender a aceitação do perfil hardcoded. Fazer a auditoria Dalvik dirigida à cadeia concreta de construção de `AccountV2Api` e fornecedor de assinatura. Em paralelo, não investir em mais lógica de cópia de MediaStore; o próximo incremento funcional deve ser um cliente de download cloud real, só depois de a autenticação estar comprovada.
+
+
+### 11.5 Instrumentação adicionada para fechar o bloqueio
+Foi criado `.github/workflows/mc210-mercusys-login-callgraph-audit.yml` no branch de autenticação:
+- commit: `8a01ab17b2cb20e82af5ee6dcdc94c4b2ef72d47`;
+- verifica o SHA-256 do APKM, extrai base.apk/DEX e usa Androguard 4.1.3;
+- recolhe corpos de métodos e instruções relacionados com `LoginViewModel`, `TCAccountRepository`, `AccountV2Api`, `Mercusys_Halo_Android`, endpoints de login, `Lyw0`, assinatura e fornecedores de chaves;
+- inclui candidatos de chamadores/callee e publica os relatórios como artefacto com retenção de 30 dias.
+
+A consulta de execuções associadas ao commit não devolveu ainda qualquer workflow run nesta sessão. Portanto, o workflow está commitado, mas o relatório DEX produzido por esta nova auditoria ainda não foi obtido nem analisado. Não presumir que o job já executou.
