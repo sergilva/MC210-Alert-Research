@@ -863,3 +863,29 @@ A leitura dos métodos concretos de Lzc1/b, Lzc1/e e Lcd1/g revelou uma pista ma
 **Interpretação:** o motor não é simplesmente um wrapper que despeja TS para uma biblioteca FFmpeg. Há processamento de amostras e configuração de formatos no código Java/Kotlin, com componentes internos de transcodificação/descodificação e uso de APIs multimédia Android. Isto torna plausível uma reimplementação nativa da aplicação com MediaCodec e MediaMuxer, mas não prova que seja trivial: ainda é necessário fechar a separação de áudio/vídeo, os codecs suportados, extradata, timestamps, sincronização A/V e a função exacta dos componentes Ly31/q, Z31/* e Kc1/*.
 
 **Direcção técnica revista:** não assumir FFmpeg nem MediaMuxer como solução já demonstrada. Primeiro mapear o pipeline de saída Ly31/q e os componentes Z31/*, identificar onde é criado o MP4 e se existe um muxer encapsulado em classes auxiliares. Se o motor oficial usar apenas APIs Android, a app poderá implementar uma alternativa independente sem transportar bibliotecas proprietárias. Não houve ainda MP4 real para validação.
+
+
+### 12.36 Separação do pipeline cloud face ao MediaMuxer do CameraX — run 50177050913
+
+A execução 50177050913 terminou com sucesso. Artefacto 17172569911:
+- 8 351 777 bytes;
+- SHA-256 local verificado: e83f474d34533cb271421b4a642cf4e860382fb59c3806352e64cfa95fd5c5d4, coincidente com o digest publicado pelo GitHub;
+- ZIP íntegro, sem erros de CRC.
+
+**Distinção importante sobre MediaMuxer:**
+- A pesquisa por MediaMuxer encontrou referências em classes androidx.camera.video (Recorder, RecordingRecord e Api26Impl), ou seja, no subsistema CameraX de gravação local da câmara do telemóvel.
+- Não foi encontrada uma referência a MediaMuxer no percurso TPVideoOutputEngine/Lmc1/g/Lwc1/b analisado. Portanto, as referências CameraX não podem ser usadas como prova de que o downloader cloud MERCUSYS utilize MediaMuxer.
+
+**Cadeia de processamento de amostras observada:**
+- Lmc1/g encaminha os blocos TS para com/tplink/libtpdemux/tsdemux/b; os dados de saída são representados por StreamMediaData.
+- Lwc1/b funciona como fachada/orquestrador: o método b(StreamMediaData) encaminha dados para Lzc1/e, Lzc1/b ou Lcd1/g, consoante o modo/configuração.
+- Lzc1/e separa o tratamento de vídeo e áudio. Para vídeo, identifica keyframes, obtém configuração de codec a partir de Lxc1/a e envia os dados, MIME type e PTS para Ly31/q. Para áudio AAC, constrói MediaFormat com MIME audio/mp4a-latm, csd-0, sample-rate e channel-count; os dados são transportados com MediaCodec.BufferInfo e PTS.
+- Lzc1/e.w() prepara um nome de ficheiro .mp4 e cria um objecto Lt71/a com esse caminho; no final chama Lt71/a.d(). Este é, até agora, o candidato mais directo a writer/container do MP4. A implementação de Lt71/a ainda não foi recuperada nesta execução.
+- Lcd1/g mantém uma fila de StreamMediaData, preserva a ordenação temporal e os keyframes, e encaminha os dados para o callback de processamento. Lzc1/b também constrói StreamMediaData de áudio AAC a partir de saídas com MediaCodec.BufferInfo.
+- O pipeline contém tratamento de vídeo AVC e referências a parsing de parâmetros de codec; não se deve assumir suporte universal a HEVC, áudio ou a todos os formatos sem fechar a implementação de Ly31/q e do writer.
+
+**Conclusão revista:** o motor de saída não é demonstravelmente um simples MediaMuxer. Há uma camada de demux TS, filas e transformação de amostras, uma via de configuração/encaminhamento de codecs e um writer separado (Lt71/a). A possibilidade de substituir o motor oficial por APIs Android continua em aberto; é prematuro escolher MediaMuxer ou FFmpeg antes de inspeccionar Lt71/a, Ly31/q, Lxc1/a e as classes de codec associadas.
+
+**Próxima auditoria:** a selecção do workflow foi corrigida para incluir explicitamente Lzc1/*, Lz31/*, Lkc1/*, Ly31/*, La41/*, Lt71/*, Lyc1/*, Lxc1/* e dependências próximas. O commit 53972c144a18f329a2013441f0e0b12d26832df8 iniciou o run 50178510244, que ainda estava em curso na última consulta. Uma alteração adicional para ampliar dependências foi preparada no commit 959a1159d0de48210af4ab953d3062fe0ac8879e; ainda não foi confirmada uma execução associada a esse commit.
+
+Não houve download cloud real nem teste MP4 no Pixel 10 Pro. A baseline funcional 0.6.0 permanece intocada.
