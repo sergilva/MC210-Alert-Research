@@ -737,3 +737,18 @@ Os passos 3–5 ainda não foram implementados nem testados fora da app oficial.
 **Limitação de aplicabilidade mantém-se:** a stack inclui `MER_CAMERA`, mas ainda não se provou que a MC210 concreta e a conta sem subscrição tenham clips acessíveis por este serviço. Também não se provou que as gravações apresentadas na secção Reprodução da app MERCUSYS sejam os mesmos objetos `CloudVideoV2`. A via Thing/RPC/RECORD_DOWNLOAD continua em paralelo até a correlação ser confirmada.
 
 A baseline funcional MC210 Alert 0.6.0 permanece intocada.
+
+
+### 12.30 Auditoria HLS: confirmação de implementação de download
+
+A auditoria do run 50170360352 foi descarregada e validada localmente (ZIP íntegro; SHA-256 `b90e5fe892a0ba359fb818654f0fe3171a0493e9b67db77f645a974fd3d7a940`). A análise dos métodos Smali confirma que a APK contém um downloader HLS real, integrado no ecrã cloud.
+
+**Fluxo do ecrã:** `VideoPlayerFragment.Je()` obtém a primeira `PartCloudVideoSecure` do `CloudVideoV2`, lê playlist, URI, chave de desencriptação e duração, e prepara o download. O nome de ficheiro é derivado de `eventLocalTime` com extensão `.mp4`. A chamada observada cria `Lhy0/b` com identificador de tarefa e identificador de dispositivo e invoca `B(String,String,String,String,Ljy0/b)`. A implementação de `B) e o mapeamento inequívoco dos quatro parâmetros ainda não constam do relatório actual, porque a classe `Lhy0/b` não estava na lista de classes-alvo.
+
+**Parser:** `Lky0/a.d(...)` percorre a playlist, trata linhas de segmento `.ts`, `#EXT-X-KEY`, `AES-128`, `AES-128-CTR`, `#EXTINF` e `#EXT-X-BYTERANGE`, e constrói `Liy0/c`/elementos `Liy0/d`. Quando necessário, obtém uma chave através de HTTP. `Lhy0/b.Q(File,Liy0/c)` percorre a lista, faz pedidos HTTP para os segmentos, aceita 200/206, trata gzip e ranges, aplica cifra através de `CipherInputStream` e escreve os dados num ficheiro temporário.
+
+**Composição:** a tarefa cria uma pasta temporária `m3u8TempDownload`, usa `downloading.ts` e chama um pipeline `Lmc1/g.g(...)` para compor o resultado. O código de callbacks de conclusão e a implementação desse pipeline têm de ser recolhidos antes de afirmar o formato final ou a integridade MP4. O downloader grava inicialmente no armazenamento privado da app, não directamente em `DCIM/MC210`.
+
+**Alteração da estratégia:** já não é necessário desenhar um downloader HLS de raiz. A prioridade passa a ser compreender e portar a implementação oficial (parser, worker de segmentos, cifra, composição, retries e callbacks) para um serviço próprio, mantendo a autenticação e a correlação de evento independentes. A existência desta implementação na APK não prova que o endpoint CloudVideo forneça clips da MC210 sem entitlement pago.
+
+**Auditoria seguinte:** commit `9b26e3c05262244f2fe625f02ee0a034b208229e` acrescenta à lista de classes-alvo `Lhy0/b`, `Lhy0/i`, `Liy0/a/b/c/d`, `Lmc1/g`, `Lsn/w` e `Lez0/d`. O novo run deve recuperar `B), composição e callbacks, construtor de `Liy0/d), e as dependências de transferência. A baseline 0.6.0 permanece intocada.
