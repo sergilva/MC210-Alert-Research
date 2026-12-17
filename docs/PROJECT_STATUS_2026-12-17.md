@@ -240,3 +240,55 @@ Pesquisas no repositório pelo nome do APKM e pelo digest existente não localiz
 - A auditoria ainda não produziu artefactos. A próxima ação é acompanhar a execução nº 4 e, quando terminar, obter os logs e o artefacto `mc210-mercusys-login-callgraph-audit`. Se voltar a atingir o limite, será necessário otimizar a análise por DEX/método, em vez de apenas aumentar o timeout.
 
 **Correção histórica importante:** a anotação anterior que dizia que o digest LFS tinha 63 caracteres estava errada. A contagem foi posteriormente verificada: são 64 caracteres hexadecimais. O objeto LFS completo foi recuperado e validado na execução nº 2; não há bloqueio de integridade do APKM.
+
+
+## Atualização — 2026-12-17 (resultado da auditoria Dalvik nº 4)
+
+A execução nº 4 do workflow terminou com sucesso:
+- Run: `50053208184`; job: `154304696147`.
+- Commit analisado: `75eb31692f9d7a771b98fc1b582c0f099025cbfb`.
+- As seis etapas do job terminaram com `success`, incluindo a análise Dalvik e o upload do artefacto.
+- Artefacto: `mc210-mercusys-login-callgraph-audit`, ID `17120971990`, ZIP de 171013368 bytes, SHA-256 `25c3ef1fdd4e23fe3431e5b4e77859dde5e7bef13f21b16eb4b8607fe549d666`, retenção até 2027-01-16.
+- O APKM foi validado novamente: 252989286 bytes, SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2`, ZIP válido, 17 DEX extraídos.
+- O artefacto contém três relatórios. A análise gerou 661293 métodos selecionados e 1406 métodos-semente; o TXT expandido é muito volumoso. O relatório foi descarregado e inspecionado localmente.
+
+### 12.1 Cadeia de login MERCUSYS — confirmação Dalvik
+
+A auditoria identificou a classe concreta usada pelo ecrã de login MERCUSYS:
+`Lcom/tplink/mercusys/component/account/login/viewmodel/LoginViewModel;` (classes4.dex).
+
+Evidência direta:
+1. O construtor de `LoginViewModel` resolve por injeção a classe `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository` (não a classe genérica `com.tplink.libcloud.repository.TCAccountRepository`).
+2. O método `LoginViewModel.R2(String)` chama:
+   `TCAccountRepository.O0(username, "Mercusys_Halo_Android", locale)`.
+3. O método `TCAccountRepository.O0(String,String,String)` delega em `W(username, appType)`.
+4. `W` delega em `X(username, appType, null)`.
+5. `X` constrói `AccountStatusAndUrlParams`, define explicitamente `cloudUserName`, `appType` e `regionCode`, e invoca `AccountV2Api.getAccountStatusAndUrl(params)`.
+
+Isto fecha, com evidência Dalvik do APK oficial, a ligação entre o login MERCUSYS e o cliente `AccountV2Api`, incluindo o valor de appType e a chamada de descoberta do servidor/região. Confirma a correção da escolha `Mercusys_Halo_Android` na POC 0.11.0. Ainda não prova que o endpoint/assinatura implementados na POC reproduzem o cliente real, nem que a cloud aceita o pedido.
+
+### 12.2 Fornecedor de chaves observado — distinção importante
+
+A auditoria também encontrou:
+- `Ll90/d$e$b;->getAccessKey()` chama `Lyw0/a;->d()`.
+- `Ll90/d$e$b;->getSecret()` chama `Lyw0/a;->e()`.
+- Os métodos `Lyw0/a.d()` e `Lyw0/a.e()` devolvem valores constantes diferentes conforme flags de ambiente/feature (`Lyw0/a.X()` e `Lyw0/a.Y()`). Os valores literais não são reproduzidos nesta documentação.
+- O adaptador `Ll90/d$e$b` pertence à camada de integração/media SDK e expõe muitos métodos de dispositivo, vídeo e conectividade.
+
+**Não está demonstrado que este adaptador seja o signer/interceptor HTTP usado pelo `AccountV2Api`.** O simples facto de `getAccessKey/getSecret` existirem no APK não prova que sejam as credenciais do cliente de autenticação. Também não se deve confundir o endpoint de armazenamento de câmara/media com o endpoint de autenticação da conta.
+
+### 12.3 Configuração de serviços MERCUSYS encontrada
+
+A classe `Lyw0/a` contém seleção explícita de endpoints MERCUSYS, incluindo o host de OAuth `basic.oauth-server-v2.app.mercusys.prd` e o host de armazenamento `camera-storage.app.mercusys` no ramo de produção. Isto é evidência de configuração de serviços no APK, mas não basta para concluir que o login de conta usa os mesmos AccessKey/SecretKey do adaptador de media.
+
+### 12.4 Próxima investigação obrigatória
+
+A auditoria nº 4 é útil e fecha a cadeia de chamada do login até `AccountV2Api.getAccountStatusAndUrl`, mas o relatório genérico produziu um fecho excessivamente amplo e não resolveu a seleção do signer. O próximo incremento deve ser uma auditoria dirigida e compacta para:
+1. identificar a implementação/fábrica Retrofit que instancia `AccountV2Api` a partir do container `lt/b.m().j(AccountV2Api.class)`;
+2. seguir o builder/interceptors/converters aplicados a esse cliente;
+3. identificar o signer realmente anexado ao cliente e a origem concreta das chaves;
+4. ligar a chamada de descoberta `getAccountStatusAndUrl` à chamada subsequente de login e à resposta que seleciona `appServerUrlV2`;
+5. manter em separado o cliente de media/storage, incluindo o serviço `camera-storage`, até provar a relação com o download cloud;
+6. reduzir os relatórios aos métodos-alvo e aos seus chamadores diretos, evitando artefactos de centenas de megabytes.
+
+**Estado atualizado:** a cadeia MERCUSYS `LoginViewModel → TCAccountRepository.O0 → W → X → AccountV2Api.getAccountStatusAndUrl` está confirmada estaticamente. O signer efetivo de `AccountV2Api`, o login cloud real, o catálogo da MC210 e o download de gravações continuam por provar. Não aceitar ainda o perfil de autenticação 0.11.0 nem iniciar cópia de ficheiros locais como substituto do download cloud.
