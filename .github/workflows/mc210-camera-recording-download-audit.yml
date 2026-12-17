@@ -151,6 +151,9 @@ jobs:
               "System.loadLibrary", "loadLibrary", "native ", "TPVideoOutputEngine",
               "tpvideooutputengine", "libtpvideooutputengine", "libtpdemux",
               "setOutputPath", "setDeviceId", "writeData", "flush", "generateMP4",
+              "MediaCodec", "MediaMuxer", "MediaFormat", "MediaExtractor",
+              "MediaCodecList", "createEncoderByType", "createDecoderByType",
+              "MediaMetadataRetriever", "DCRenderer", "Transcode", "Muxer",
           ]
 
           records = []
