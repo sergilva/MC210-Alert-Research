@@ -783,3 +783,22 @@ O run **50171686453** terminou com sucesso no commit `9b26e3c05262244f2fe625f02e
 5. O destino original do downloader oficial é armazenamento privado da aplicação; a gravação final em `DCIM/MC210` continua a ser responsabilidade da nossa app.
 
 **Próximas ações concretas:** (i) extrair `Lhy0/b.D(...)` e o call site completo `VideoPlayerFragment.Je()` para mapear parâmetros e lifecycle; (ii) inspecionar `Lez0/d.d(...)` e dependências nativas de `TPVideoOutputEngine`; (iii) localizar o ponto que renova `PartCloudVideoSecure` durante/antes do download; (iv) avançar em paralelo na correlação do identificador FCM com UUID e no teste de elegibilidade MER_CAMERA. A baseline funcional 0.6.0 permanece intocada.
+
+
+### 12.32 Mapeamento dos parâmetros do download e cifra AES
+
+A leitura integral de `VideoPlayerFragment.Je()`, `Lhy0/b.D(...)` e `Lez0/d` no artefacto 17170392201 fecha o mapeamento do início da transferência:
+
+- `Je()` obtém a primeira `PartCloudVideoSecure` do `CloudVideoV2` e valida previamente que o clip contém uma parte utilizável.
+- Lê a duração; obtém o UUID do `CloudVideoV2` para instrumentação; descodifica a playlist M3U8; lê o URI da parte; obtém a chave de desencriptação, quando presente; e constrói o nome final a partir de `eventLocalTime + ".mp4"`.
+- O construtor de `Lhy0/b` recebe o valor de configuração `"1000"` e o identificador de dispositivo transformado por `jc1/a.h(...)`.
+- A invocação `B(...)` recebe, por ordem, nome de ficheiro, playlist M3U8 descodificada, URI e chave, além do callback. O wrapper encaminha estes quatro valores para `D(...)`, com o modo booleano `false` e string auxiliar vazia.
+- `D(...)` valida o nome/estado da tarefa, impede duplicação/conflito com uma tarefa já em execução e delega a preparação da playlist para `Lhy0/i`/ `Lky0/a.d(...)`. A variante pública `C(...)` usa o modo booleano `true`; não é o percurso observado no botão de download de `Je()`.
+
+**Cifra por segmento — algoritmo agora determinado:**
+- `Lez0/d.b(String)` reconhece `AES-128-CBC` como modo 1 e `AES-128-CTR` como modo 2.
+- `Lez0/d.a(int)` instancia, respectivamente, `AES/CBC/PKCS7Padding` e `AES/CTR/NoPadding`.
+- `Lez0/d.d(key, iv, mode)` converte a chave para bytes, converte o IV hexadecimal para um array de 16 bytes, cria `SecretKeySpec("AES")` e `IvParameterSpec`, e inicializa o Cipher em modo de desencriptação.
+- A conversão de IV aceita prefixo `0x` e normaliza para 16 bytes. Não guardar nem imprimir chaves/IVs de clips em logs ou artefactos.
+
+**Estado:** a cadeia HLS está agora descrita com maior precisão, incluindo os argumentos efectivos e os modos AES. Continua por provar a acessibilidade de clips da MC210 sem subscrição e a correlação entre a notificação FCM e o UUID. A geração MP4 depende de `TPVideoOutputEngine`/demux proprietário; a presença e compatibilidade da biblioteca nativa ainda têm de ser verificadas. Não houve download real nem teste no Pixel. A baseline 0.6.0 permanece intocada.
