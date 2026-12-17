@@ -1,4 +1,5 @@
 name: MC210 camera recording and remote-download audit
+# Re-run after making annotation values JSON-safe; no APKM or analysis scope changes.
 
 on:
   push:
