@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   smali-trace:
@@ -62,6 +63,11 @@ jobs:
             "pt_u": "pt/u.smali",
             "pt_r": "pt/r.smali",
             "mt_b": "mt/b.smali",
+            "mercusys_lifecycle_k0": "com/tplink/mercusys/component/core/lifecycle/k0.smali",
+            "appcontext_cloud_init": "com/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask.smali",
+            "baseui_cloud_config_f": "com/tplink/libbaseui/base/core/f.smali",
+            "hr1_n": "hr1/n.smali",
+            "hr1_b": "hr1/b.smali",
           }
           found={}
           for key, rel in targets.items():
@@ -73,7 +79,7 @@ jobs:
           # Preserve the full relevant class smali. It contains code and annotations;
           # redact any 32-hex literal before uploading.
           def redact(s):
-              return re.sub(r'(?i)\\b[0-9a-f]{32}\\b','<REDACTED_32_HEX>',s)
+              return re.sub(r'(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])','<REDACTED_32_HEX>',s)
           for key, body in found.items():
               Path("output/"+key+".smali.txt").write_text(redact(body),encoding="utf-8")
           # Find all invoke sites to the two mutable string setters in lt/a:
@@ -115,3 +121,14 @@ jobs:
           path: output/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Remove previous artifact containing unredacted literals
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsS -X DELETE \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17137388988
