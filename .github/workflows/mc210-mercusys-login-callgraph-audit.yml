@@ -90,7 +90,10 @@ jobs:
               "searchVideoWithFilter", "VideoDownLoader", "VideoDataFetcher",
               "VideoStreamConnection", "GetDownloadRequest",
               "recordDownloadOccupy", "CameraComponent", "TPCameraDeviceContext",
-              "TPIoTClientManager", "cloud_video_device"
+              "TPIoTClientManager", "cloud_video_device",
+              "MERCUSYS_TEST_ENVIRONMENT", "AppEnvironmentUtil",
+              "n-wap-gw.i.mercusyscloud.com",
+              "n-aps1-beta-wap-gw.i.mercusyscloud.com", "Lse1/a", "Lse1/a$a"
           ]
           records = []
           for dex_path in sorted(Path("work").glob("classes*.dex")):
