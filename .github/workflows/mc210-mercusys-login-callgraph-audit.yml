@@ -1,0 +1,153 @@
+name: MC210 MERCUSYS login call-graph audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-mercusys-login-callgraph-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract base DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae370b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              base = next(n for n in z.namelist() if Path(n).name.lower() == "base.apk")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              names = [n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for name in names:
+                  Path("work", Path(name).name).write_bytes(z.read(name))
+          print("Extracted DEX:", len(names))
+          PY
+
+      - name: Install pinned DEX analysis dependency
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Trace login construction, signer and key-provider call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          terms = [
+              "LoginViewModel", "TCAccountRepository", "AccountV2Api",
+              "Mercusys_Halo_Android", "/api/v2/account/login",
+              "getAccountStatusAndUrl", "appServerUrlV2", "mercusyscloud.com",
+              "tplinkcloud.com", "AccessKey", "SecretKey", "HmacSHA1",
+              "X-Authorization", "Content-MD5", "9999999999",
+              "Lyw0", "AccountV2Api"
+          ]
+          records = []
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex = DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  class_name = cls.get_name()
+                  for method in cls.get_methods():
+                      code = method.get_code()
+                      if code is None:
+                          continue
+                      instructions = []
+                      for ins in code.get_bc().get_instructions():
+                          instructions.append({
+                              "offset": ins.get_idx(),
+                              "opcode": ins.get_name(),
+                              "output": ins.get_output()
+                          })
+                      key = class_name + "->" + method.get_name() + method.get_descriptor()
+                      haystack = class_name + " " + method.get_name() + " " + " ".join(
+                          i["output"] for i in instructions
+                      )
+                      hits = [term for term in terms if term.lower() in haystack.lower()]
+                      invokes = [i["output"] for i in instructions if i["opcode"].startswith("invoke-")]
+                      records.append({
+                          "dex": dex_path.name,
+                          "key": key,
+                          "class": class_name,
+                          "method": method.get_name(),
+                          "descriptor": method.get_descriptor(),
+                          "hits": hits,
+                          "invokes": invokes,
+                          "instructions": instructions
+                      })
+
+          # Seed methods by exact login/API/signer/key-provider indicators.
+          seeds = {r["key"] for r in records if r["hits"]}
+          selected = set(seeds)
+          # Add direct callers/callees around the seeds. Keep the closure bounded
+          # and preserve full instruction bodies for manual verification.
+          for _ in range(3):
+              changed = False
+              selected_classes = {r["class"] for r in records if r["key"] in selected}
+              selected_names = {r["key"].split("->", 1)[1].split("(", 1)[0] for r in records if r["key"] in selected}
+              for r in records:
+                  if r["key"] in selected:
+                      continue
+                  inv = " ".join(r["invokes"])
+                  if any(c in inv for c in selected_classes) or any(
+                      name and name in inv for name in selected_names
+                  ):
+                      selected.add(r["key"])
+                      changed = True
+              if not changed:
+                  break
+
+          chosen = [r for r in records if r["key"] in selected]
+          Path("output/login-callgraph-methods.json").write_text(
+              json.dumps(chosen, indent=2, ensure_ascii=False), encoding="utf-8"
+          )
+          index = {}
+          for r in records:
+              if r["hits"]:
+                  index[r["key"]] = r["hits"]
+          Path("output/login-callgraph-string-index.json").write_text(
+              json.dumps(index, indent=2, ensure_ascii=False), encoding="utf-8"
+          )
+          lines = [
+              "MERCUSYS 2.4.931 — login construction / signer / key-provider audit",
+              "This is static DEX evidence; it does not prove runtime selection or cloud acceptance.",
+              "",
+              "SEED METHODS"
+          ]
+          for r in records:
+              if r["key"] in seeds:
+                  lines.append(r["key"] + " [hits: " + ", ".join(r["hits"]) + "]")
+          lines += ["", "CALL-GRAPH CANDIDATES / METHOD BODIES"]
+          for r in chosen:
+              lines += ["", "### " + r["dex"] + " " + r["key"]]
+              lines += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["instructions"]]
+          Path("output/login-callgraph-audit.txt").write_text(
+              "\n".join(lines) + "\n", encoding="utf-8"
+          )
+          print("\n".join(lines[:12000]))
+          print("\nSelected methods:", len(chosen), "seed methods:", len(seeds))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-mercusys-login-callgraph-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
