@@ -695,3 +695,44 @@ As duas execuções CloudVideo que sucederam à correção do extrator terminara
 **Conclusão técnica atualizada:** a correção do extrator está validada e temos os paths HTTP reais das principais operações CloudVideo. A stack suporta explicitamente `MER_CAMERA` na descoberta de dispositivos com produto cloud (secção 12.26), mas permanece por provar que a MC210 concreta e a conta sem subscrição tenham acesso a estes clips. Mais importante, ainda não foi localizado um percurso de transferência integral para ficheiro: a API identificada até agora consulta atividades, dispositivos, datas e listas de vídeos. A investigação deve agora seguir os DTOs de resposta de `getCloudVideos` e `getCloudVideoByUUID`, procurar campos de URL/media/segmentos e seguir o consumo desses campos até à camada de reprodução; em paralelo, prosseguir a via independente Thing/RPC/RECORD_DOWNLOAD para gravações da câmara. Não implementar ainda a stack CloudVideo como solução de download automático.
 
 A baseline funcional MC210 Alert 0.6.0 permanece intocada.
+
+
+### 12.28 Nova pista decisiva: objetos HLS seguros e URIs de media
+
+A inspeção dos call sites no artefacto do run 50154271803 permitiu avançar para além dos nomes de endpoints. A stack CloudVideo contém um modelo explícito de partes de vídeo seguras e um percurso de reprodução que consome diretamente os seus dados.
+
+**DTO `PartCloudVideoSecure`:** a classe expõe os seguintes campos/getters:
+- `m3u8`: conteúdo da playlist HLS;
+- `uri`: URI de media/base usado para resolver o conteúdo;
+- `uriExpiresAt`: prazo de validade do URI;
+- `decryptionInfo`: dados de desencriptação;
+- `duration`, `startTimestamp`, `resolution` e `encryptionMethod`.
+
+**DTO `CloudVideoV2`:** contém `uuid`, `eventLocalTime`, `createdTime`, `eventTypes`, `videoThumbnails` e uma lista `partCloudVideos` de `PartCloudVideoSecure`. O DTO `VideoBean`, usado noutro percurso da stack, também expõe `url`, `streamUrl`, `decryptionInfo`, `encryptionMethod`, duração, tamanho e resolução.
+
+**Call site efetivo de reprodução:** `com.tplink.camera.tmp.view.cloudvideo.VideoPlayerFragment.Ee(CloudVideoV2)`:
+1. obtém a primeira parte de `CloudVideoV2.partCloudVideos`;
+2. lê `m3u8`, `uri` e `decryptionInfo.key`;
+3. quando existe chave, descodifica-a e escreve-a em `cloudvideo/video_hls.key`;
+4. transforma a playlist M3U8 usando a chave e o URI/base, através de `jc1/a` e `ky0/a`;
+5. grava a playlist transformada em `cloudvideo/playing.m3u8`;
+6. constrói uma MediaSource HLS (`application/x-mpegURL`) e entrega-a a `CloudVideoMediaAPI.buildMediaSource(...)`/ExoPlayer.
+
+Este é um percurso de reprodução HLS real, não uma inferência a partir de nomes. Mostra que a aplicação recebe uma playlist e um URI, trata a informação de encriptação e reproduz o conteúdo remoto. Não demonstra, por si só, que os segmentos sejam guardados localmente nem que exista uma função de exportação MP4.
+
+**Renovação de URLs:** `VideoPlayerFragment.jf()` lê `PartCloudVideoSecure.uriExpiresAt` e consulta `VideoPlayerViewModel.g2(uriExpiresAt)`. Quando o prazo exige renovação, chama `VideoPlayerViewModel.f2(uuid, ...)` para obter um `CloudVideoItem` atualizado. Isto confirma que o URI é temporário e que um downloader terá de renovar os dados antes de continuar quando expiram; não deve persistir nem reutilizar indefinidamente URLs assinados.
+
+**Correlação com eventos:** `CloudVideoV2.uuid` é usado pelo leitor e pela lógica de atualização do item. A stack também tem `Activity.id` e `Event.id`. Ainda não foi demonstrado que algum destes identificadores corresponda ao identificador presente no payload da notificação FCM `com.mercusys.halo`; essa correlação tem de ser medida com uma notificação real.
+
+**Implicação para o desenvolvimento:** existe agora um percurso técnico plausível para obter o vídeo cloud:
+1. autenticar e descobrir se a conta/dispositivo é elegível;
+2. localizar a atividade e o objeto `CloudVideoV2` correspondente;
+3. obter `PartCloudVideoSecure` e os dados M3U8/URI/chave;
+4. interpretar a playlist, resolver e obter os segmentos HLS, respeitando a encriptação e validade;
+5. reconstruir e validar um ficheiro local reproduzível.
+
+Os passos 3–5 ainda não foram implementados nem testados fora da app oficial. É necessário inspecionar `jc1/a`, `ky0/a`, `CloudVideoMediaAPI` e os DataSource/HTTP factories usados pelo ExoPlayer para determinar o formato da playlist, o algoritmo de desencriptação, os cabeçalhos/cookies necessários e a possibilidade de concatenar segmentos num MP4 íntegro. Não copiar chaves, tokens, URLs assinados ou credenciais para relatórios/artefactos.
+
+**Limitação de aplicabilidade mantém-se:** a stack inclui `MER_CAMERA`, mas ainda não se provou que a MC210 concreta e a conta sem subscrição tenham clips acessíveis por este serviço. Também não se provou que as gravações apresentadas na secção Reprodução da app MERCUSYS sejam os mesmos objetos `CloudVideoV2`. A via Thing/RPC/RECORD_DOWNLOAD continua em paralelo até a correlação ser confirmada.
+
+A baseline funcional MC210 Alert 0.6.0 permanece intocada.
