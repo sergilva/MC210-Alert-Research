@@ -58,7 +58,13 @@ jobs:
           targets={
             "AccountV2Api": "com/tplink/cloud/api/AccountV2Api.smali",
             "lt_a": "lt/a.smali",
-            "Lot_a": "Lot/a.smali",
+            "Lot_a": "lot/a.smali",
+            "lt_b": "lt/b.smali",
+            "retrofit_annotation_o": "u32/o.smali",
+            "retrofit_annotation_k": "u32/k.smali",
+            "retrofit_annotation_a": "u32/a.smali",
+            "retrofit_annotation_s": "u32/s.smali",
+            "appcontext": "com/tplink/libbaseui/base/core/AppContext.smali",
             "kt_a": "kt/a.smali",
             "pt_u": "pt/u.smali",
             "pt_r": "pt/r.smali",
@@ -68,6 +74,7 @@ jobs:
             "baseui_cloud_config_f": "com/tplink/libbaseui/base/core/f.smali",
             "hr1_n": "hr1/n.smali",
             "hr1_b": "hr1/b.smali",
+            "cloud_client_factory": "lt/b.smali",
           }
           found={}
           for key, rel in targets.items():
