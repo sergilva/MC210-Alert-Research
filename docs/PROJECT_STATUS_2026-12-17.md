@@ -292,3 +292,37 @@ A auditoria nº 4 é útil e fecha a cadeia de chamada do login até `AccountV2A
 6. reduzir os relatórios aos métodos-alvo e aos seus chamadores diretos, evitando artefactos de centenas de megabytes.
 
 **Estado atualizado:** a cadeia MERCUSYS `LoginViewModel → TCAccountRepository.O0 → W → X → AccountV2Api.getAccountStatusAndUrl` está confirmada estaticamente. O signer efetivo de `AccountV2Api`, o login cloud real, o catálogo da MC210 e o download de gravações continuam por provar. Não aceitar ainda o perfil de autenticação 0.11.0 nem iniciar cópia de ficheiros locais como substituto do download cloud.
+
+
+## Atualização — 2026-12-17 (ligação entre AccountV2Api e signer)
+
+A leitura dos corpos Dalvik do artefacto `mc210-accountv2-signer-audit` permitiu fechar a ligação que faltava entre o cliente de conta e o interceptor HMAC.
+
+### 12.5 Fábrica Retrofit efetivamente usada pelo AccountV2Api
+
+Evidência combinada:
+1. O construtor de `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository` chama `lt/b.m()`, obtém uma instância `kt/a` e pede-lhe `j(AccountV2Api.class)`.
+2. `kt/a` herda de `mt/b`; o método herdado `mt/b.j(Class)` cria o Retrofit se ainda não existir e executa `Retrofit.create(AccountV2Api.class)`.
+3. O construtor de `kt/a` cria `pt/u` e passa-lhe a configuração `Lot/a`; `kt/a` entrega essa configuração ao construtor de `mt/b`.
+4. `mt/b.create()` chama `mt/d.b(config)`, que constrói o Retrofit com a base URL e a fábrica de OkHttp fornecidas pela configuração.
+5. `pt/u.create()` constrói o OkHttpClient e instala, entre outros, o interceptor `pt/r`. Antes de o instalar, obtém `getAccessKey()` e `getSecret()` da interface de configuração `pt/u$a`, e instancia `pt/r(AccessKey, SecretKey)`.
+6. O interceptor `pt/r` só assina pedidos que tragam `signature-required: true`; calcula o MD5 do corpo (ou de `{}` quando vazio), usa UUID como nonce, timestamp constante `9999999999`, `encodedPath()`, HMAC-SHA1 e os cabeçalhos `Content-MD5` e `X-Authorization`.
+
+**Conclusão:** a fábrica Retrofit que constrói o `AccountV2Api` usado pelo `TCAccountRepository` instala o interceptor HMAC `pt/r`. Isto confirma que o mecanismo HMAC de `pt/r` faz parte do caminho real do cliente de conta MERCUSYS. A aplicação dos cabeçalhos a cada método depende do sinalizador `signature-required` nas anotações/configuração do endpoint; ainda é necessário confirmar esse sinalizador em `getAccountStatusAndUrl` e `loginByAccount`.
+
+### 12.6 O que ainda não está fechado
+
+- A configuração `Lot/a` passada à fábrica implementa o fornecedor `pt/u$a`; o método `getAccessKey()` foi identificado, mas a auditoria compacta não reteve todos os métodos dessa classe, incluindo a implementação efetiva de `getSecret()` e a origem dos dois valores.
+- A interface `AccountV2Api` tem 25 métodos. O artefacto atual não preservou de forma completa as anotações Retrofit dos métodos; é necessário extrair as anotações de `getAccountStatusAndUrl` e `loginByAccount`, em especial `signature-required`, path e parâmetros.
+- Não se devem confundir os interceptors de passthrough/media (`x91/a`, `ka1/a`) com o interceptor do cliente de conta. A evidência da cadeia Retrofit acima aponta especificamente para `pt/r`.
+
+### 12.7 Próximo passo
+
+Criar uma auditoria DEX curta que preserve integralmente:
+- todos os métodos e campos de `Lot/a`, `kt/a`, `pt/u`, `mt/b`, `mt/c`, `mt/d` e `pt/r`;
+- interfaces implementadas e hierarquia das classes anteriores;
+- anotações de método/parâmetro de `AccountV2Api.getAccountStatusAndUrl` e `loginByAccount`;
+- constantes de caminho, headers e flags de assinatura, sem publicar valores secretos;
+- método de configuração que define a base URL regional e como o token/URL da conta são atualizados.
+
+O perfil de autenticação da POC 0.11.0 continua por validar contra uma resposta real da cloud. Não publicar chaves nos relatórios nem no repositório.
