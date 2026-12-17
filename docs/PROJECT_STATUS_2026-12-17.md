@@ -419,6 +419,36 @@ O relatório compacto contém oito ocorrências de chamadas aos setters:
 
 A distinção essencial mantém-se: os setters pertencem a `lt/a`, mas a fábrica do `AccountV2Api` recebe uma instância de configuração do tipo `ot/a` (`kt/a.<init>(ot/a)`), que implementa `pt/u$a`. É necessário ler a classe `ot/a` e seguir o modo como obtém AccessKey/SecretKey e como é construída/injetada em `lt/b.m()`. A auditoria anterior não recolheu essa classe por erro no caminho do ficheiro (o descriptor `Lot/a` corresponde ao caminho Smali `ot/a.smali`, não `lot/a.smali`).
 
+### 12.16 Resultado da auditoria dirigida: configuração efetiva e verbos HTTP
+
+Artefacto da execução `50102263379` (ID `17137674788`), produzido pelo commit `bf2a081877409a56f397a5b16b1db40c201296d4`, recolheu com sucesso as classes que faltavam:
+- `ot/a` (`ot_a.smali.txt`);
+- `lt/b` (`lt_b.smali.txt`);
+- `AppContext`;
+- definições das anotações Retrofit `u32/o`, `u32/k`, `u32/a` e `u32/s`.
+
+**Cadeia concreta do cliente AccountV2Api — confirmada:**
+1. `lt/b.<init>(TCAccountBean, lt/a)` recebe uma instância `lt/a`.
+2. O construtor instancia `ot/a` com essa mesma instância `lt/a`.
+3. `ot/a` implementa `pt/u$a`; o seu construtor copia os campos de configuração, incluindo AccessKey/SecretKey, para os campos próprios `l` e `m`.
+4. `lt/b` cria `kt/a(ot/a)`; `kt/a` instala `pt/u` como fábrica de cliente Retrofit.
+5. `pt/u` lê `getAccessKey()` e `getSecret()` da instância `ot/a` e configura o signer `pt/r`.
+
+Assim, fica provado que as chaves utilizadas pelo cliente AccountV2Api são as que estão na instância `lt/a` recebida pelo construtor de `lt/b`. Ainda falta localizar, por call sites completos, a origem e o ciclo de vida dessa instância específica.
+
+**Verbos HTTP — confirmados:** a definição de `u32/o` declara `POST.java` como origem da anotação. Logo, `getAccountStatusAndUrl` e `loginByAccount` são ambos POST. Os paths, body/path parameters e headers `signature-required:true` e `token-required:false` permanecem confirmados.
+
+**Configuração de ambientes:** `k0.j()` configura a instância `lt/a` mantida em `k0.h` com host e pares de credenciais específicos por ambiente. A existência desta configuração não basta, por si só, para provar que é a mesma instância entregue a `lt/b`. Não reproduzir nem publicar os literais de chave.
+
+### 12.17 Auditoria adicional: call sites de construção/injeção
+
+O workflow foi atualizado no commit `a93f2764e8e0f48404e5a78f2b5da3e1122ef0e9` para:
+- aceitar HTTP 404 na limpeza do artefacto antigo como estado já limpo (HTTP 204 e 404 são considerados sucesso; outros códigos continuam a falhar);
+- pesquisar em todos os Smali os call sites de `lt/b.<init>(TCAccountBean, lt/a)`, `lt/a.<init>()` e `AppContext.l(Application, lt/b)`;
+- gerar `cloud-config-construction-call-sites.json` com contexto circundante, mantendo a redação de literais hexadecimais de 32 caracteres.
+
+A execução automática após este commit deve ser consultada antes de dar a auditoria por concluída. A análise estática ainda não prova login real nem download de gravações cloud.
+
 ### 12.15 Próxima auditoria dirigida
 
 O workflow foi expandido no branch de autenticação para recolher:
