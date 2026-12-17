@@ -655,3 +655,43 @@ A leitura integral do artefacto 17148624811 revelou um dado que obriga a corrigi
 **Download continua por demonstrar:** os métodos identificados permitem consultar listas de vídeos e atividades, mas ainda não foi localizada uma operação que transfira o conteúdo integral para um ficheiro local. A interface Retrofit CloudVideoApiV2 não foi corretamente auditada na execução anterior porque o extrator tentou chamar get_annotations() diretamente em EncodedMethod, método inexistente no Androguard 4.1.3. Esta falha foi corrigida no workflow para percorrer ANNOTATIONS_DIRECTORY_ITEM e associar MethodAnnotation aos métodos; commit 3146de1b1586720dd07c1f4748793e403c4e49f3. A execução 50141620782 recolhe agora as anotações HTTP reais; aguardar o artefacto antes de fixar paths/verbos.
 
 **Conclusão revista:** a stack CloudVideo é potencialmente aplicável a câmaras MERCUSYS com produto cloud elegível, mas não está provado que forneça o download local pretendido nem que a MC210 do utilizador tenha entitlement. Manter esta via em investigação, em paralelo com o mecanismo independente de gravações locais/SD e RPC da câmara. A baseline 0.6.0 permanece intocada.
+
+
+### 12.27 Auditoria Retrofit CloudVideo concluída — runs 50154209465 e 50154271803
+
+As duas execuções CloudVideo que sucederam à correção do extrator terminaram com sucesso. A execução de login 50154209388 também terminou com sucesso.
+
+**Validação das execuções e artefactos:**
+- run 50154209465, commit `4eefbd44e217da9e9f7c0a53640a5de20db2d6e0`, conclusão `success`;
+  - artefacto ID `17162777740`, nome `mc210-camera-recording-download-audit`;
+  - tamanho 7 115 010 bytes; digest GitHub SHA-256 `cfec574827f532eca69f8d28294d9b65decafd9977e3663fd0dc617d4d768d9f`;
+  - ZIP descarregado e validado localmente; contém relatório Smali (71 496 663 bytes) e índice JSON (14 863 676 bytes).
+- run 50154271803, commit `ef508caeae33ab49d525c3549fffbb96bef1800f`, conclusão `success`;
+  - artefacto ID `17162707651`, nome `mc210-camera-recording-download-audit`;
+  - tamanho 7 115 144 bytes; digest GitHub SHA-256 `6af2776089d74132fa79199a779d3fe9a90e8179c49f5ddcdb8e24e8e1dfc7a2`;
+  - ZIP descarregado e validado localmente; contém relatório Smali e índice JSON, ambos com a mesma cobertura estrutural do primeiro.
+- run 50154209388, conclusão `success`; artefacto de login ID `17166340954`, nome `mc210-mercusys-login-callgraph-audit`, tamanho 171 207 047 bytes. A auditoria de login repetida produziu artefacto; a análise substantiva do fluxo de login já estava documentada nas secções anteriores.
+
+**Correção do extrator confirmada:** o percurso de recolha das anotações Retrofit já associa as anotações de método às declarações de `CloudVideoApiV2`. Os paths HTTP da interface estão agora recuperados, em vez de depender apenas de nomes de métodos. Os valores internos das anotações de parâmetros anotados com objetos `EncodedArray` continuam a ser representados como strings pelo fallback `default=str`; por isso, não assumir que este relatório fornece integralmente os nomes/valores de todos os parâmetros Retrofit.
+
+**Endpoints concretos identificados em `com.tplink.libiotcloud.api.CloudVideoApiV2`:**
+- `getActivityCenterListV2` → `{url}/v2/activities/listActivities`;
+- `getCloudListByDateStringV2` → `{url}/v2/activities/listActivitiesByDate`;
+- `getAllHasCloudProductDevices` → `{url}/v2/device/packages/byAccount`;
+- `getCloudVideos` → `{url}/v2/videos/list`;
+- `getCloudVideoDevices` → `{url}/v2/videos/devices`;
+- `getVideoDateListNew` → `{url}/v1/activities/listTimestamps`;
+- `retrieveOneActivityV2` → `{url}/v2/activities/retrieveActivity`;
+- `getCloudVideoByUUID` → `{url}/v2/videos/id`;
+- `getRecentCloudVideo` → `{url}/v2/videos/recent`.
+
+**Distinção entre endpoints usados e apenas declarados:**
+- O repositório `CloudVideoRepository.O2(...)` chama efetivamente `getCloudVideos(...)`, com parâmetros de dispositivo, página e filtros/intervalo. É uma operação de listagem paginada, não uma operação demonstrada de transferência de bytes.
+- O repositório chama `getVideoDateListNew`, `retrieveOneActivityV2`, `getActivityCenterListV2`, `getCloudListByDateStringV2` e `getAllHasCloudProductDevices` nos fluxos já identificados.
+- `getCloudVideoByUUID` e `getRecentCloudVideo` aparecem na interface Retrofit, mas não foi encontrado call site no índice desta auditoria. Não os tratar como operações disponíveis no percurso efetivo sem localizar quem os invoca.
+- A interface `CloudVideoApiV2` não contém um endpoint explicitamente identificado como download/exportação de ficheiro. O endpoint `/v2/videos/id` é uma consulta por identificador; o nome/path não prova que devolva o conteúdo binário.
+- A camada `CloudVideoMediaAPI` continua a representar a camada de reprodução/media (MediaSource, estado e controlos do player). Não foi encontrado nesta recolha um call site que transforme a resposta de `getCloudVideos` num download integral para armazenamento local.
+
+**Conclusão técnica atualizada:** a correção do extrator está validada e temos os paths HTTP reais das principais operações CloudVideo. A stack suporta explicitamente `MER_CAMERA` na descoberta de dispositivos com produto cloud (secção 12.26), mas permanece por provar que a MC210 concreta e a conta sem subscrição tenham acesso a estes clips. Mais importante, ainda não foi localizado um percurso de transferência integral para ficheiro: a API identificada até agora consulta atividades, dispositivos, datas e listas de vídeos. A investigação deve agora seguir os DTOs de resposta de `getCloudVideos` e `getCloudVideoByUUID`, procurar campos de URL/media/segmentos e seguir o consumo desses campos até à camada de reprodução; em paralelo, prosseguir a via independente Thing/RPC/RECORD_DOWNLOAD para gravações da câmara. Não implementar ainda a stack CloudVideo como solução de download automático.
+
+A baseline funcional MC210 Alert 0.6.0 permanece intocada.
