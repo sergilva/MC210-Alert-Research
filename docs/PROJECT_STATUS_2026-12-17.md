@@ -802,3 +802,20 @@ A leitura integral de `VideoPlayerFragment.Je()`, `Lhy0/b.D(...)` e `Lez0/d` no 
 - A conversão de IV aceita prefixo `0x` e normaliza para 16 bytes. Não guardar nem imprimir chaves/IVs de clips em logs ou artefactos.
 
 **Estado:** a cadeia HLS está agora descrita com maior precisão, incluindo os argumentos efectivos e os modos AES. Continua por provar a acessibilidade de clips da MC210 sem subscrição e a correlação entre a notificação FCM e o UUID. A geração MP4 depende de `TPVideoOutputEngine`/demux proprietário; a presença e compatibilidade da biblioteca nativa ainda têm de ser verificadas. Não houve download real nem teste no Pixel. A baseline 0.6.0 permanece intocada.
+
+
+### 12.33 Inventário das bibliotecas nativas — run 50173374790
+
+O workflow `50173374790` terminou com sucesso. Artefacto `17171964078`:
+- 7 509 777 bytes;
+- SHA-256 local `3e595f441277fd25b6cec176492c1f0b6f0ad3deab2cc3043cb02eb117dcc0fa`, igual ao digest publicado pelo GitHub;
+- ZIP íntegro (`testzip=None`);
+- contém o relatório Smali, índice JSON e inventário de bibliotecas nativas.
+
+O inventário percorreu todos os APKs internos do APKM e encontrou **182 entradas de bibliotecas nativas** (duas arquitecturas: `armeabi-v7a` e `arm64-v8a`). Estão presentes, entre outras, `libavcodec.so`, `libavformat.so`, `libavutil.so`, `libswscale.so`, `libswresample.so`, `libavfilter.so`, `libffmpeg-lib.so`, `libffmpeg-transcode-lib.so`, `libffmpeg-metadata-lib.so` e `libffmpeg-opus-lib.so`.
+
+**Resultado negativo importante:** não foi encontrada qualquer entrada com nome explícito `libtpvideooutputengine.so` ou `libtpdemux.so`. Isto não prova que o motor não use código nativo: a classe Java/Kotlin `TPVideoOutputEngine` pode funcionar como wrapper sobre FFmpeg ou outras bibliotecas genéricas. O inventário também mostra que existe uma base FFmpeg relevante dentro dos splits oficiais, mas não prova que a licença/ABI/API permita reutilização independente.
+
+A classe `Lmc1/g` instancia o tipo `com.tplink.libtpvideooutputengine.TPVideoOutputEngine` (implementação/interface `wc1/b` no Smali), configura ID do dispositivo e caminho MP4, e entrega blocos de dados TS; a classe `com.tplink.libtpdemux.tsdemux.b` participa no demux TS. A nova auditoria, commit `610b449d988d49bf79d942528d944eac88d45939`, foi expandida para incluir estas classes, os pacotes `libtpvideooutputengine`/`libtpdemux`, e pesquisa por `System.loadLibrary`/métodos JNI. **À data desta actualização ainda não há run/artefacto associado ao commit de expansão**, pelo que não se deve antecipar o resultado.
+
+**Próximo passo técnico:** determinar se `TPVideoOutputEngine` é interface Java implementada por wrapper concreto, quais os métodos JNI e bibliotecas carregadas, e se a composição pode ser substituída por MediaMuxer Android ou FFmpeg legalmente redistribuível. Não copiar bibliotecas do APK oficial para a app sem resolver licenciamento e compatibilidade. A baseline 0.6.0 permanece intocada.
