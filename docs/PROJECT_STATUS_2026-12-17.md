@@ -326,3 +326,20 @@ Criar uma auditoria DEX curta que preserve integralmente:
 - método de configuração que define a base URL regional e como o token/URL da conta são atualizados.
 
 O perfil de autenticação da POC 0.11.0 continua por validar contra uma resposta real da cloud. Não publicar chaves nos relatórios nem no repositório.
+
+
+### 12.8 Fecho da cadeia de injeção e origem imediata das chaves
+
+A auditoria exata `mc210-account-signer-exact` confirmou a cadeia completa de construção do cliente:
+- `TCAccountRepository.<init>` obtém `kt/a` através de `lt/b.m()` e pede-lhe `AccountV2Api.class`.
+- `kt/a` estende `mt/b`; o método `mt/b.j(Class)` constrói o Retrofit e cria a interface `AccountV2Api`.
+- `kt/a.<init>` cria `pt/u`, passando o objeto de configuração `Lot/a`.
+- `Lot/a` implementa diretamente a interface `pt/u$a`, que declara `getAccessKey()` e `getSecret()`.
+- `pt/u.create()` consulta esses dois métodos da instância `Lot/a` e constrói `pt/r(AccessKey, SecretKey)`, que instala no OkHttpClient.
+- `mt/b.create()` usa a configuração `pt/u` para criar o cliente Retrofit; `mt/b.j(AccountV2Api.class)` é o caminho usado pelo repositório de conta.
+
+**Conclusão com evidência direta:** o cliente Retrofit que fornece `AccountV2Api` ao repositório de conta MERCUSYS é construído com o interceptor HMAC `pt/r` e com as chaves fornecidas pela configuração `Lot/a`. A ligação entre autenticação de conta e signer deixou de ser uma hipótese.
+
+A origem imediata dos valores está agora reduzida aos campos `Lot/a.l` (AccessKey) e `Lot/a.m` (Secret), que são inicializados pelo construtor a partir de getters de `lt/a`. O artefacto preservou essa correspondência, mas ainda não preservou a implementação de `lt/a`; por isso não se documentam nem se assumem os valores/derivações das chaves.
+
+A auditoria exata tentou recolher as anotações Retrofit com a representação genérica do Androguard, mas essa representação veio vazia. A flag `signature-required` e os paths concretos de `getAccountStatusAndUrl` e `loginByAccount` continuam por verificar diretamente nas anotações DEX.
