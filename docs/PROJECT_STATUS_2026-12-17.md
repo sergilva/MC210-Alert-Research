@@ -343,3 +343,14 @@ A auditoria exata `mc210-account-signer-exact` confirmou a cadeia completa de co
 A origem imediata dos valores está agora reduzida aos campos `Lot/a.l` (AccessKey) e `Lot/a.m` (Secret), que são inicializados pelo construtor a partir de getters de `lt/a`. O artefacto preservou essa correspondência, mas ainda não preservou a implementação de `lt/a`; por isso não se documentam nem se assumem os valores/derivações das chaves.
 
 A auditoria exata tentou recolher as anotações Retrofit com a representação genérica do Androguard, mas essa representação veio vazia. A flag `signature-required` e os paths concretos de `getAccountStatusAndUrl` e `loginByAccount` continuam por verificar diretamente nas anotações DEX.
+
+
+### 12.9 Auditoria da origem das chaves e das anotações Retrofit — em curso
+
+Foi criado o workflow `.github/workflows/mc210-mercusys-account-annotations.yml` (commit `30edb661cd3720f629fffbc060774842580c8bc5`) para:
+- preservar todos os métodos/campos de `lt/a`, a fonte de configuração da qual `Lot/a` recebe os valores AccessKey/SecretKey;
+- recolher a hierarquia/interfaces e os métodos da fábrica Retrofit;
+- tentar serializar corretamente as anotações DEX de `AccountV2Api.getAccountStatusAndUrl` e `loginByAccount`, incluindo parâmetros e sinalizadores de assinatura;
+- não publicar valores de chaves: cadeias hexadecimais de 32 caracteres são ocultadas.
+
+Execução GitHub Actions: `50094776891`, job `154450287397`. Na última consulta (2026-12-17 15:56:37 UTC), o job estava `in_progress`, com checkout em curso; os restantes passos ainda não tinham começado. Ainda não existe artefacto nem resultado desta auditoria. Consultar: https://github.com/sergilva/MC210-Alert-Research/actions/runs/50094776891
