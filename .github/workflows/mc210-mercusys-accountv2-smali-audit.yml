@@ -74,6 +74,8 @@ jobs:
             "baseui_cloud_config_f": "com/tplink/libbaseui/base/core/f.smali",
             "hr1_n": "hr1/n.smali",
             "hr1_b": "hr1/b.smali",
+            "account_context_factory": "b81/a.smali",
+            "account_context_provider": "vq1/a.smali",
           }
           found={}
           for key, rel in targets.items():
@@ -118,6 +120,29 @@ jobs:
           Path("output/cloud-config-construction-call-sites.json").write_text(
               json.dumps(construction_hits,indent=2),encoding="utf-8")
           print("Cloud config construction/injection call sites:",len(construction_hits))
+          # Find TCAccountRepository by class path or Kotlin source metadata.
+          repo_classes=[]
+          for p in files:
+              body=p.read_text(errors="replace")
+              if "TCAccountRepository" in p.name or '.source "TCAccountRepository.kt"' in body:
+                  repo_classes.append((p,body))
+          for i,(p,body) in enumerate(repo_classes):
+              Path(f"output/tc-account-repository-{i}.smali.txt").write_text(
+                  redact(body),encoding="utf-8")
+          # Trace the account-context provider interfaces through all DEX files.
+          provider_needles=("Lb81/a;","Lb81/a$a;","Lvq1/a;","Lvq1/a$a;")
+          provider_hits=[]
+          for p in files:
+              lines=p.read_text(errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if any(n in line for n in provider_needles):
+                      lo=max(0,i-12); hi=min(len(lines),i+8)
+                      provider_hits.append({"file":str(p.relative_to(Path("work/decoded"))),
+                          "line":i+1,"context":redact("\\n".join(lines[lo:hi]))})
+          Path("output/account-context-provider-call-sites.json").write_text(
+              json.dumps(provider_hits,indent=2),encoding="utf-8")
+          print("TCAccountRepository classes:",len(repo_classes))
+          print("Account context provider references:",len(provider_hits))
           # Extract the two Retrofit method blocks with all adjacent annotations.
           api=found["AccountV2Api"].splitlines()
           blocks=[]
