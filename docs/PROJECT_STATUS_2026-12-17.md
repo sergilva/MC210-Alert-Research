@@ -489,6 +489,24 @@ Os parâmetros `terminalName` e `terminalMeta` são gerados por utilitários da 
 
 Isto fecha o ciclo de troca do contexto placeholder para o contexto associado à conta autenticada. O token/refresh token devolvido pelo login é colocado no `TCAccountBean` antes desta transição, mas a sequência completa de persistência em `SP` e o ponto exato que invoca `k2` devem ser confirmados no artefacto dirigido antes de implementar o armazenamento local.
 
+### 12.22 Primeira confirmação da API V2 de dispositivos
+
+A auditoria `50107796698` terminou com sucesso e o artefacto `17140419789` foi inspecionado.
+
+A interface `DeviceV2Api` confirma o endpoint:
+- método `getDeviceListByPage(url, DeviceListPageParams)`;
+- path `{url}/api/v2/common/getDeviceListByPage`;
+- body `DeviceListPageParams`;
+- `signature-required:true`;
+- resultado `CloudResult<DeviceListPageResult>`;
+- a variante `getDeviceListByPageWithGzip` usa o mesmo path e acrescenta `X-CloudDef-Accept-Encoding:gzip`.
+
+A anotação `u32/o` corresponde a POST, pelo que o endpoint é POST. A anotação do método não declara `token-required:false`; não devemos assumir essa flag para esta chamada sem analisar a configuração global e o comportamento do interceptor.
+
+**Cadeia no repositório:** `TCDeviceRepository.O(DeviceListPageParams)` chama `T`, que chama `U`. `U` delega em `vq1/a$a.f(String)` e transforma o resultado em `DeviceListPageResult`. Esta é a ligação que falta abrir: a implementação `vq1/a$a` não estava incluída no artefacto anterior. A classe `TCDeviceRepository` contém ainda um caminho que cria `DeviceV2Api` com um URL alternativo, pelo que precisamos de perceber quando usa o cliente base e quando constrói um cliente específico.
+
+**Atenção ao DTO:** o endpoint paginado usa `DeviceListPageParams`, não `DeviceListParams`. O artefacto anterior continha o DTO não paginado; a nova recolha foi alargada ao DTO paginado, resultado paginado e `DeviceInfoResult`.
+
 ### 12.21 Próximo passo
 
 O workflow foi expandido no commit `5541d6eaed41fb9b0f0bf755a6e9e03830a6fc05` para recolher o repositório V2 e métodos AccountV2 dirigidos, bem como procurar as classes de API/repositório de dispositivos. A execução correspondente deve ser validada e o resultado inspecionado antes de considerar concluída a auditoria de login.
