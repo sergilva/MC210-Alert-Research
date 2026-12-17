@@ -167,15 +167,37 @@ jobs:
                   "\\n\\n".join(blocks),encoding="utf-8")
               print("AccountV2 repository endpoint methods:",len(blocks))
           # Save target API/repository classes if present.
-          for rel in (
-              "smali_classes4/com/tplink/cloud/api/DeviceV2Api.smali",
-              "smali_classes4/com/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository.smali",
-          ):
-              p=Path("work/decoded")/rel
-              if p.exists():
-                  out=Path("output")/("device-"+p.name+".txt")
+          # Resolve target classes by suffix across every DEX directory; class placement
+          # is not stable between APK builds.
+          device_targets=(
+              "com/tplink/cloud/api/DeviceV2Api.smali",
+              "com/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository.smali",
+              "com/tplink/cloud/bean/device/params/DeviceListPageParams.smali",
+              "com/tplink/cloud/bean/device/result/DeviceListPageResult.smali",
+              "com/tplink/cloud/bean/device/result/DeviceInfoResult.smali",
+              "vq1/a$a.smali",
+              "com/tplink/mercusys/component/account/login/viewmodel/LoginViewModel.smali",
+          )
+          for rel in device_targets:
+              matches=[p for p in files if p.as_posix().endswith("/"+rel)]
+              for idx,p in enumerate(matches):
+                  out=Path("output")/("target-"+rel.replace("/","_").replace("$","inner")+"-"+str(idx)+".txt")
                   out.write_text(redact(p.read_text(errors="replace")),encoding="utf-8")
-                  print("Collected",rel)
+                  print("Collected",rel,"from",p)
+          # Capture direct calls to the device-list endpoint and the provider adapter
+          # used by TCDeviceRepository to obtain its page result.
+          device_needles=("getDeviceListByPage","Lvq1/a$a;->f(Ljava/lang/String;)Ltv1/r;",
+                          "Lcom/tplink/cloud/api/DeviceV2Api;")
+          device_hits=[]
+          for p in files:
+              lines=p.read_text(errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if any(n in line for n in device_needles):
+                      lo=max(0,i-18); hi=min(len(lines),i+14)
+                      device_hits.append({"file":str(p.relative_to(Path("work/decoded"))),
+                          "line":i+1,"context":redact("\\n".join(lines[lo:hi]))})
+          Path("output/device-api-call-sites.json").write_text(json.dumps(device_hits,indent=2),encoding="utf-8")
+          print("Device API/provider call sites:",len(device_hits))
           # Extract the two Retrofit method blocks with all adjacent annotations.
           api=found["AccountV2Api"].splitlines()
           blocks=[]
