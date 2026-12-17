@@ -93,12 +93,14 @@ jobs:
                       if code is None:
                           continue
                       instructions = []
+                      offset = 0
                       for ins in code.get_bc().get_instructions():
                           instructions.append({
-                              "offset": ins.get_idx(),
+                              "offset": offset,
                               "opcode": ins.get_name(),
                               "output": ins.get_output()
                           })
+                          offset += ins.get_length()
                       key = class_name + "->" + method.get_name() + method.get_descriptor()
                       haystack = class_name + " " + method.get_name() + " " + " ".join(
                           i["output"] for i in instructions
