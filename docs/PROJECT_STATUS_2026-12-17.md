@@ -659,7 +659,7 @@ A leitura integral do artefacto 17148624811 revelou um dado que obriga a corrigi
 
 ### 12.27 Auditoria Retrofit CloudVideo concluída — runs 50154209465 e 50154271803
 
-As duas execuções CloudVideo que sucederam à correção do extrator terminaram com sucesso. A execução de login 50154209388 também terminou com sucesso.
+As duas execuções CloudVideo que sucederam à correção do extrator terminaram com sucesso. As duas execuções de login 50154209388 e 50154216247 também terminaram com sucesso.
 
 **Validação das execuções e artefactos:**
 - run 50154209465, commit `4eefbd44e217da9e9f7c0a53640a5de20db2d6e0`, conclusão `success`;
@@ -671,6 +671,7 @@ As duas execuções CloudVideo que sucederam à correção do extrator terminara
   - tamanho 7 115 144 bytes; digest GitHub SHA-256 `6af2776089d74132fa79199a779d3fe9a90e8179c49f5ddcdb8e24e8e1dfc7a2`;
   - ZIP descarregado e validado localmente; contém relatório Smali e índice JSON, ambos com a mesma cobertura estrutural do primeiro.
 - run 50154209388, conclusão `success`; artefacto de login ID `17166340954`, nome `mc210-mercusys-login-callgraph-audit`, tamanho 171 207 047 bytes. A auditoria de login repetida produziu artefacto; a análise substantiva do fluxo de login já estava documentada nas secções anteriores.
+- run 50154216247, commit `6ef42db840d95589a4cf424ff1b8a9f55da81fd9`, conclusão `success`; artefacto de login ID `17169565290`, mesmo nome, tamanho 171 207 047 bytes; digest GitHub SHA-256 `f22f3ced04cdaf66c11414ac3d708c05147c0be18de213bfb1caade5dcc84070`.
 
 **Correção do extrator confirmada:** o percurso de recolha das anotações Retrofit já associa as anotações de método às declarações de `CloudVideoApiV2`. Os paths HTTP da interface estão agora recuperados, em vez de depender apenas de nomes de métodos. Os valores internos das anotações de parâmetros anotados com objetos `EncodedArray` continuam a ser representados como strings pelo fallback `default=str`; por isso, não assumir que este relatório fornece integralmente os nomes/valores de todos os parâmetros Retrofit.
 
