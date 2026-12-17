@@ -172,6 +172,7 @@ jobs:
           device_targets=(
               "com/tplink/cloud/api/DeviceV2Api.smali",
               "com/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository.smali",
+              "com/tplink/libcloud/repository/TCDeviceRepository.smali",
               "com/tplink/cloud/bean/device/params/DeviceListPageParams.smali",
               "com/tplink/cloud/bean/device/result/DeviceListPageResult.smali",
               "com/tplink/cloud/bean/device/result/DeviceInfoResult.smali",
