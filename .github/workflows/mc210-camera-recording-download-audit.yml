@@ -222,7 +222,7 @@ jobs:
 
           Path("output/camera-recording-download-audit.txt").write_text("\n".join(lines),encoding="utf-8")
           compact = [{k:v for k,v in r.items() if k != "instructions"} for r in selected]
-          Path("output/camera-recording-download-index.json").write_text(json.dumps(compact,indent=2,ensure_ascii=False),encoding="utf-8")
+          Path("output/camera-recording-download-index.json").write_text(json.dumps(compact,indent=2,ensure_ascii=False,default=str),encoding="utf-8")
           print("\n".join(lines[:500]))
           print("Selected methods:",len(selected),"target classes:",len(target_classes))
           PY
