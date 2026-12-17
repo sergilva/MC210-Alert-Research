@@ -630,3 +630,28 @@ Isto reforça a hipótese de código partilhado de cloud video orientado a Tapo/
 4. em paralelo, prosseguir a cadeia independente de gravações da câmara (RPC/Thing/recording download) e relacionar a notificação real com o identificador usado na reprodução oficial.
 
 **Estado rigoroso:** temos agora operações de listagem de atividades e vídeos cloud identificadas, mas ainda não existe prova de endpoint de download de ficheiro nem de aplicabilidade à MC210. Não implementar esta stack como solução MC210 nesta fase. A baseline 0.6.0 permanece intocada.
+
+
+### 12.26 Correção de aplicabilidade: CloudVideo também contempla MER_CAMERA
+
+A leitura integral do artefacto 17148624811 revelou um dado que obriga a corrigir a conclusão demasiado restritiva da secção 12.25: a stack CloudVideo não está limitada a Tapo/Kasa. Há código explícito para câmaras MERCUSYS.
+
+**Evidência direta no repositório CloudVideoRepository:**
+- O método b2() constrói explicitamente uma lista com EnumDeviceType.MER_CAMERA e EnumDeviceType.MER_DOORBELL, convertendo-a numa lista de tipos para a consulta cloud.
+- O método N2(...) chama CloudVideoApiV2.getAllHasCloudProductDevices(...), usando paginação de 20 registos.
+- O repositório mantém objetos DeviceCloudProductV2 por deviceId e consulta os seus campos de produto/estado.
+- q2(DeviceCloudProductV2) aceita um produto quando se verifica uma das condições internas: subscrição/ordem ativa (g1) ou uma das condições de produto/trial (f1). h1 verifica produto PREMIUM com estado ativo; f1 contém especificamente os tipos de subscrição kasacare-v2/kasacare-v3 e estado de trial. Isto mostra que a elegibilidade é determinada por dados de produto/entitlement, não apenas pelo tipo de câmara.
+
+**Outras operações efetivamente chamadas pelo repositório:**
+- getActivityCenterListV2(...) — lista de atividades;
+- getCloudListByDateStringV2(...) — atividades por data;
+- getCloudVideos(...) — lista paginada de vídeos;
+- getVideoDateListNew(...) — datas com vídeos, recebendo ListTimestampsRequest e DevicesFilter;
+- retrieveOneActivityV2(...) — recuperação de uma atividade individual;
+- getAllHasCloudProductDevices(...) — dispositivos com produto cloud.
+
+**Impacto na hipótese de trabalho:** deixa de ser correto tratar a stack como irrelevante para a MC210 apenas por ser partilhada com Tapo/Kasa. O APK inclui explicitamente MER_CAMERA na descoberta de dispositivos com produto cloud. Contudo, isto ainda não prova que o modelo MC210 concreto seja elegível, que a conta do utilizador tenha um produto/trial ativo, nem que as gravações de deteção presentes em Reprodução sejam as mesmas atividades/vídeos desta stack. O utilizador não pretende uma subscrição; por isso, qualquer dependência de entitlement pago pode inviabilizar esta via.
+
+**Download continua por demonstrar:** os métodos identificados permitem consultar listas de vídeos e atividades, mas ainda não foi localizada uma operação que transfira o conteúdo integral para um ficheiro local. A interface Retrofit CloudVideoApiV2 não foi corretamente auditada na execução anterior porque o extrator tentou chamar get_annotations() diretamente em EncodedMethod, método inexistente no Androguard 4.1.3. Esta falha foi corrigida no workflow para percorrer ANNOTATIONS_DIRECTORY_ITEM e associar MethodAnnotation aos métodos; commit 3146de1b1586720dd07c1f4748793e403c4e49f3. A execução 50141620782 recolhe agora as anotações HTTP reais; aguardar o artefacto antes de fixar paths/verbos.
+
+**Conclusão revista:** a stack CloudVideo é potencialmente aplicável a câmaras MERCUSYS com produto cloud elegível, mas não está provado que forneça o download local pretendido nem que a MC210 do utilizador tenha entitlement. Manter esta via em investigação, em paralelo com o mecanismo independente de gravações locais/SD e RPC da câmara. A baseline 0.6.0 permanece intocada.
