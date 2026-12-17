@@ -1,0 +1,159 @@
+name: MC210 camera recording and remote-download audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-camera-recording-download-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f com.mercusys.halo.apkm
+          if grep -aq "version https://git-lfs.github.com/spec/v1" com.mercusys.halo.apkm; then
+            echo "::error::Git LFS pointer, not APKM binary"
+            exit 1
+          fi
+          echo "APKM bytes: $(stat -c '%s' com.mercusys.halo.apkm)"
+          echo "APKM SHA-256: $(sha256sum com.mercusys.halo.apkm | awk '{print $1}')"
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              bad = z.testzip()
+              if bad: raise SystemExit(f"APKM ZIP integrity error: {bad}")
+              base = next((n for n in z.namelist() if Path(n).name.lower() == "base.apk"), None)
+              if not base: raise SystemExit("base.apk missing")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              bad = z.testzip()
+              if bad: raise SystemExit(f"base.apk ZIP integrity error: {bad}")
+              names = [n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              if not names: raise SystemExit("No DEX files")
+              for n in names: Path("work", Path(n).name).write_bytes(z.read(n))
+          print("DEX count:", len(names))
+          PY
+
+      - name: Install pinned DEX analysis dependency
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Extract recording, playback, capability and download call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json, re
+
+          exact_classes = [
+              "Lcom/tplink/libtapocameranetwork/model/CameraComponent;",
+              "Lcom/tplink/libtapocameranetwork/model/ComponentType;",
+              "Lcom/tplink/libtapocameranetwork/model/Method;",
+              "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;",
+              "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackMainViewModel;",
+              "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;",
+              "Lcom/tplink/libtapocameraapi/repo/CameraSettingRepository;",
+              "Lcom/tplink/libmediaapi/init/TPMediaKit;",
+              "Lcom/tplink/libmediaapi/init/apicallback/MediaCallBack;",
+              "Lcom/tplink/iot/viewmodel/ipcamera/onboardingv2/CameraOnBoardingViewModel;",
+              "Lfr0/w4;",
+              "Lcom/tplink/iot/adapter/feedback/DeviceTypeListAdapter;",
+          ]
+          class_patterns = [
+              r"Lcom/tplink/camera/tmp/.*(Playback|Record|Download|Clip|Video).*;",
+              r"Lcom/tplink/libtapocameraapi/.*(Playback|Record|Download|Video|Camera.*Repository).*;",
+              r"Lcom/tplink/libtapocameranetwork/.*(Playback|Record|Download|Video).*;",
+          ]
+          needles = [
+              "isSupportRemoteRecordDownload", "isSupportRecordDownload",
+              "RECORD_DOWNLOAD", "recordDownload", "recordDownloadOccupy",
+              "searchVideoOfDay", "searchDateWithVideo", "searchDetectionList",
+              "searchVideoWithUTC", "getDeviceListWithVideoRange",
+              "searchVideoWithFilter", "download", "playback",
+              "GrowthRecordDownloadViewModel", "CameraClipItemViewModel",
+              "CameraSettingRepository", "TPCameraDeviceContext",
+          ]
+
+          records = []
+          for dex_path in sorted(Path("work").glob("classes*.dex")):
+              dex = DEX(dex_path.read_bytes())
+              for cls in dex.get_classes():
+                  cn = cls.get_name()
+                  class_match = cn in exact_classes or any(re.search(p, cn) for p in class_patterns)
+                  for method in cls.get_methods():
+                      code = method.get_code()
+                      if code is None: continue
+                      insns = []
+                      off = 0
+                      for ins in code.get_bc().get_instructions():
+                          out = ins.get_output()
+                          insns.append({"offset":off,"opcode":ins.get_name(),"output":out})
+                          off += ins.get_length()
+                      key = cn + "->" + method.get_name() + method.get_descriptor()
+                      hay = cn + " " + method.get_name() + " " + " ".join(x["output"] for x in insns)
+                      hits = [n for n in needles if n.lower() in hay.lower()]
+                      records.append({
+                          "dex":dex_path.name,"key":key,"class":cn,
+                          "method":method.get_name(),"descriptor":method.get_descriptor(),
+                          "class_match":class_match,"hits":hits,"instructions":insns
+                      })
+
+          # Include complete target-class implementations and every method that
+          # invokes any method belonging to one of those classes.
+          target_classes = {r["class"] for r in records if r["class_match"]}
+          target_method_names = {r["method"] for r in records if r["class_match"]}
+          selected = []
+          for r in records:
+              body = " ".join(x["output"] for x in r["instructions"])
+              is_target = r["class_match"]
+              is_caller = any((" " + c + "->") in body for c in target_classes)
+              is_string_hit = bool(r["hits"])
+              if is_target or is_caller or is_string_hit:
+                  selected.append(r)
+
+          lines = [
+              "MERCUSYS 2.4.931 — camera recording / playback / remote-download audit",
+              "Static DEX evidence only. A capability flag or method name does not prove a cloud endpoint or successful remote transfer.",
+              "",
+              "TARGET CLASSES: " + str(len(target_classes)),
+              "SELECTED METHODS: " + str(len(selected)),
+              "",
+          ]
+          for r in selected:
+              lines += ["### " + r["dex"] + " " + r["key"] + (" [TARGET CLASS]" if r["class_match"] else " [CALLER/STRING HIT]")]
+              if r["hits"]: lines.append("HITS: " + ", ".join(r["hits"]))
+              lines += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["instructions"]]
+              lines.append("")
+
+          Path("output/camera-recording-download-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          compact = [{k:v for k,v in r.items() if k != "instructions"} for r in selected]
+          Path("output/camera-recording-download-index.json").write_text(json.dumps(compact,indent=2,ensure_ascii=False),encoding="utf-8")
+          print("\n".join(lines[:500]))
+          print("Selected methods:",len(selected),"target classes:",len(target_classes))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-camera-recording-download-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
