@@ -442,6 +442,27 @@ Assim, fica provado que as chaves utilizadas pelo cliente AccountV2Api são as q
 
 **Configuração de ambientes:** `k0.j()` configura a instância `lt/a` mantida em `k0.h` com host e pares de credenciais específicos por ambiente. A existência desta configuração não basta, por si só, para provar que é a mesma instância entregue a `lt/b`. Não reproduzir nem publicar os literais de chave.
 
+### 12.18 Resultado decisivo: identidade da instância lt/a — confirmada
+
+O artefacto `17140781445` (run `50104729231`) contém 11 contextos de construção/injeção. A análise dos call sites demonstra a ligação direta:
+- `com/tplink/mercusys/component/core/lifecycle/k0` implementa `b81/a$a`.
+- O método `k0.b()` devolve diretamente o campo `k0.h`, do tipo `lt/a`.
+- `b81/a` chama `b81/a$a.b()` e passa o objeto devolvido ao construtor `lt/b(TCAccountBean, lt/a)`.
+- O construtor de `lt/b` guarda essa referência em `lt/b.c` e passa a mesma referência a `ot/a.<init>(lt/a)`; `ot/a` fornece depois AccessKey/SecretKey à fábrica `pt/u` e ao signer `pt/r`.
+
+**Conclusão:** a instância `lt/a` criada/configurada por `k0.u(Context)` e preenchida por `k0.j()` é a instância efetivamente fornecida ao cliente Retrofit de conta através do provider `b81/a$a`. Deixa de ser necessário inferir essa identidade por semelhança de valores.
+
+A classe `k0` também implementa `c()`, que constrói um `TCAccountBean` com credenciais-placeholder de teste. Não confundir esse objeto inicial de contexto com as credenciais reais introduzidas pelo utilizador durante o login; o papel e ciclo de vida desse bean serão esclarecidos ao inspecionar `b81/a` e `TCAccountRepository`.
+
+### 12.19 Próxima auditoria: fábrica do contexto e repositório de conta
+
+O workflow foi expandido no commit `76f45668f8b1b2086b3ccadc68f0e02a0bda47cd` para recolher:
+- `b81/a.smali` e `vq1/a.smali`;
+- classes cujo nome ou metadata Smali identifique `TCAccountRepository`;
+- todos os call sites de `b81/a`, `b81/a$a`, `vq1/a` e `vq1/a$a`.
+
+O objetivo é identificar a forma como o contexto de conta é registado, atualizado após login e entregue ao repositório, e separar inequivocamente o bean-placeholder do estado de sessão real. Aguardar e analisar a execução correspondente antes de alterar a implementação da POC.
+
 ### 12.17 Auditoria adicional: call sites de construção/injeção
 
 O workflow foi atualizado no commit `a93f2764e8e0f48404e5a78f2b5da3e1122ef0e9` para:
