@@ -76,6 +76,10 @@ jobs:
             "hr1_b": "hr1/b.smali",
             "account_context_factory": "b81/a.smali",
             "account_context_provider": "vq1/a.smali",
+            "device_v2_api": "com/tplink/cloud/api/DeviceV2Api.smali",
+            "device_v2_repository": "com/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository.smali",
+            "device_v2_result": "com/tplink/cloud/bean/device/result/DeviceListResult.smali",
+            "device_v2_params": "com/tplink/cloud/bean/device/params/DeviceListParams.smali",
           }
           found={}
           for key, rel in targets.items():
@@ -143,6 +147,35 @@ jobs:
               json.dumps(provider_hits,indent=2),encoding="utf-8")
           print("TCAccountRepository classes:",len(repo_classes))
           print("Account context provider references:",len(provider_hits))
+          # Include exact AccountV2 repository implementation and focused method blocks.
+          exact_repo=Path("work/decoded/smali_classes4/com/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository.smali")
+          if exact_repo.exists():
+              body=exact_repo.read_text(errors="replace")
+              Path("output/tc-account-repository-v2.smali.txt").write_text(redact(body),encoding="utf-8")
+              # Extract method blocks that call AccountV2Api endpoints.
+              lines=body.splitlines(); blocks=[]; i=0
+              while i<len(lines):
+                  if lines[i].startswith(".method"):
+                      j=i+1
+                      while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+                      block="\\n".join(lines[i:min(j+1,len(lines))])
+                      if "AccountV2Api;" in block or "loginByAccount" in block or "getAccountStatusAndUrl" in block:
+                          blocks.append(redact(block))
+                      i=j
+                  i+=1
+              Path("output/tc-account-repository-v2-accountv2-methods.txt").write_text(
+                  "\\n\\n".join(blocks),encoding="utf-8")
+              print("AccountV2 repository endpoint methods:",len(blocks))
+          # Save target API/repository classes if present.
+          for rel in (
+              "smali_classes4/com/tplink/cloud/api/DeviceV2Api.smali",
+              "smali_classes4/com/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository.smali",
+          ):
+              p=Path("work/decoded")/rel
+              if p.exists():
+                  out=Path("output")/("device-"+p.name+".txt")
+                  out.write_text(redact(p.read_text(errors="replace")),encoding="utf-8")
+                  print("Collected",rel)
           # Extract the two Retrofit method blocks with all adjacent annotations.
           api=found["AccountV2Api"].splitlines()
           blocks=[]
