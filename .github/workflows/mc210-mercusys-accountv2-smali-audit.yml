@@ -58,7 +58,7 @@ jobs:
           targets={
             "AccountV2Api": "com/tplink/cloud/api/AccountV2Api.smali",
             "lt_a": "lt/a.smali",
-            "Lot_a": "lot/a.smali",
+            "ot_a": "ot/a.smali",
             "lt_b": "lt/b.smali",
             "retrofit_annotation_o": "u32/o.smali",
             "retrofit_annotation_k": "u32/k.smali",
