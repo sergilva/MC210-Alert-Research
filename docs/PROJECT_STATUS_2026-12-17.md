@@ -980,3 +980,23 @@ A auditoria também encontrou `Lqz0/fh.d(...)`, que instancia outro `Lpt/r` com 
 - Não se devem incluir AccessKey/SecretKey em logs, documentação, artefactos ou commits públicos. A comparação deve produzir apenas um resultado booleano e, se necessário, hashes não reversíveis calculados localmente.
 
 **Estado:** a cadeia Retrofit → OkHttp → signer → fornecedor de chaves para AccountV2 está confirmada por análise estática. Continua por provar no dispositivo que o par/configuração reproduzidos na nossa app são aceites pelo endpoint MERCUSYS. Não foi efectuado login real nem pedido autenticado com credenciais do utilizador. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
+
+### 12.40 Comparação local do par estático 0.11.0 com os perfis MERCUSYS
+
+Foi feita uma comparação local, sem imprimir os valores, entre as constantes `ACCESS_KEY`/`SECRET_KEY` de `TPLinkCloudTransport.java` e os pares configurados no método `k0.j()` do APK oficial:
+
+- As duas constantes da nossa implementação coincidem exactamente com o par do ramo de produção MERCUSYS definido em `k0.j()`.
+- Não coincidem com o par alternativo configurado no ramo beta/teste.
+- Também não coincidem com nenhum dos pares devolvidos por `Lyw0/a.d()`/`Lyw0/a.e()`, pertencentes ao factory `Lqz0/fh` que cria `CloudAccessApi`.
+- A comparação foi feita sem colocar os valores em output, documentação ou logs.
+
+**Selecção de ambiente observada no APK:**
+
+- `k0.j()` consulta `se1/a.a()`.
+- Quando o resultado é verdadeiro, configura o gateway NBU de produção e o par de produção que coincide com a nossa implementação.
+- Quando é falso, configura o gateway beta `n-aps1-beta-wap-gw.i.mercusyscloud.com` e outro par de assinatura.
+- A flag é lida da preferência `MERCUSYS_TEST_ENVIRONMENT`, com valor por omissão vazio. O método `se1/a$a.c()` que transforma essa preferência no booleano ainda não foi incluído no corpo integral recuperado nesta auditoria; por isso, não assumir sem essa leitura que vazio significa produção, embora seja a interpretação provável do desenho do código.
+
+**Conclusão revista:** a hipótese de que a 0.11.0 tenha copiado por engano o par de `Lyw0/a` fica afastada. O par estático actual corresponde ao perfil MERCUSYS de produção encontrado em `k0.j()`. A configuração beta é distinta e não deve ser seleccionada para a conta normal sem evidência de que a app oficial esteja em ambiente de teste.
+
+**Ainda necessário antes de aceitar o login:** (i) recuperar `se1/a$a.c()` e confirmar a semântica da flag; (ii) confirmar que a configuração de URL/region e os parâmetros de cliente da nossa app reproduzem a cadeia oficial; (iii) confirmar que o endpoint inicial `getAccountStatusAndUrl` e o redireccionamento `appServerUrlV2` funcionam com este perfil; (iv) fazer um teste real com credenciais introduzidas localmente pelo utilizador, sem as persistir em GitHub/artefactos/logs. A comparação de chaves é evidência estática, não prova de autenticação bem-sucedida.
