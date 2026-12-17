@@ -100,6 +100,24 @@ jobs:
                       hits.append({"file":str(p.relative_to(Path("work/decoded"))),
                                    "line":i+1,"context":redact("\n".join(lines[lo:hi]))})
           Path("output/lt-a-key-setter-call-sites.json").write_text(json.dumps(hits,indent=2),encoding="utf-8")
+          # Trace construction/injection of the exact lt/a instance passed into lt/b,
+          # which constructs ot/a and therefore the AccountV2Api Retrofit client.
+          construction_needles=(
+              "Llt/b;-><init>(Lcom/tplink/cloud/context/TCAccountBean;Llt/a;)V",
+              "Llt/a;-><init>()V",
+              "Lcom/tplink/libbaseui/base/core/AppContext;->l(Landroid/app/Application;Llt/b;)V",
+          )
+          construction_hits=[]
+          for p in files:
+              lines=p.read_text(errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if any(n in line for n in construction_needles):
+                      lo=max(0,i-24); hi=min(len(lines),i+12)
+                      construction_hits.append({"file":str(p.relative_to(Path("work/decoded"))),
+                          "line":i+1,"context":redact("\\n".join(lines[lo:hi]))})
+          Path("output/cloud-config-construction-call-sites.json").write_text(
+              json.dumps(construction_hits,indent=2),encoding="utf-8")
+          print("Cloud config construction/injection call sites:",len(construction_hits))
           # Extract the two Retrofit method blocks with all adjacent annotations.
           api=found["AccountV2Api"].splitlines()
           blocks=[]
@@ -134,7 +152,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          curl -fsS -X DELETE \
+          code=$(curl -sS -o /tmp/delete-artifact-response.json -w "%{http_code}" -X DELETE \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17137388988
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/17137388988)
+          if [[ "$code" == "204" || "$code" == "404" ]]; then
+            echo "Old artifact cleanup accepted (HTTP $code; deleted or already absent)."
+          else
+            cat /tmp/delete-artifact-response.json
+            echo "Unexpected artifact cleanup HTTP status: $code"
+            exit 1
+          fi
