@@ -390,3 +390,43 @@ Execução automática após o commit: run 50099209637, inicialmente queued. Lin
 A primeira execução da auditoria smali (run 50099209637, job 154466020871) falhou após a validação do APKM. Causa exata: a invocação inicial de Apktool usava a opção `-s` (`--no-src`), que copia os DEX sem os desassemblar em ficheiros smali; por isso, a pesquisa não encontrou nenhuma classe smali. Não foi uma falha de integridade do APKM nem de Apktool.
 
 O workflow foi corrigido no commit 335b543010fd69e9d5b883558e8aa4de69e4be61, removendo `-s` para produzir os ficheiros smali. A segunda execução foi criada automaticamente: run 50099455027, job 154466881785; estava queued na última consulta. Aguardar o resultado antes de considerar resolvida a extração das anotações ou dos call sites.
+
+
+## Atualização — 2026-12-17 (auditoria smali nº 2, redação de segredos e call sites)
+
+A segunda execução do workflow `.github/workflows/mc210-mercusys-accountv2-smali-audit.yml` terminou com sucesso:
+- Run: `50101140656`; job: `154472782042`.
+- Commit analisado: `58cedea80d904a967f845fb542e77eb80d13c475`.
+- As etapas de validação do APKM, desassemblagem Apktool, criação do artefacto e remoção do artefacto anterior terminaram com `success`.
+- Novo artefacto: `mc210-accountv2-smali-key-trace`, ID `17138357279`, tamanho 36 777 bytes, SHA-256 `a2360d924932baa90fd75513d862281b5a46457358757f5f273df1b56a9a982e`.
+- O artefacto antigo com literais não ocultados, ID `17137388988`, foi removido: a etapa de remoção terminou com sucesso e a consulta posterior à execução anterior já não devolveu artefactos.
+- Foi verificado localmente o ZIP novo: as cadeias hexadecimais de 32 caracteres foram ocultadas; não foram encontradas ocorrências residuais desse padrão nos ficheiros do artefacto. Não reproduzir os valores ocultados.
+
+### 12.13 Anotações Retrofit dos dois endpoints
+
+O Smali desassemblado confirma diretamente:
+- `AccountV2Api.getAccountStatusAndUrl(AccountStatusAndUrlParams)`: path `/api/v2/account/getAccountStatusAndUrl`, parâmetro anotado como body, `signature-required:true` e `token-required:false`.
+- `AccountV2Api.loginByAccount(url, LoginV2Params)`: path `{url}/api/v2/account/login`, primeiro parâmetro anotado como path `url`, segundo como body, `signature-required:true` e `token-required:false`.
+
+A anotação que contém o path é `Lu32/o`; a anotação de headers/flags é `Lu32/k`; `Lu32/a` marca o body e `Lu32/s` marca o parâmetro path. **O verbo HTTP ainda não foi formalmente identificado**, porque falta recolher a definição da anotação `u32/o` e confirmar a sua meta-anotação Retrofit. Não inferir POST apenas pelo nome/path.
+
+### 12.14 Call sites que escrevem AccessKey/SecretKey em lt/a
+
+O relatório compacto contém oito ocorrências de chamadas aos setters:
+- `AppContext$CloudEnvironmentInitTask`: duas chamadas que copiam os valores devolvidos por outra instância de `lt/a` para a instância de destino. É uma cópia de configuração, não a origem primária.
+- `com/tplink/mercusys/component/core/lifecycle/k0`: dois ramos de inicialização em `k0.j()`; cada ramo escreve um par de constantes diretamente nos campos através de `lt/a.x(String)` e `lt/a.O(String)`. Os valores estão ocultados. A seleção do ramo depende de `se1/a.a()`. Isto confirma uma configuração hardcoded por ambiente no código de lifecycle, mas ainda não prova que a instância `lt/a` escrita por `k0` seja a mesma configuração `ot/a` fornecida à fábrica do `AccountV2Api`.
+- `hr1/n`: copia os valores de `hr1/b.a()` e `hr1/b.j()` para os mesmos setters. A metadata Kotlin de `hr1/b` identifica os campos do objeto como `accessKey` e `secret`, e a classe tem origem `PackageUpdateContext.kt`. Este caminho pertence a contexto de atualização/TPRN e não deve ser assumido como fornecedor das chaves do cliente de conta.
+
+A distinção essencial mantém-se: os setters pertencem a `lt/a`, mas a fábrica do `AccountV2Api` recebe uma instância de configuração do tipo `ot/a` (`kt/a.<init>(ot/a)`), que implementa `pt/u$a`. É necessário ler a classe `ot/a` e seguir o modo como obtém AccessKey/SecretKey e como é construída/injetada em `lt/b.m()`. A auditoria anterior não recolheu essa classe por erro no caminho do ficheiro (o descriptor `Lot/a` corresponde ao caminho Smali `ot/a.smali`, não `lot/a.smali`).
+
+### 12.15 Próxima auditoria dirigida
+
+O workflow foi expandido no branch de autenticação para recolher:
+- `ot/a.smali` — implementação efetiva de `pt/u$a` usada pela fábrica do cliente de conta;
+- `lt/b.smali` — fornecedor/injetor que devolve `kt/a`;
+- `u32/o.smali`, `u32/k.smali`, `u32/a.smali`, `u32/s.smali` — definições das anotações Retrofit;
+- `AppContext.smali` e as classes já recolhidas de configuração/lifecycle.
+
+Commits da expansão: `921c96c89a5739fe849c13d7c4edc792fd7b699d`, `e51fa3e23cf67e5ff1f8e7db25d3f4af1e931fe0` e `bf2a081877409a56f397a5b16b1db40c201296d4`. A execução correspondente ainda não foi localizada na consulta de runs associadas a estes commits; confirmar se o push iniciou o workflow ou acionar uma nova execução antes de considerar esta auditoria feita.
+
+**Estado rigoroso:** estão confirmados estaticamente o signer HMAC instalado no cliente Retrofit de conta, os paths/flags dos dois endpoints e os locais que escrevem os campos de configuração. Continua por fechar a ligação entre a configuração concreta `ot/a` e a origem dos valores usados no cliente de conta. Não testar credenciais com o perfil hardcoded da POC 0.11.0 nem afirmar que o login cloud funciona.
