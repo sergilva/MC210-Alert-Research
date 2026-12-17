@@ -564,3 +564,29 @@ O artefacto `mc210-mercusys-login-callgraph-audit` foi descarregado e validado:
 **Nova auditoria dirigida:** foi criado o workflow `.github/workflows/mc210-camera-recording-download-audit.yml` no commit `b36feda5a9029edef740f2455bd84c1ca9bb05bd`, para recolher as implementações completas de playback, componentes, APIs de media, repositórios de câmara e call sites. O workflow iniciou no run `50122050750`; a etapa de análise dos DEX estava ainda em execução na última consulta. O workflow de auditoria anterior foi ajustado no commit `6981fd03e63a44ce91eca1c039fa279e8c604a38` para também ser acionado quando o novo workflow é alterado.
 
 **Estado rigoroso:** a auditoria explica o significado da capacidade `RECORD_DOWNLOAD` e elimina dois falsos caminhos (worker de onboarding e Growth Record). Ainda não há evidência de uma operação de pesquisa de gravações cloud ou de uma transferência remota aplicável à MC210. A baseline 0.6.0 permanece intocada.
+
+
+### 12.24 Auditoria de playback e vídeo cloud — run 50122050750
+
+O artefacto `mc210-camera-recording-download-audit` foi descarregado e validado:
+- run `50122050750`, conclusão `success`;
+- artefacto ID `17146913850`;
+- tamanho 6 755 858 bytes; SHA-256 `23a5676160802c906e0c02ccce8c33e4a71366158fca0f90d5874974f02e39d2`;
+- ZIP íntegro; contém o índice JSON e a listagem integral de instruções Smali.
+
+**Descoberta importante:** o APK inclui uma stack dedicada a vídeo cloud, distinta dos repositórios de playback da câmara:
+- `com.tplink.libiotcloud.repository.CloudVideoRepository`;
+- `com.tplink.libiotcloud.api.CloudVideoApiV2`;
+- `CloudNewVideoViewModel` e `CloudVideoViewModel`;
+- DTOs `ListActivitiesParams`, `ListActivitiesParamsByDate`, `ActivitiesResponse`, `Activity`, `Event`, `VideoBean` e `CloudVideoV2`;
+- camada `CloudVideoMediaAPI`.
+
+O código de `CloudNewVideoViewModel` demonstra que o modelo consulta dispositivos cloud e atividades, pagina listas de atividades e trabalha com timestamps e objetos de vídeo. Por exemplo, o método `l8(ActivitiesResponse, ListActivitiesParams, String)` percorre `ActivitiesResponse.listing`, compara `Activity.id` com um UUID alvo e, se necessário, usa o timestamp do último evento para atualizar `endTime`, define `from = "0-0"` e pede mais atividades a `CloudVideoRepository.p1(ListActivitiesParams)`. O método paralelo `m8` faz uma operação equivalente com `ListActivitiesParamsByDate`.
+
+O método `CloudVideoRepository.Q2(String)` chama `CloudVideoApiV2.getCloudVideoDevices(String)`. Isto confirma uma interface API cloud específica, mas ainda não revela os paths HTTP, os parâmetros de autenticação, o método que lista atividades nem qualquer operação de transferência do ficheiro.
+
+**Limitação crítica de aplicabilidade:** os nomes internos dos fluxos incluem explicitamente variantes Tapo e Kasa (por exemplo, logs `loadMoreVideoListUtilTargetUuidForTapo/Kasa`). A presença destas classes na APK MERCUSYS não prova que o produto MC210 tenha acesso a este serviço cloud, que a conta do utilizador tenha subscrição/armazenamento cloud, nem que as gravações de deteção vistas em Reprodução usem esta stack. Não assumir que esta é a solução pretendida.
+
+**Próxima recolha:** o workflow foi alargado no commit `79eb4c4649f40a28de74db468b703f33cbc44055` para incluir as implementações completas de `CloudVideoRepository`, `CloudVideoApiV2`, DTOs cloud, classes de vídeo/media e call sites. Run `50125513814` foi iniciado para esta expansão; aguardar o resultado e confirmar se a API cloud é aplicável ao tipo/modelo MERCUSYS e se existe um fluxo de download de clips de eventos sem subscrição.
+
+**Estado rigoroso:** identificámos a stack cloud genérica e uma operação de consulta de dispositivos cloud. Ainda não identificámos um endpoint de pesquisa/download aplicável à MC210 nem demonstrámos transferência de vídeo cloud. A baseline 0.6.0 permanece intocada.
