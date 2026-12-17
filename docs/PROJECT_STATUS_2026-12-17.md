@@ -542,3 +542,25 @@ O workflow foi expandido no branch de autenticação para recolher:
 Commits da expansão: `921c96c89a5739fe849c13d7c4edc792fd7b699d`, `e51fa3e23cf67e5ff1f8e7db25d3f4af1e931fe0` e `bf2a081877409a56f397a5b16b1db40c201296d4`. A execução correspondente ainda não foi localizada na consulta de runs associadas a estes commits; confirmar se o push iniciou o workflow ou acionar uma nova execução antes de considerar esta auditoria feita.
 
 **Estado rigoroso:** estão confirmados estaticamente o signer HMAC instalado no cliente Retrofit de conta, os paths/flags dos dois endpoints e os locais que escrevem os campos de configuração. Continua por fechar a ligação entre a configuração concreta `ot/a` e a origem dos valores usados no cliente de conta. Não testar credenciais com o perfil hardcoded da POC 0.11.0 nem afirmar que o login cloud funciona.
+
+
+### 12.23 Auditoria de capacidades de gravação e pistas de download — run 50110356274
+
+O artefacto `mc210-mercusys-login-callgraph-audit` foi descarregado e validado:
+- run `50110356274`, conclusão `success`;
+- artefacto ID `17148225202`;
+- ZIP íntegro; SHA-256 `4360aa0e42b116289aa36a5d94a2cd7a5217c509816cd693e78892c4d5562c8f`.
+
+**Descoberta MERCUSYS — filtro de tipos:** `pd1/a.<clinit>()` constrói listas distintas conforme a flag estática `pd1/a.i`. Quando a flag está ativa, as listas incluem `MER_CAMERA` e `MER_DOORBELL` (e, condicionalmente, `MER_CHIME`). O método `pd1/a.a()` devolve a lista MERCUSYS. Isto confirma o ramo de código que permite incluir câmaras MERCUSYS na pesquisa paginada, mas não permite concluir que a flag está ativa em runtime nem que a lista efetivamente devolvida ao método público de descoberta é esta; faltam os locais que inicializam/alteram a flag e o encadeamento de chamadas até `TCDeviceRepository`.
+
+**Falso positivo esclarecido — `fr0/w4`:** o seu `call()` chama apenas `CameraOnBoardingViewModel.C4()`. Este método grava uma preferência booleana em `SP` e emite uma mensagem de log que descreve a ativação do novo onboarding para câmaras com suporte a download remoto. Não executa transferência de vídeo. A hipótese anterior de que o worker fazia download fica rejeitada.
+
+**Significado de `isSupportRemoteRecordDownload()`:** `CameraComponent.isSupportRemoteRecordDownload()` obtém a versão do componente `RECORD_DOWNLOAD` e devolve verdadeiro apenas quando essa versão é pelo menos 2. É um teste de capacidade anunciado pelo dispositivo, não uma API de transferência nem prova de que o conteúdo esteja alojado na cloud. `isSupportRecordDownload()` apenas verifica a presença do componente. O `PlaybackMainViewModel` usa esta última condição para controlar opções de download na interface de reprodução; não foi demonstrado que essas opções descarreguem gravações cloud.
+
+**Falso positivo adicional — GrowthRecord:** a classe `GrowthRecordDownloadViewModel` contém métodos de download e partilha, mas pertence ao subsistema de Growth Record. Não há evidência nesta auditoria de que seja o mecanismo de exportação das gravações de deteção da MC210. Não reutilizar esta classe como prova ou implementação do download pretendido.
+
+**Métodos de pesquisa de vídeo:** as strings `searchVideoOfDay`, `searchDateWithVideo`, `searchDetectionList`, `searchVideoWithUTC` e `getDeviceListWithVideoRange` só foram localizadas na inicialização da enum `com.tplink.libtapocameranetwork.model.Method` no artefacto. Não foi encontrado um call site de invocação nesta auditoria. Permanecem apenas nomes de métodos/RPC candidatos; não os tratar como endpoints REST nem como prova de disponibilidade cloud.
+
+**Nova auditoria dirigida:** foi criado o workflow `.github/workflows/mc210-camera-recording-download-audit.yml` no commit `b36feda5a9029edef740f2455bd84c1ca9bb05bd`, para recolher as implementações completas de playback, componentes, APIs de media, repositórios de câmara e call sites. O workflow iniciou no run `50122050750`; a etapa de análise dos DEX estava ainda em execução na última consulta. O workflow de auditoria anterior foi ajustado no commit `6981fd03e63a44ce91eca1c039fa279e8c604a38` para também ser acionado quando o novo workflow é alterado.
+
+**Estado rigoroso:** a auditoria explica o significado da capacidade `RECORD_DOWNLOAD` e elimina dois falsos caminhos (worker de onboarding e Growth Record). Ainda não há evidência de uma operação de pesquisa de gravações cloud ou de uma transferência remota aplicável à MC210. A baseline 0.6.0 permanece intocada.
