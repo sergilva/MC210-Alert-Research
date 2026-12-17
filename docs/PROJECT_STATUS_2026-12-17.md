@@ -480,6 +480,15 @@ O artefacto `17140223358` (run `50106873409`) permitiu fechar a distinção entr
 
 Os parâmetros `terminalName` e `terminalMeta` são gerados por utilitários da própria aplicação (`Utils.x.j()` e `Utils.x.i()`); não devem ser substituídos por valores inventados. `appType` é o valor já confirmado `Mercusys_Halo_Android`.
 
+**Transição explícita após login — call site adicional observado:** em `com.tplink.mercusys.component.account.login.viewmodel.LoginViewModel.k2(TCAccountBean)`, a aplicação:
+1. obtém o contexto ativo através de `b81/a.i()`;
+2. remove a entrada antiga da cache por username com `b81/a.n(username)`;
+3. fecha o contexto anterior através de `lt/b.e()`;
+4. cria/recupera o contexto da conta autenticada com `b81/a.d(accountBean)`;
+5. usa esse novo `lt/b` para reconstruir os repositórios de protocolo e rede.
+
+Isto fecha o ciclo de troca do contexto placeholder para o contexto associado à conta autenticada. O token/refresh token devolvido pelo login é colocado no `TCAccountBean` antes desta transição, mas a sequência completa de persistência em `SP` e o ponto exato que invoca `k2` devem ser confirmados no artefacto dirigido antes de implementar o armazenamento local.
+
 ### 12.21 Próximo passo
 
 O workflow foi expandido no commit `5541d6eaed41fb9b0f0bf755a6e9e03830a6fc05` para recolher o repositório V2 e métodos AccountV2 dirigidos, bem como procurar as classes de API/repositório de dispositivos. A execução correspondente deve ser validada e o resultado inspecionado antes de considerar concluída a auditoria de login.
