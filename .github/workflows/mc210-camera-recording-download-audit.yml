@@ -243,6 +243,40 @@ jobs:
           print("Selected methods:",len(selected),"target classes:",len(target_classes))
           PY
 
+      - name: Inventory native media libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, hashlib, json
+          from pathlib import Path
+          apkm = Path("com.mercusys.halo.apkm")
+          out = []
+          with zipfile.ZipFile(apkm) as outer:
+              for name in outer.namelist():
+                  if not name.lower().endswith(".apk"):
+                      continue
+                  data = outer.read(name)
+                  try:
+                      with zipfile.ZipFile(__import__("io").BytesIO(data)) as apk:
+                          for item in apk.infolist():
+                              if item.filename.startswith("lib/") and item.filename.endswith(".so"):
+                                  blob = apk.read(item.filename)
+                                  out.append({
+                                      "apk": name, "path": item.filename,
+                                      "size": len(blob),
+                                      "sha256": hashlib.sha256(blob).hexdigest()
+                                  })
+                  except zipfile.BadZipFile:
+                      pass
+          Path("output/native-media-libraries.json").write_text(
+              json.dumps(out, indent=2), encoding="utf-8")
+          lines = ["Native libraries bundled in APKM: " + str(len(out))]
+          lines += [f'{x["apk"]} | {x["path"]} | {x["size"]} bytes | sha256={x["sha256"]}' for x in out]
+          Path("output/native-media-libraries.txt").write_text("\n".join(lines)+"\n", encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-camera-recording-download-audit
