@@ -1425,3 +1425,40 @@ Para aprofundar esta cadeia, foi alargado o workflow `.github/workflows/mc210-ca
 ### Decisão / próximo passo
 - A próxima auditoria deve recolher parameter annotations do DEX para os métodos das duas interfaces, seguir as lambdas `AppUrlRepository$a` e `AppUrlRepository$b`, e identificar como `IoTWebServiceIdParams` é preenchido.
 - Depois, implementar apenas uma acção Android read-only que consulte catálogo CloudVideo/produtos/datas e apresente contagens e estados sanitizados. Preservar login validado e baseline funcional 0.6.0; não chamar trial, compra, cancelamento, eliminação ou alteração de dispositivos.
+
+
+## 12.55 — parameter annotations Retrofit CloudVideo descodificadas (2026-12-18)
+
+### Execução corrigida e artefacto
+- Commit do workflow: `3353f5e3ee87b2e8dd2e17cac2ab0d9895488474` (`Fix CloudVideo parameter annotation method lookup`).
+- Run `50285706336`: conclusão `success`; as etapas de inspecção e de descodificação das parameter annotations passaram.
+- Artefacto `mc210-cloudvideo-decoded-parameter-refs`, ID `17219994643`, 3392 bytes; digest SHA-256 `4ed7e8b92873b2bbcaccdfb731dd93c59a87756c64fdab098db32354ebe5309b`.
+- ZIP descarregado e validado: `testzip=None`; JSON contém 49 entradas, zero erros de descodificação.
+- O percurso DEX `ParameterAnnotation → AnnotationSetRefList → AnnotationSet → AnnotationItem` está agora operacional.
+
+### Semântica das anotações de parâmetros
+A comparação das anotações e dos valores dos parâmetros permite identificar:
+- `Lu32/s;`: parâmetro de caminho (`@Path`); o argumento inicial `url` preenche o placeholder `{url}` presente nos paths Retrofit.
+- `Lu32/t;`: parâmetro de query (`@Query`).
+- `Lu32/a;`: corpo do pedido (`@Body`).
+
+### Contratos de parâmetros V2 recuperados
+- `getCloudVideos(url, deviceId, page, pageSize, order, uuid, startTime, endTime, eventTypeFilters)`: `deviceId`, `page`, `pageSize`, `order`, `uuid`, `startTime`, `endTime` e `eventTypeFilters` são query parameters; path `/v2/videos/list`.
+- `getCloudVideoByUUID(url, deviceId, uuid)`: `deviceId` e `uuid` são query parameters; path `/v2/videos/id`; header `x-cipher-suite:2`.
+- `getRecentCloudVideo(url, deviceId, pageSize, order)`: os três últimos argumentos são query parameters; path `/v2/videos/recent`; header `x-cipher-suite:2`.
+- `getCloudVideoDevices(url, deviceTypeFilters)`: overload com `deviceTypeFilters` como query parameter; path `/v2/videos/devices`. Existe também overload sem filtro.
+- `getAllHasCloudProductDevices(url, accountId, page, pageSize, deviceTypeFilters)`: os quatro últimos argumentos são query parameters; path `/v2/device/packages/byAccount`.
+- `getActivityCenterListV2(url, ListActivitiesParams)`: segundo argumento é `@Body); path `/v2/activities/listActivities`; header `x-cipher-suite:2`.
+- `getCloudListByDateStringV2(url, ListActivitiesParamsByDate)`: segundo argumento é `@Body`; path `/v2/activities/listActivitiesByDate`; header `x-cipher-suite:2`.
+- `getVideoDateListNew(url, ListTimestampsRequest)`: segundo argumento é `@Body`; path `/v1/activities/listTimestamps`.
+- `retrieveOneActivityV2(url, Activity)`: segundo argumento é `@Body`; path `/v2/activities/retrieveActivity`; header `x-cipher-suite:2`.
+- `getCloudProduct(url, deviceId, deviceType)`: `deviceId` e `deviceType` são query parameters; path `/v2/device/packages`.
+- `getDeviceListByOrderId(url, orderId)`: segundo argumento é parâmetro de path; path `/v2/device/packages/{orderId}`.
+
+### Correcção ao registo anterior
+- A secção 12.54 dizia que `getAllHasCloudProductDevices` não constava da interface V2. A descodificação das parameter annotations confirma que existe também na interface `CloudVideoApiV2`, com cinco argumentos e `deviceTypeFilters` como query parameter. A conclusão anterior estava incorrecta e fica substituída por esta.
+
+### Implicações e próximos passos
+- Já temos os nomes e a classificação Path/Query/Body dos parâmetros principais; deixa de ser necessário inferi-los apenas pela ordem dos argumentos.
+- Isto ainda não prova entitlement, existência de clips para a MC210, nem que os vídeos de Reprodução estejam expostos nesta API.
+- O próximo passo read-only é fechar a construção dos DTOs `ListActivitiesParams`, `ListTimestampsRequest` e `DevicesFilter`, bem como a resolução do URL de serviço e os interceptors CloudVideo. Depois disso, preparar uma sondagem real, sanitizada, no Pixel para consultar apenas dispositivos/produtos/datas. Não chamar operações de trial, compra, cancelamento, eliminação ou alteração de dispositivos.
