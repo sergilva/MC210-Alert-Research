@@ -567,3 +567,14 @@
 ### Próximo passo
 - Encerrar a investigação estática do selector. O dado que falta é runtime: presença/versão de `dualCam` na MC210 Hall e resultado efectivo da exportação SD.
 - Prioridade passa a ser o teste end-to-end da versão MC210 Alert 0.11.1 no Pixel, sem alterações de configuração da câmara/cloud.
+
+
+## 13.11 — build final 0.11.1 assinado (18-12-2026)
+
+- Build workflow: `50412610547`, **success**; commit `8f325d8fea6b6a5cd77cc8b5500b31a480efc1bc`.
+- Artefactos: Debug ID `17276828832`; Release assinado ID `17276629119`.
+- APK Release final: `app-release.apk`, 43 KB.
+- SHA-256: `8082c62c58518396612cdc00b6619679d61d676e183fa8ab68be773a979ec376`.
+- Verificação do artefacto: contém versão `0.11.1`, classe `MercusysDownloadAutomationService`, referência `DCIM/MC210/` e manifesto compilado com serviço de Acessibilidade e permissões de leitura de vídeo.
+- O build anterior `50412200194` e o build `50412259508` falharam apenas na tarefa `lintVitalAnalyzeRelease` devido a HTTP 429 do Maven Central; os respectivos APKs Debug foram publicados. O build final completo passou e produziu Release assinado.
+- Estado funcional: **compilado e assinado; ainda não validado em execução no Pixel**. Não afirmar que o PendingIntent consegue abrir a MERCUSYS em background nem que o MP4 final foi transferido até ao teste real.
