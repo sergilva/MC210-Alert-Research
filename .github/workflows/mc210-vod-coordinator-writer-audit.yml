@@ -1,4 +1,5 @@
 name: MC210 VOD coordinator entrypoint and writer audit
+# Full-DEX xref; outputs sanitized method bodies only.
 
 on:
   push:
