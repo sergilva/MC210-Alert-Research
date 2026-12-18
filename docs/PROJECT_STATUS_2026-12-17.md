@@ -465,3 +465,32 @@
 - Seguir os helpers de `w5` e a forma como `F4/l4` são alimentados, sem assumir valores para a MC210.
 - Em paralelo, passar da auditoria estática do motor de exportação para um plano de teste runtime controlado do botão `tool_clip` na app oficial, com recolha apenas de metadados não sensíveis (estado, duração, tamanho, MIME/codec e destino), sem capturar credenciais ou identificadores.
 - Não alterar a app baseline nem efectuar operações mutáveis cloud.
+
+
+## 13.07 — regra de capacidade DualShot e selector de playback (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-device-capability-population-audit.yml`.
+- Run `50411430207`: **success**; job `155538567593`.
+- Artefacto ID `17277002592`, `mc210-sd-clip-device-capability-population-audit.zip`.
+- APKM verificado pelo SHA-256 de referência; análise estática dos 17 DEX, sem pedidos à câmara/cloud.
+
+### Nova regra encontrada na construção de MediaDevice
+- `TPIoTClientManager.w1(ALCameraDevice)` copia a capacidade DualShot de `ALCameraDevice.isDualShotCamera()` para `MediaDevice.setDualShotCamera()`.
+- A mesma rotina contém uma segunda regra: consulta `CameraComponent.hasComponent(DUAL_CAM)`; quando o componente não existe, avalia o modelo através de `pd1/c.t(model)` e pode definir o indicador DualShot a partir desse resultado.
+- Portanto, o valor final não é necessariamente apenas um campo de resposta cloud: há lógica local de compatibilidade baseada no componente e no modelo.
+- A lista de refresh também exclui câmaras marcadas `isCameraDualLensSub()` antes de chamar `w1()`.
+- Ainda não exportámos o corpo de `pd1/c.t`, o parser que preenche `ALCameraDevice` a partir de `TCDeviceBean`/resposta de dispositivos, nem o valor efectivo para MC210. Não concluir que a MC210 activa este ramo.
+
+### Semântica de PlayBackControlViewModel.w5
+- `PlayBackControlViewModel.A6()` devolve directamente `w5`; `W8(boolean)` é o setter.
+- Os dois callers relevantes, `TapoPadPlaybackAndDownloadActivity.dc()` e `PlaybackBabyCamActivity.kd()`, calculam o valor com `x81/a.o(String)` e, condicionalmente, `x81/a.n(String)`.
+- `x81/a.n(deviceId)` consulta o `ALCameraDevice` registado e devolve exactamente `isDualShotCamera()`. Assim, o valor de playback está relacionado com a capacidade real do bean registado, ao contrário do booleano estrutural baseado em `SnapshotBean.w()`.
+- `jt0/a.e(Context)` apenas testa a direcção RTL da configuração Android; a sua utilização no construtor do ViewModel serve a formatação/localização, não é a origem de `w5`.
+- O corpo de `x81/a.o` e a combinação completa dos dois predicados ainda precisam de ser documentados antes de replicar o selector.
+
+### Próximo passo
+- Exportar `pd1/c`, `TCDeviceBean`, `DeviceInfoResult`, `ThingDevice`, `CameraComponent` e os construtores/parsers de `ALCameraDevice` para fechar a origem do modelo, componente e flag.
+- Exportar integralmente `x81/a.o`, `x81/a.n` e os callsites, e confirmar a regra exacta de `w5`.
+- Depois, validar o motor escolhido para a MC210 com observação runtime não sensível; não injectar nem alterar flags no processo oficial.
+- Baseline 0.6.0 e autenticação/FCM permanecem inalterados; nenhuma operação mutável cloud foi executada.
