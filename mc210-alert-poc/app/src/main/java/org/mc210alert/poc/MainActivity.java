@@ -91,7 +91,7 @@ public final class MainActivity extends Activity {
         root.addView(sessionButton);
 
         devicesButton = new Button(this);
-        devicesButton.setText("Consultar câmaras MERCUSYS na cloud");
+        devicesButton.setText("Diagnosticar catálogo MERCUSYS (2 consultas)");
         devicesButton.setOnClickListener(v -> listCloudCameras());
         root.addView(devicesButton);
 
@@ -190,7 +190,7 @@ public final class MainActivity extends Activity {
     }
 
     private void listCloudCameras() {
-        setBusy(true, "A consultar o catálogo cloud de câmaras MERCUSYS…");
+        setBusy(true, "A testar o catálogo cloud sem filtro e com a família oficial de câmaras…");
         network.execute(() -> {
             try {
                 JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
@@ -200,38 +200,63 @@ public final class MainActivity extends Activity {
                 }
                 TPLinkCloudAuth client = TPLinkCloudAuth.fromStoredSession(
                         getApplicationContext(), stored);
-                JSONObject result = client.listMercusysCameras();
-                org.json.JSONArray devices = result.optJSONArray("deviceList");
-                if (devices == null) devices = result.optJSONArray("list");
-                StringBuilder message = new StringBuilder("CONSULTA DO CATÁLOGO CONCLUÍDA.\n\n");
-                if (devices == null) {
-                    message.append("A cloud respondeu, mas a resposta não contém o array deviceList esperado.\n\n")
-                            .append(result.toString(2));
-                } else {
-                    message.append("Câmaras MERCUSYS devolvidas: ").append(devices.length()).append("\n");
-                    for (int i = 0; i < devices.length(); i++) {
-                        JSONObject device = devices.optJSONObject(i);
-                        if (device == null) continue;
-                        String name = firstNonEmpty(device, "alias", "deviceName", "name");
-                        String model = firstNonEmpty(device, "deviceModel", "model");
-                        String type = firstNonEmpty(device, "deviceType");
-                        message.append("\n").append(i + 1).append(". ")
-                                .append(name.isEmpty() ? "Câmara sem nome" : safeText(name));
-                        if (!model.isEmpty()) message.append("\n   Modelo: ").append(safeText(model));
-                        if (!type.isEmpty()) message.append("\n   Tipo: ").append(safeText(type));
-                    }
-                    message.append("\n\nA presença da MC210 será confirmada comparando o modelo devolvido. ")
-                            .append("Esta consulta não descarrega gravações.");
-                }
-                String output = message.toString();
+                JSONObject diagnostic = client.inspectMercusysDeviceCatalog();
+                String output = "DIAGNÓSTICO DO CATÁLOGO CONCLUÍDO.\n"
+                        + "São feitas duas consultas: sem filtro e com MER_CAMERA/MER_DOORBELL/MER_CHIME.\n"
+                        + "Os identificadores internos e dados de autenticação são ocultados.\n\n"
+                        + safeJsonForDisplay(diagnostic).toString(2)
+                        + "\n\nEste teste não descarrega gravações.";
                 runOnUiThread(() -> {
                     setBusy(false, output);
                     refreshSessionStatus();
                 });
             } catch (Exception e) {
-                showFailure("Falha na consulta do catálogo MERCUSYS: " + safeError(e));
+                showFailure("Falha no diagnóstico do catálogo MERCUSYS: " + safeError(e));
             }
         });
+    }
+
+    private static org.json.JSONObject safeJsonForDisplay(org.json.JSONObject source)
+            throws org.json.JSONException {
+        org.json.JSONObject clean = new org.json.JSONObject();
+        java.util.Iterator<String> keys = source.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            String lower = key.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("token") || lower.contains("password")
+                    || lower.contains("secret") || lower.contains("authorization")
+                    || lower.contains("signature") || lower.equals("deviceid")
+                    || lower.equals("mac") || lower.equals("terminaluuid")
+                    || lower.equals("cloudusername")) {
+                clean.put(key, "[omitido]");
+                continue;
+            }
+            Object value = source.opt(key);
+            if (value instanceof org.json.JSONObject) {
+                clean.put(key, safeJsonForDisplay((org.json.JSONObject) value));
+            } else if (value instanceof org.json.JSONArray) {
+                clean.put(key, safeArrayForDisplay((org.json.JSONArray) value));
+            } else {
+                clean.put(key, value);
+            }
+        }
+        return clean;
+    }
+
+    private static org.json.JSONArray safeArrayForDisplay(org.json.JSONArray source)
+            throws org.json.JSONException {
+        org.json.JSONArray clean = new org.json.JSONArray();
+        for (int i = 0; i < source.length(); i++) {
+            Object value = source.opt(i);
+            if (value instanceof org.json.JSONObject) {
+                clean.put(safeJsonForDisplay((org.json.JSONObject) value));
+            } else if (value instanceof org.json.JSONArray) {
+                clean.put(safeArrayForDisplay((org.json.JSONArray) value));
+            } else {
+                clean.put(value);
+            }
+        }
+        return clean;
     }
 
     private static String firstNonEmpty(JSONObject object, String... keys) {
