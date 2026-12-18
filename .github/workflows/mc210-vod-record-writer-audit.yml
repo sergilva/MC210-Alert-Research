@@ -118,8 +118,22 @@ jobs:
                           interface_impls.add(cls.get_name())
                   except Exception:
                       pass
-          vod_classes={"Lsd1/m0;","Ljd1/l0;","Lwc1/a;","Lwc1/b;",
-                       "Lad1/b;","Lh71/a;","Lh71/b;","Lhd1/b;"} | interface_impls
+          # Expand one dependency hop from the concrete sink Lwc1/b. Its
+          # methods forward media to encoder/muxer components; those components
+          # are the next likely location for the actual file writer.
+          seed_classes={"Lsd1/m0;","Ljd1/l0;","Lwc1/a;","Lwc1/b;",
+                        "Lad1/b;","Lh71/a;","Lh71/b;","Lhd1/b;"} | interface_impls
+          invoke_targets={}
+          for m in methods:
+              if m["class"] not in seed_classes:
+                  continue
+              for x in m["instructions"]:
+                  if x["op"] in invoke_ops:
+                      mm=re.search(r"(L[^;]+;)->",x["out"])
+                      if mm:
+                          invoke_targets.setdefault(m["class"],set()).add(mm.group(1))
+          dependency_classes=set().union(*invoke_targets.values()) if invoke_targets else set()
+          vod_classes=seed_classes | dependency_classes
           exact_classes=[]
           for m in methods:
               if m["class"] in vod_classes:
@@ -135,6 +149,11 @@ jobs:
                       s1u1_calls.append({"dex":m["dex"],"caller_class":m["class"],
                           "caller_method":m["name"],"caller_descriptor":m["descriptor"],
                           "offset":x["offset"],"invoke":x["out"]})
+          (Path("output")/"vod-record-dependency-classes.json").write_text(
+              json.dumps({"seed_classes":sorted(seed_classes),
+                          "dependency_classes":sorted(dependency_classes),
+                          "invoke_targets":{k:sorted(v) for k,v in invoke_targets.items()}},
+                         indent=2),encoding="utf-8")
           (Path("output")/"vod-record-exact-client-classes.json").write_text(
               json.dumps(exact_classes,indent=2),encoding="utf-8")
           (Path("output")/"vod-record-s1u1-declarations.json").write_text(
