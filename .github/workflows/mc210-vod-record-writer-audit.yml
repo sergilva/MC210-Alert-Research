@@ -105,9 +105,21 @@ jobs:
                           "offset":x["offset"],"invoke":x["out"]})
 
           # Preserve every method of the concrete VOD stream clients and the immediate
-          # recording/observer helpers they invoke. This avoids missing S1/U1 declarations when the
+          # recording/observer helpers and all Lad1/b sink implementations. This avoids missing S1/U1 declarations when the
           # implementation is inherited or the method body contains no search token.
-          vod_classes={"Lsd1/m0;","Ljd1/l0;","Lwc1/a;","Lh71/a;","Lh71/b;","Lhd1/b;"}
+          # Include the concrete writer/recorder adapter and every class that
+          # implements its Lad1/b sink interface. This is the next hop after Lwc1/a.
+          interface_impls=set()
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for cls in dex.get_classes():
+                  try:
+                      if "Lad1/b;" in cls.get_interfaces():
+                          interface_impls.add(cls.get_name())
+                  except Exception:
+                      pass
+          vod_classes={"Lsd1/m0;","Ljd1/l0;","Lwc1/a;","Lwc1/b;",
+                       "Lad1/b;","Lh71/a;","Lh71/b;","Lhd1/b;"} | interface_impls
           exact_classes=[]
           for m in methods:
               if m["class"] in vod_classes:
