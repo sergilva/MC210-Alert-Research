@@ -2196,3 +2196,38 @@ Consultar o run `50388372488`; se terminar com sucesso, descarregar e analisar o
 
 ### Próximo passo
 Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e analisar o artefacto, seguindo primeiro os callsites exactos de `Lga1/c.d` e os métodos da UI SD. Se falhar, consultar os logs do job, corrigir o workflow e repetir. Não assumir que os candidatos por nome/string correspondem ao caminho real sem validar as instruções de chamada.
+
+
+## 12.80 — resultado da auditoria UI SD e identificação do gravador VOD (18-12-2026)
+
+### Execução e artefacto
+- Workflow `.github/workflows/mc210-sd-export-ui-callgraph.yml`, run 50392305489, job 155473241130: **success** em todos os passos.
+- Artefacto 17269655707, `mc210-sd-export-ui-callgraph.zip`, descarregado e analisado.
+- A auditoria percorreu 17 DEX e 819.073 métodos; identificou 181 métodos com referências-alvo, 211 invocações exactas, 37.550 métodos candidatos UI e 5.300 métodos com strings relevantes.
+- Análise estática apenas; não houve pedidos à câmara/cloud nem alteração da baseline.
+
+### Descoberta importante: a UI de playback SD tem gravação local do stream
+- A classe `SdPlaybackPlayerBabyCamFragment` inicia a reprodução VOD através de `VodMediaAPI.startVodStreamDisplay2(...)` ou `startVodStreamDisplay(...)`, com parâmetros de câmara, timestamp, canal/resolução e callbacks.
+- A mesma UI interage com `PlaybackVodViewModel`; o método `L()` controla a gravação do stream: verifica espaço disponível e intervalo mínimo de 1,5 s, chama `K2()` para iniciar e `N2()` para parar.
+- `PlaybackVodViewModel.K2()` chama `VodMediaAPI.startRecord(playerId)`; `N2()` chama `VodMediaAPI.stopRecord(playerId)`. A implementação de `VodMediaAPI` encaminha estas operações para `VodMediaRepository.startRecord/stopRecord` ou `VodMetaRtcMediaRepository.startRecord/stopRecord`, conforme o tipo de cliente.
+- `VodMediaRepository.startRecord()` chama `getClientImpl().S1()`; `stopRecord()` chama `getClientImpl().U1()`. Este é agora o ponto prioritário para identificar o writer, o contentor, a gestão de ficheiro e o destino final.
+- A UI SD expõe, portanto, um mecanismo de gravação local do stream VOD que pode ser relevante para reproduzir o comportamento manual de guardar. **Ainda não está provado que este mecanismo corresponda ao botão «Download» da app MERCUSYS, nem que grave o clip original integral sem depender da reprodução em tempo real.**
+
+### Classificação corrigida de SnapshotDownloader
+- `SnapshotDownloader` não é o downloader de clips SD: o seu `TPStreamingContext` define `StreamType.DOWNLOAD_SNAPSHOT` e usa clientes `TPLocalImageStreamClient`, `TPCloudImageStreamClient` ou `TPHttpImageStreamClient` (consoante o caminho), devolvendo dados de imagem/snapshot.
+- Embora construa um `SetDownloadPlaybackRequest`, isso faz parte da preparação do snapshot; não prova download de vídeo.
+- A presença de `SetDownloadPlayback` no código não deve ser interpretada isoladamente como exportação de gravações SD.
+
+### Consequências e próximo passo exacto
+1. Seguir `VodMediaRepository.getClientImpl().S1()/U1()` até à implementação concreta, bem como os caminhos MetaRTC equivalentes.
+2. Identificar callbacks de gravação, formato de saída, ficheiro temporário/final, MediaStore/SAF e condições de fecho/validação.
+3. Seguir o botão/gesto UI que chama `PlaybackVodViewModel.L()` e confirmar se é a acção manual de gravação/exportação, distinguindo-a de snapshot e de download de clip.
+4. Inspeccionar a API nativa `VodMediaAPI` e bibliotecas associadas, sem expor identificadores ou parâmetros sensíveis.
+5. Depois de conhecer o writer, determinar se é possível iniciar VOD num timestamp de evento e gravar automaticamente o intervalo completo, incluindo limites de duração e dependência de playback em tempo real.
+
+### Estado
+- **Confirmado por análise estática:** UI SD inicia playback VOD e possui uma operação startRecord/stopRecord ligada ao player.
+- **Confirmado por análise estática:** startRecord/stopRecord chega a métodos de implementação `S1()/U1()` do cliente de media.
+- **Confirmado por análise estática:** SnapshotDownloader é fluxo de snapshot, não prova de download de clip.
+- **Ainda não confirmado:** implementação concreta de S1/U1, formato/destino do ficheiro, equivalência ao botão Download, captura integral de um clip e download automático após FCM.
+- Baseline MC210 Alert 0.6.0, autenticação e encaminhamento das notificações permanecem sem alterações.
