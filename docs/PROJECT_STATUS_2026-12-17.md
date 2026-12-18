@@ -291,3 +291,22 @@
 - Fechar o caminho de selecção do motor para o modelo MC210 e confirmar o chamador exacto que encaminha `Lwn/s.E(...)` para `Lzk/a.n(...)`/ `Lr71/g.O(...)`.
 - Em paralelo, auditar a semântica de nomes e a condição de ficheiro já existente, para desenhar uma deduplicação robusta e transaccional em `DCIM/MC210`.
 - Só depois avançar para a implementação autónoma no MC210 Alert e um teste end-to-end controlado no Pixel. A baseline funcional 0.6.0, autenticação e FCM permanecem inalteradas.
+
+
+## 13.01 — selecção condicional do motor de exportação SD (18-12-2026)
+
+### Auditoria do selector
+- Workflow: `.github/workflows/mc210-sd-clip-engine-selection-audit.yml`.
+- Run: `50407739226`; conclusão **success**.
+- Commit analisado: `a38dd1f3e256daa42d7e6712678087eae733c1d9`.
+- Artefacto ID: `17274734687`; SHA-256: `d66f588e362cfdfc6f041a331a55b0052ff475debc578879c09314aaecb7b70f`.
+- `Lwn/s` instancia `Lpc1/g0`, a factory que selecciona o motor por câmara em `Lpc1/g0.h(Lpc1/i0,Lpc1/a)`.
+- O selector lê `WifiCameraParam.isDualShotCamera()`. Se for verdadeiro, escolhe `Lpc1/f0`. Se for falso, consulta `Lh31/c.G(deviceId)`; quando esta função devolve verdadeiro, escolhe `Lpc1/j`; caso contrário escolhe `Lpc1/f0`.
+- `Lh31/c.G` consulta o registo `TPMediaDevice` e devolve verdadeiro quando o respectivo dispositivo está marcado como DualShot. Assim, os dois indicadores podem divergir e não é correcto inferir o motor apenas pelo nome/modelo comercial.
+- O artefacto confirma a lógica da factory e o seu chamador, mas não contém evidência runtime dos dois flags para a MC210 da conta. **O motor efectivo da MC210 Hall permanece por confirmar.**
+- Não confundir esta escolha com o tipo de transporte P2P/relay/UPnP; são decisões diferentes.
+
+### Próxima auditoria lançada
+- Workflow: `.github/workflows/mc210-sd-clip-runtime-capability-audit.yml`.
+- Objectivo: seguir a origem dos dois indicadores DualShot, os setters/populadores de `WifiCameraParam` e `TPMediaDevice`, e eventuais tabelas de capacidades associadas ao modelo MC210.
+- Análise estática apenas; sem pedidos à câmara/cloud. Nenhuma alteração à APK, credenciais, baseline 0.6.0, autenticação ou FCM.
