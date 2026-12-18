@@ -148,6 +148,24 @@ final class TPLinkCloudAuth {
         return requireCloudResult(response, "validação da sessão da conta");
     }
 
+    JSONObject listMercusysCameras() throws Exception {
+        requireSession();
+        JSONObject body = new JSONObject();
+        body.put("index", 0);
+        body.put("limit", 20);
+        org.json.JSONArray types = new org.json.JSONArray();
+        types.put("MER_CAMERA");
+        body.put("deviceTypeList", types);
+
+        // Official DeviceV2Api route used by TCDeviceRepository.P().
+        // lt/b.l() selects appServerUrlV2 when available, otherwise appServerUrl;
+        // this client has the resolved V2 server stored in appServer.
+        JSONObject response = TPLinkCloudTransport.postAccount(
+                context, appServer, "/api/v2/common/getDeviceListByPage",
+                body, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, true, token);
+        return requireCloudResult(response, "consulta do catálogo de câmaras MERCUSYS");
+    }
+
     JSONObject sessionForStorage() throws Exception {
         requireSession();
         JSONObject json = new JSONObject();
