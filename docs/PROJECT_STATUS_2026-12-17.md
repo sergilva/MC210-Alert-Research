@@ -2129,3 +2129,25 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - Confirmado por análise estática: há um writer .dump para StreamMediaData noutro subsistema; relação com DOWNLOAD_VOD não demonstrada.
 - Ainda não confirmado: chamador de DOWNLOAD_VOD, collector final de exportação, persistência dos bytes, contentor MP4, ligação à UI de gravações da MC210 e download remoto integral.
 - Baseline MC210 Alert 0.6.0 preservada.
+
+
+## 12.77 — auditoria dirigida de referências cruzadas relay/MediaCollector (18-12-2026)
+
+### Workflow criado
+- Ficheiro: `.github/workflows/mc210-vod-relay-collector-xref.yml`.
+- Commit: `199c04db33846602862169763548522f3ada7e35`.
+- Run: `50388372488`, job `155459411113`.
+- Estado observado nesta actualização: **queued**; ainda sem passos executados nem artefacto. Não declarar a auditoria concluída.
+
+### Âmbito da nova auditoria
+- Enumerar classes que declaram implementar a interface `MediaCollector`, com os respectivos métodos.
+- Recolher corpos completos dos métodos que referenciam `Lha1/f0`, `Lga1/a`, `setMediaCollector`, `STREAM_TYPE_DOWNLOAD_VOD` e `STREAM_TYPE_PLAYBACK`.
+- A intenção é distinguir referências directas, adaptadores/callbacks e implementação efectiva do collector, reduzindo falsos negativos da pesquisa anterior.
+
+### Evidência preliminar da análise do artefacto 17247801747
+- O adaptador `Lha1/r.accept(Object)` chama o método estático `Lha1/f0.P(...)`; este encaminha para outro bridge sintético. Isto mostra uma cadeia de callbacks, mas ainda não identifica quem iniciou originalmente o coordenador.
+- A pesquisa do índice anterior só encontra a própria definição de `Lga1/a.a(...)` como referência textual a essa classe; não foi encontrado um chamador de aplicação no conjunto de métodos seleccionados. A ausência no índice seleccionado não é prova de ausência no APK completo, pelo que a nova auditoria vai verificar o DEX integral.
+- As implementações `Lmw/b`, `Lmw/e` e `Lmw/j` continuam a encaminhar `MediaData` para o collector instalado no `TPStreamingContext`; a nova auditoria vai enumerar todas as implementações declaradas da interface, sem assumir que a lista anterior era exaustiva.
+
+### Próximo passo
+Consultar o run `50388372488`; se terminar com sucesso, descarregar e analisar o artefacto. Se falhar, inspeccionar o passo exacto e corrigir o workflow antes de repetir. Preservar a baseline MC210 Alert 0.6.0 e não alterar autenticação, FCM ou encaminhamento das notificações.
