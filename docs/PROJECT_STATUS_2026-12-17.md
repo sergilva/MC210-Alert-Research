@@ -1810,3 +1810,50 @@ A inicialização `k0.u(Context)` e o adaptador `h90/b` confirmam:
 5. Se ocorrer erro, recolher o texto integral da mensagem. Não executar operações de trial, subscrição ou associação de dispositivos.
 
 Só depois de a resolução ser aceite na conta real se deve avançar para a consulta read-only dos dispositivos CloudVideo e das actividades/datas.
+
+
+## 12.69 — diagnóstico DNS CloudVideo e distinção dos hosts de bootstrap (18-12-2026)
+
+### Interpretação do erro runtime
+
+O Pixel devolveu:
+
+`Unable to resolve host "tapocare.app.nbu": No address associated with hostname`
+
+Isto ocorre antes de abrir a ligação HTTPS ou enviar Authorization. Portanto, não é uma rejeição HTTP, erro de token, falha de entitlement ou resposta do serviço CloudVideo. A resolução do serviço ainda não foi executada com sucesso.
+
+### Releitura do selector do APK
+
+A leitura integral de `Lyw0/a.J()`, `Lyw0/a.Y()`, `Lyw0/a.V()` e `Lpd1/a.<clinit>()` confirma a lógica:
+
+- `Y()` devolve o campo estático `pd1/a.i`.
+- Na build auditada, `pd1/a.i` não recebe qualquer escrita DEX e conserva o valor Java por omissão `false`.
+- `V()` devolve directamente `false`.
+- Com `Y() == false) e `V() == false), `Lyw0/a.J()` devolve `https://tapocare.app.nbu`.
+- O ramo `camera-storage.app.mercusys` em `J()` só é escolhido quando `Y() == true) e `V() == false); não é o ramo seleccionado pela configuração estática desta build.
+- A ocorrência de `camera-storage.app.mercusys` em `Lyw0/a.Z(lt/a)` é uma entrada de host registada no provider IoT quando `pd1/a.i == false). Isso, por si só, não a transforma no URL-base de `AppUrlRepository` nem prova que aceite `/v2/service/url/secondary`.
+
+Assim, não é tecnicamente correcto substituir o bootstrap por `camera-storage.app.mercusys` apenas porque o primeiro nome não resolveu no Pixel. Também não se deve confundir o host de bootstrap do CloudVideo com os hosts adicionais registados no provider IoT.
+
+### Instrumentação adicionada ao POC
+
+Commit: `32d38680e39ee2cc2b923a10615ad3eec16ac42c`.
+
+A `MainActivity` ganhou o botão `Diagnosticar DNS CloudVideo (sem pedidos HTTP)`. O diagnóstico compara:
+
+1. `InetAddress.getAllByName()`, resolvedor normal do Android;
+2. `Network.getAllByName()), resolução explicitamente associada à rede activa;
+
+para os hosts `tapocare.app.nbu`, `camera-storage.app.mercusys) e `n-wap-gw.i.mercusyscloud.com` (controlo de DNS MERCUSYS já usado no fluxo AccountV2).
+
+O diagnóstico apresenta apenas estado de resolução, número de endereços e classe/mensagem de erro. Não apresenta IPs, não envia pedidos HTTP, não usa nem altera subscrições e não muda o host do bootstrap.
+
+### Próximo passo
+
+- Compilar e testar esta instrumentação no Pixel, preferencialmente na mesma ligação de dados móveis em que ocorreu a falha.
+- Se o host de controlo resolver e os dois hosts CloudVideo não resolverem, investigar a publicação/resolução DNS desses nomes e o mecanismo de descoberta do SDK; não trocar o host por tentativa.
+- Se o resolvedor normal falhar mas o resolvedor da rede activa resolver, adaptar o transporte para usar a rede activa de forma explícita, preservando TLS e hostname verification.
+- Se ambos os resolvedores falharem para todos os hosts, investigar conectividade/DNS do Android antes de continuar com CloudVideo.
+- Só depois de obter resolução DNS válida se deve repetir o GET read-only de `/v2/service/url/secondary`.
+
+A alteração de código foi submetida; o build e o teste runtime deste diagnóstico ainda não estão confirmados. Não declarar a resolução CloudVideo funcional nem iniciar consultas de actividades/download até estes passos serem validados.
