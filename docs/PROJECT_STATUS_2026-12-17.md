@@ -258,3 +258,36 @@
 - Workflow `.github/workflows/mc210-sd-clip-final-destination-helper-audit.yml`, commit `2ac79b13edd64d1a21c9888b9f81d03855273f0c`, criado para exportar os corpos integrais de `Lr71/g`, `Lzk/a`, `Ldu0/e` e respectivos callsites.
 - Objectivo: identificar o destino físico exacto, política de cópia/rename, indexação/DB e possibilidade de encaminhar o resultado para `DCIM/MC210` sem depender de permissões de armazenamento legado.
 - Nenhum pedido à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+## 13.00 — destino público do clip SD: DCIM/Halo e cópia para MediaStore (18-12-2026)
+
+### Execução e artefacto
+- Workflow: `.github/workflows/mc210-sd-clip-final-destination-helper-audit.yml`.
+- Run `50406309982`, job `155521348841`: **success**; todas as etapas concluídas.
+- Commit analisado: `2ac79b13edd64d1a21c9888b9f81d03855273f0c`.
+- Artefacto ID `17274148470`, `mc210-sd-clip-final-destination-helper-audit.zip`.
+- SHA-256: `bf19dc9e945af606749a5b4445b53f232e780b81e531b49d77aa7bd150fb1b5a`.
+- 17 DEX / 819.073 métodos analisados; o artefacto contém os corpos integrais dos helpers de destino e callsites.
+
+### Destino e promoção confirmados
+- `Lzk/a.n(..., FileCategory.RECORD_VIDEO)` prepara metadados da câmara e encaminha a gravação para `Lr71/g.O(...)`.
+- O helper `Lr71/g.Y(sourcePath, fileName, ...)` constrói o destino público sob `Environment.DIRECTORY_DCIM/Halo/`, isto é, **DCIM/Halo/**. Não é `DCIM/MC210`.
+- Em Android com MediaStore moderno, o helper cria um registo em `MediaStore.Video.Media.EXTERNAL_CONTENT_URI` com `_display_name`, `relative_path = DCIM/Halo`, `mime_type = video/*` e, quando disponível, duração. Abre o descritor de ficheiro e copia os bytes do MP4 temporário para o destino MediaStore em blocos; fecha e faz flush dos streams.
+- O método `Lr71/g.Z(...)` é o caminho análogo para imagens, em `DCIM/Halo`, e não deve ser confundido com o ramo de vídeo.
+- O helper `Lr71/g.K(sourcePath,destinationDirectory)` também implementa uma promoção por `File.renameTo()`, devolvendo o path absoluto apenas se o rename tiver sucesso; caso contrário devolve string vazia. Este helper não é, por si só, prova de que o ramo SD use sempre rename.
+- `Lr71/g.J(context,uri)` envia broadcast `MEDIA_SCANNER_SCAN_FILE` para indexação de um URI; não é necessário assumir que este broadcast é usado no ramo moderno de vídeo.
+- A existência do destino é verificada antes da criação/cópia, prevenindo uma segunda criação para o mesmo nome nesse helper. A auditoria não demonstra, contudo, uma política geral de deduplicação por hash nem validação pós-cópia por tamanho/hash.
+- O método de cópia observado lê o comprimento do ficheiro de origem e transfere blocos até ao EOF, mas a análise estática não prova que o destino seja validado byte-a-byte nem que a entrada MediaStore seja eliminada em caso de falha parcial.
+
+### Implicação para MC210 Alert
+- Está agora identificado o destino público utilizado pela app oficial para clips SD: **DCIM/Halo/**, com MediaStore em Android moderno.
+- Para o nosso requisito, podemos reutilizar a sequência conceptual de promoção: manter o MP4 temporário privado até estar fechado e validado; depois inserir no MediaStore com `RELATIVE_PATH=DCIM/MC210`, MIME `video/mp4`, nome estável e `IS_PENDING=1`; copiar; verificar tamanho/duração e só então publicar `IS_PENDING=0`. Em falha, apagar o registo pendente e preservar diagnóstico sem deixar um vídeo parcial visível.
+- A implementação MERCUSYS usa a pasta genérica Halo. Não alterar a app oficial nem a baseline 0.6.0; a nossa app deve usar a pasta MC210 própria e armazenamento público persistente.
+- **Ainda não provado:** se o helper `Lr71/g.Y` é sempre invocado pelo ramo SD para todas as versões Android/modelos; a modalidade P2P/relay/UPnP efectivamente escolhida pela MC210; e integridade/duração de um clip real no Pixel.
+- Esta execução foi análise estática do APKM; não enviou pedidos à câmara/cloud e não modificou APK ou credenciais.
+
+### Próximo passo técnico
+- Fechar o caminho de selecção do motor para o modelo MC210 e confirmar o chamador exacto que encaminha `Lwn/s.E(...)` para `Lzk/a.n(...)`/ `Lr71/g.O(...)`.
+- Em paralelo, auditar a semântica de nomes e a condição de ficheiro já existente, para desenhar uma deduplicação robusta e transaccional em `DCIM/MC210`.
+- Só depois avançar para a implementação autónoma no MC210 Alert e um teste end-to-end controlado no Pixel. A baseline funcional 0.6.0, autenticação e FCM permanecem inalteradas.
