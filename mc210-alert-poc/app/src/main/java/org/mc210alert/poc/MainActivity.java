@@ -28,12 +28,14 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 2111;
+    private static final int REQUEST_MEDIA_VIDEO = 2112;
 
     private final ExecutorService network = Executors.newSingleThreadExecutor();
 
     private EditText emailInput;
     private EditText passwordInput;
     private TextView statusView;
+    private TextView automationStatusView;
     private Button loginButton;
     private Button sessionButton;
     private Button devicesButton;
@@ -110,6 +112,21 @@ public final class MainActivity extends Activity {
         dnsButton.setOnClickListener(v -> diagnoseCloudVideoDns());
         root.addView(dnsButton);
 
+        Button accessibilityButton = new Button(this);
+        accessibilityButton.setText("Ativar automatização de exportação (Acessibilidade)");
+        accessibilityButton.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        root.addView(accessibilityButton);
+
+        Button mediaPermissionButton = new Button(this);
+        mediaPermissionButton.setText("Autorizar acesso aos vídeos exportados");
+        mediaPermissionButton.setOnClickListener(v -> requestMediaVideoPermission());
+        root.addView(mediaPermissionButton);
+
+        automationStatusView = new TextView(this);
+        automationStatusView.setPadding(0, 8, 0, 8);
+        root.addView(automationStatusView);
+
         clearButton = new Button(this);
         clearButton.setText("Terminar sessão e apagar token local");
         clearButton.setOnClickListener(v -> clearSession());
@@ -132,6 +149,7 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
 
         refreshSessionStatus();
+        refreshAutomationStatus();
         requestNotificationPermission();
     }
 
@@ -403,6 +421,34 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void requestMediaVideoPermission() {
+        if (MercusysMediaImporter.hasPermission(this)) {
+            Toast.makeText(this, "Acesso aos vídeos já autorizado.", Toast.LENGTH_SHORT).show();
+            refreshAutomationStatus();
+            return;
+        }
+        String permission = Build.VERSION.SDK_INT >= 33
+                ? Manifest.permission.READ_MEDIA_VIDEO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        requestPermissions(new String[]{permission}, REQUEST_MEDIA_VIDEO);
+    }
+
+    private void refreshAutomationStatus() {
+        if (automationStatusView == null) return;
+        boolean serviceEnabled = MercusysDownloadAutomation.isServiceEnabled(this);
+        boolean mediaPermission = MercusysMediaImporter.hasPermission(this);
+        automationStatusView.setText(
+                "Automatização de exportação: " + (serviceEnabled ? "ativada" : "desativada")
+                + "\nAcesso aos vídeos: " + (mediaPermission ? "autorizado" : "por autorizar")
+                + "\nA automatização só funciona enquanto o serviço de Acessibilidade estiver activado. "
+                + "O Android pode impedir a abertura automática da MERCUSYS em segundo plano.");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshAutomationStatus();
+    }
+
     private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -421,6 +467,14 @@ public final class MainActivity extends Activity {
                     ? "Notificações da MC210 Alert autorizadas."
                     : "Sem autorização, os avisos próprios podem não ser apresentados.",
                     Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQUEST_MEDIA_VIDEO) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, granted
+                    ? "Acesso aos vídeos exportados autorizado."
+                    : "Sem acesso aos vídeos, a cópia automática para DCIM/MC210 fica suspensa.",
+                    Toast.LENGTH_LONG).show();
+            refreshAutomationStatus();
         }
     }
 
