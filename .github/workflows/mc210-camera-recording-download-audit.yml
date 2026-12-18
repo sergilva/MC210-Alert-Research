@@ -213,6 +213,15 @@ jobs:
               r"Lcom/tplink/libmediaapi/.*(Playback|Record|Download|Stream).*;",
               r"Lcom/tplink/libtpvideooutputengine/.*;",
               r"Lcom/tplink/libtpdemux/.*;",
+              r"Lha1/.*;",
+              r"Lw91/.*;",
+              r"Lz91/.*;",
+              r"Lcom/tplinkra/camera/network/.*;",
+              r"Lcom/tplinkra/iot/devices/camera/impl/.*;",
+              r"Lcom/tplink/hellotp/features/device/detail/camera/cvr/.*;",
+              r"Lcom/tplink/libmediaapi/helper/.*;",
+              r"Lcom/tplink/libtpp2prelay/client/.*;",
+              r"Lcom/tplink/libtpp2prelay/preconn/.*;",
           ]
           needles = [
               "isSupportRemoteRecordDownload", "isSupportRecordDownload",
@@ -249,6 +258,15 @@ jobs:
               "recordSuccess", "downloadVideoForShare", "saveVideo",
               "saveRecord", "VideoDownloadHelper", "getData", "setOutputPath",
               "STREAM_TYPE_DOWNLOAD", "DownloadPlayback", "downloadVOD",
+              "STREAM_TYPE_DOWNLOAD_VOD", "VIDEO_ON_DEMAND",
+              "getData", "MediaCollector", "setMediaCollector",
+              "httpGetUrl", "mqttGetUrl", "parseResultToConnectionParam",
+              "getRelayUrl", "getRelayHost", "getRelayToken",
+              "getLocalRequestUrl", "setCvrStartTime", "setStreamType",
+              "TPCloudStreamingClient", "TPLocalStreamingClient",
+              "TPHttpStreamingClient", "MediaStream", "MediaStreamResponse",
+              "MediaData", "MediaDataFormat", "DataInputStream",
+              "MediaMuxer", "FileOutputStream", "openFileOutput",
           ]
 
           def decode_encoded(value, depth=0):
