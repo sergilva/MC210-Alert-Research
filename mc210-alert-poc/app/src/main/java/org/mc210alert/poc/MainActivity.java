@@ -474,6 +474,7 @@ public final class MainActivity extends Activity {
                     ? "Acesso aos vídeos exportados autorizado."
                     : "Sem acesso aos vídeos, a cópia automática para DCIM/MC210 fica suspensa.",
                     Toast.LENGTH_LONG).show();
+            if (granted) MercusysMediaImporter.scanNow(this);
             refreshAutomationStatus();
         }
     }
