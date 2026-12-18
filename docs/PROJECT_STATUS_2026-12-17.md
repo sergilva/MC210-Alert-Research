@@ -1737,3 +1737,53 @@ A inspecção do artefacto do run `50297127550` permitiu aprofundar o provider `
 ### Próximo passo revisto
 
 Antes de implementar a chamada read-only, fechar a origem do URL-base usado por `AppUrlRepository.D()` e os valores completos do provider necessários para gerar `app-cid), `x-term-id) e User-Agent. Depois implementar uma classe CloudVideo separada, com pinning, sem alterar o transporte AccountV2 que já passou o teste real no Pixel. A primeira chamada deve continuar limitada à resolução do URL secundário e apresentar apenas host/região sanitizados.
+
+
+## 12.67 — parâmetros exactos e primeira implementação read-only do bootstrap CloudVideo (18-12-2026)
+
+### Parâmetros Retrofit fechados
+
+A leitura do artefacto `mc210-cloudvideo-decoded-parameter-refs` (run `50285706336`) permitiu fechar os parâmetros do método antigo `CloudVideoApi.getTapoCareUrlSecondary`:
+
+- parâmetro 0: `@Path("url")`, isto é, URL base;
+- parâmetro 1: `@Query("clientTypes")`;
+- valor enviado pelo `AppUrlRepository.D()`: `app_mercusys,web_mercusys`;
+- verbo GET;
+- path `/v2/service/url/secondary`.
+
+### URL-base de bootstrap
+
+- `AppUrlRepository.<clinit>()` define o URL-base através de `Lyw0/a.J()`.
+- `Lyw0/a.J()` selecciona o host de bootstrap com base em `pd1/a.i` e `Lyw0/a.V()`.
+- Na build auditada, `Lyw0/a.V()` devolve false e não há instrução DEX que escreva em `pd1/a.i`; o campo estático conserva o valor Java por omissão false.
+- Consequentemente, o ramo normal resolve para `https://tapocare.app.nbu`.
+- O callsite de `AppUrlRepository.D()` usa a interface antiga `CloudVideoApi`, pelo que a rota efectiva é `/v2/service/url/secondary`, não a rota homónima declarada na interface V2.
+- A resposta é uma lista de `TapoCareUrlResult`; `AppUrlRepository.I()` guarda separadamente o URL de `app_mercusys` e a região de `web_mercusys`.
+
+### Identidade e cabeçalhos
+
+A inicialização `k0.u(Context)` e o adaptador `h90/b` confirmam:
+
+- terminal ID CloudVideo é o ID persistido pelo provider; na ausência, é derivado por MD5 em maiúsculas de uma semente formada pelo prefixo e comprimentos dos campos Build, concatenados com Android ID. O algoritmo já usado no POC para o identificador de 32 caracteres corresponde a esta derivação.
+- `app-cid` tem formato `app:<appType>:<terminalId>`.
+- `x-app-name` = appType MERCUSYS; `x-app-version` = versionName da app oficial; `x-term-id` = terminal ID; `x-ospf` = versão Android; `x-net-type` = rede; `x-brand` e `x-request-data-brand` = MERCUSYS; `x-strict` = 0.
+- Authorization normal é `ut|<token>).
+- `x-locale` usa locale do provider ou, quando ausente, `Locale.getDefault()`.
+- O User-Agent é montado no provider a partir de appType, versão, modelo Android e campo de configuração do contexto. O provider inicial `k0` não atribui esse último campo; o POC reproduz o valor nulo observado nesse contexto inicial.
+- O cliente oficial usa CA MERCUSYS, hostname verification, DNS do sistema e CertificatePinner para os padrões de host IoT/MERCUSYS identificados.
+
+### Código POC adicionado
+
+- Novo ficheiro `MercusysCloudVideoBootstrap.java`: pedido GET read-only ao host de bootstrap, com `clientTypes`, Authorization `ut|`, cabeçalhos CloudVideo e validação TLS.
+- Reutiliza o SSLContext com CA MERCUSYS já presente no POC; o método foi tornado acessível ao cliente CloudVideo separado.
+- Implementa verificação SPKI contra os pins oficiais para os padrões de host cobertos pelo CertificatePinner; o host de bootstrap não tem regra de pinning na implementação oficial.
+- Valida allowlist HTTPS dos hosts e não segue redireccionamentos.
+- Interpreta apenas os hosts de `app_mercusys` e a região de `web_mercusys`; não apresenta URLs integrais nem guarda dados de subscrição.
+- Novo botão `Resolver serviço CloudVideo (só leitura)` na MainActivity, usando a sessão cifrada existente.
+- Nenhuma chamada de catálogo CloudVideo, entitlement, trial, subscrição, encomenda ou eliminação foi adicionada.
+
+### Validação pendente
+
+- A build automática foi iniciada no run `50300278685` (commit `d96ebcca`); à data desta actualização ainda estava em execução.
+- A implementação não foi testada no Pixel. A forma exacta do payload de resposta e a aceitação real dos cabeçalhos/identidade continuam por validar em runtime.
+- Não afirmar que a URL CloudVideo foi resolvida até o botão ser executado no Pixel e devolver host/região.
