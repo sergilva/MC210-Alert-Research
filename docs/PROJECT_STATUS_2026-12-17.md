@@ -1227,3 +1227,29 @@ A terceira sondagem permitirá verificar se o filtro pelo valor efectivamente de
 - Commit Auth: `0a8f1dc5dd2c0dfd6ec2411b01380585e44c86b7`.
 - Commit UI: `301bdb8e34591d50c7c37c754044b7a847296363`.
 - Build/teste no Pixel ainda pendente nesta revisão.
+
+
+## 12.49 — diagnóstico de três sondagens e build de validação (2026-12-18)
+
+Com base no resultado real do Pixel 10 Pro documentado na secção 12.48, foi acrescentada uma terceira sondagem ao catálogo REST:
+- A: sem filtro;
+- B: família SDK `MER_CAMERA/MER_DOORBELL/MER_CHIME`;
+- C: filtro pelo tipo REST concreto devolvido pela cloud para a MC210, `MER.IPCAMERA`.
+
+Alterações:
+- `TPLinkCloudAuth.java`: executa as três sondagens de forma independente, preservando a resposta/erro individual de cada uma.
+- `MainActivity.java`: identifica as três consultas e apresenta o JSON diagnóstico sanitizado; identificadores de dispositivo e dados de autenticação continuam ocultos.
+- Não foram alterados o login, o armazenamento cifrado da sessão, o listener de notificações nem a baseline 0.6.0.
+
+Commits:
+- Auth: `0a8f1dc5dd2c0dfd6ec2411b01380585e44c86b7`.
+- UI: `301bdb8e34591d50c7c37c754044b7a847296363`.
+
+Build GitHub Actions:
+- Run: `50269884286` — `success`.
+- Commit compilado: `301bdb8e34591d50c7c37c754044b7a847296363`.
+- Artefacto Release assinado: ID `17215320034`, ZIP SHA-256 `f51aeaa78ff77e832ca2b39bd098ca5a3aee1b28573390a7af4abba2416c3be5`.
+- ZIP descarregado e verificado com `unzip -t`; APK extraído e verificado igualmente com `unzip -t`.
+- SHA-256 do APK: `0d0951d5213fb85c5074eed27336d2e0c2a42ff63f559bb8c0a2b23a77a645fe`.
+
+**Estado:** build concluída e artefacto íntegro. A terceira sondagem ainda não foi executada no Pixel. O seu resultado dirá se `deviceTypeList=["MER.IPCAMERA"]` devolve a MC210, ou se o endpoint ignora/transforma esse filtro. Não confundir sucesso de compilação com sucesso da consulta.
