@@ -185,3 +185,5 @@ jobs:
           path: output/
           if-no-files-found: error
           retention-days: 30
+
+# Trigger fresh SD export callgraph audit.
