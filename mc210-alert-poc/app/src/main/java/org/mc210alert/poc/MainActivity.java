@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     private Button loginButton;
     private Button sessionButton;
     private Button devicesButton;
+    private Button cloudVideoButton;
     private Button clearButton;
 
     @Override public void onCreate(Bundle state) {
@@ -94,6 +95,11 @@ public final class MainActivity extends Activity {
         devicesButton.setText("Diagnosticar catálogo MERCUSYS (3 consultas)");
         devicesButton.setOnClickListener(v -> listCloudCameras());
         root.addView(devicesButton);
+
+        cloudVideoButton = new Button(this);
+        cloudVideoButton.setText("Resolver serviço CloudVideo (só leitura)");
+        cloudVideoButton.setOnClickListener(v -> resolveCloudVideoService());
+        root.addView(cloudVideoButton);
 
         clearButton = new Button(this);
         clearButton.setText("Terminar sessão e apagar token local");
@@ -216,6 +222,31 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void resolveCloudVideoService() {
+        setBusy(true, "A resolver o serviço CloudVideo MERCUSYS sem alterar subscrições ou dados…");
+        network.execute(() -> {
+            try {
+                JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
+                if (stored == null) {
+                    runOnUiThread(() -> setBusy(false, "Ainda não existe uma sessão autenticada guardada."));
+                    return;
+                }
+                TPLinkCloudAuth client = TPLinkCloudAuth.fromStoredSession(
+                        getApplicationContext(), stored);
+                JSONObject result = client.resolveCloudVideoService();
+                String output = "RESOLUÇÃO DO SERVIÇO CLOUDVIDEO CONCLUÍDA.\\n\\n"
+                        + safeJsonForDisplay(result).toString(2)
+                        + "\\n\\nEste teste apenas resolve o URL de serviço. Não consulta gravações, produtos, trials ou subscrições.";
+                runOnUiThread(() -> {
+                    setBusy(false, output);
+                    refreshSessionStatus();
+                });
+            } catch (Exception e) {
+                showFailure("Falha na resolução CloudVideo: " + safeError(e));
+            }
+        });
+    }
+
     private static org.json.JSONObject safeJsonForDisplay(org.json.JSONObject source)
             throws org.json.JSONException {
         org.json.JSONObject clean = new org.json.JSONObject();
@@ -279,6 +310,7 @@ public final class MainActivity extends Activity {
             sessionButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             clearButton.setEnabled(!busy);
             devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
+            cloudVideoButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             statusView.setText(message);
         });
     }
@@ -288,6 +320,7 @@ public final class MainActivity extends Activity {
         sessionButton.setEnabled(hasSession);
         clearButton.setEnabled(hasSession);
         devicesButton.setEnabled(hasSession);
+        if (cloudVideoButton != null) cloudVideoButton.setEnabled(hasSession);
         if (!hasSession && statusView != null && statusView.getText().length() == 0) {
             statusView.setText("Não existe sessão cloud guardada.");
         }
