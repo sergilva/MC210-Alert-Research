@@ -1203,3 +1203,27 @@ Este resultado prova que a chamada autenticada não falhou ao nível apresentado
 **Hipótese e limites:** a sondagem sem filtro verifica se o filtro anterior ocultava dispositivos; a segunda verifica a família de tipos encontrada na enumeração estática. A presença de `MER_CHIME` é condicional na enumeração analisada, pelo que a resposta da cloud determinará se esta combinação é aceite. Ainda não é uma reprodução integral do método oficial `pd1/a.a()` nem prova de que a lista de tipos enviada pelo repositório oficial seja exactamente esta.
 
 **Próximo passo:** compilar esta instrumentação, validar o artefacto e pedir ao utilizador uma única execução no Pixel. Só a resposta detalhada permitirá decidir se a ausência decorre do filtro, da forma do DTO ou de o endpoint não listar esta câmara.
+
+
+## 12.48 — catálogo REST: MC210 encontrada e divergência de enum (2026-12-18)
+### Resultado real no Pixel 10 Pro
+O utilizador executou o diagnóstico da build 0.11.0 com a sessão cifrada já guardada e enviou o resultado integral:
+- Probe sem filtro: aceite pela cloud; `totalNum=1`; `deviceList` contém a câmara `MC210 1.0`, modelo `MC210`, alias `Hall`, tipo devolvido `MER.IPCAMERA`, região `eu-west-1`, servidor regional V2 `n-euw1-wap-gw.i.mercusyscloud.com`, estado `0`.
+- Probe com `deviceTypeList=[MER_CAMERA, MER_DOORBELL, MER_CHIME]`: aceite pela cloud, mas `totalNum=0` e lista vazia.
+- O identificador interno do dispositivo foi ocultado no ecrã; não foi necessário nem pedido ao utilizador que o partilhasse.
+### Conclusão
+- A autenticação e a reutilização da sessão cifrada estão confirmadas em execução real.
+- A consulta REST `/api/v2/common/getDeviceListByPage` encontra a MC210 da conta quando não se envia filtro.
+- O tipo REST efectivamente devolvido para esta MC210 é `MER.IPCAMERA`, não `MER_CAMERA`.
+- A lista enum `MER_CAMERA/MER_DOORBELL/MER_CHIME` encontrada na análise estática não é equivalente ao campo `deviceType` devolvido pelo endpoint REST. Não assumir que os nomes da enum SDK são os valores aceites por `deviceTypeList`.
+- `status=0` foi observado, mas não se atribui significado sem localizar a enum/semântica oficial desse campo.
+- Isto prova descoberta do dispositivo, não entitlement CloudVideo, existência de clips, correlação da notificação FCM com UUID de actividade, nem transferência de vídeo.
+### Alteração seguinte
+Foram acrescentadas três sondagens independentes ao diagnóstico:
+1. sem filtro;
+2. família SDK anterior `MER_CAMERA/MER_DOORBELL/MER_CHIME`;
+3. tipo REST observado `MER.IPCAMERA`.
+A terceira sondagem permitirá verificar se o filtro pelo valor efectivamente devolvido recupera a MC210. A alteração não toca na baseline 0.6.0, na autenticação nem no tratamento das notificações.
+- Commit Auth: `0a8f1dc5dd2c0dfd6ec2411b01380585e44c86b7`.
+- Commit UI: `301bdb8e34591d50c7c37c754044b7a847296363`.
+- Build/teste no Pixel ainda pendente nesta revisão.
