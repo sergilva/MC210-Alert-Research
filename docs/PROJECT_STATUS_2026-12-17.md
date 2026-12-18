@@ -2362,3 +2362,42 @@ A análise permanece estática; não foram feitos pedidos à câmara/cloud nem a
 4. Correlacionar o controlo de gravação com o início/fim do VOD e determinar se o clip pode ser capturado integralmente a partir do timestamp da notificação.
 
 Análise estática apenas; sem pedidos à câmara/cloud e sem alterações à baseline funcional 0.6.0.
+
+## 12.87 — confirmação do muxer MP4, destino e callbacks da gravação VOD (18-12-2026)
+
+### Execução e artefacto
+- Workflow `mc210-vod-record-writer-audit.yml`, run `50398214563`: **success**; job `155493580056`, todos os passos concluídos.
+- Commit analisado: `004f1ace31c12504c4f13bc57700f5eae8be8cd9`.
+- Artefacto `17271267553`, `mc210-vod-record-writer-audit.zip`, descarregado e inspeccionado.
+- A análise percorreu 17 DEX e 819.073 métodos; exportou os corpos integrais dos componentes do writer e dependências relevantes.
+
+### Writer MP4 confirmado
+- `Lt71/a.<init>(String)` instancia `android.media.MediaMuxer(path, 0)`, isto é, o contentor MP4.
+- `Lt71/a.a(MediaFormat)` e `b(MediaFormat)` adicionam as faixas de áudio e vídeo com `MediaMuxer.addTrack`.
+- `Lt71/a.c()` inicia o muxer; `e(ByteBuffer, BufferInfo)` e `g(ByteBuffer, BufferInfo)` encaminham áudio e vídeo para `writeSampleData`; `d()` chama `stop()` e `release()`.
+- Em `Lzc1/e`, o worker `w()` constrói o caminho e cria `Lt71/a`; a fila de `StreamMediaData` é consumida, os dados são codificados e entregues ao muxer, e a finalização fecha o MP4. Não é uma simples cópia/concatenação de segmentos.
+
+### Destino e nome do ficheiro
+- `Lk31/c.l()` obtém `Application.getExternalFilesDir(null)`.
+- `Lk31/c.m()` cria/resolve o subdirectório `memory`; `Lk31/c.n()` cria/resolve `memory/tmp`.
+- `Lzc1/e.w()` cria o ficheiro em `getExternalFilesDir(null)/memory/tmp/<timestamp-em-milisegundos>.mp4`; se necessário, prepara também um nome alternativo com sufixo numérico.
+- Trata-se de armazenamento externo **específico da aplicação**, não de uma publicação directa em `DCIM`, galeria ou MediaStore. O ficheiro poderá não ser visível ao utilizador como vídeo normal sem uma etapa adicional de publicação/cópia controlada.
+- O caminho não deve ser confundido com o directório de dump TS de diagnóstico `dump_video`.
+
+### Callbacks e ciclo de vida
+- `Lzc1/e.w()` comunica progresso por `Lyc1/a.recordProgress(...)` e encaminha sucesso por `Lyc1/a.c(...)`; os ramos de erro usam `Lyc1/a.d(...)`.
+- `Lwc1/a` é o adaptador que implementa/encaminha os callbacks do sink: recebe o progresso e os resultados e encaminha-os para o callback superior `Lyc1/b`. O método `Lwc1/a.g(StreamMediaData)` entrega blocos ao sink `Lad1/b`; `f(AudioFrame)` converte e encaminha áudio.
+- A ligação do callback final à UI e a semântica exacta dos parâmetros de sucesso (path/identificador/estado) ainda precisam de ser seguidas até ao ViewModel/Fragment.
+- A auditoria confirma o writer e o destino interno do MP4, mas não demonstra que o ficheiro corresponda ao clip original integral, nem que seja o mecanismo do botão «Download».
+
+### Próximo passo
+1. Seguir os callbacks `Lyc1/a` → `Lwc1/a` → `Lyc1/b` até à implementação concreta e identificar quem recebe/expõe o caminho MP4.
+2. Seguir `PlaybackVodViewModel.L()/K2()/N2()` e os respectivos callsites da UI, confirmando o gesto que activa a gravação e os limites temporais.
+3. Determinar se o stream VOD é reproduzido em tempo real e se a gravação só captura o período entre start/stop; não assumir que recupera o clip completo retroactivamente.
+4. Avaliar uma implementação independente que invoque o protocolo/playback oficial e controle o writer, mantendo o baseline 0.6.0 intacto.
+
+### Estado
+- **Confirmado por análise estática:** writer MP4 com MediaMuxer, faixas de áudio/vídeo, escrita de amostras e finalização.
+- **Confirmado por análise estática:** caminho interno `getExternalFilesDir(null)/memory/tmp/<timestamp>.mp4`.
+- **Ainda por provar:** equivalência ao botão Download, ligação completa dos callbacks à UI, captura integral do clip, acesso automático ao VOD a partir da notificação FCM e publicação em DCIM.
+- Nenhum pedido à câmara/cloud foi efectuado nesta auditoria. Baseline MC210 Alert 0.6.0, autenticação e FCM permanecem sem alterações.
