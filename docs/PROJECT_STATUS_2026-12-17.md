@@ -2401,3 +2401,28 @@ Análise estática apenas; sem pedidos à câmara/cloud e sem alterações à ba
 - **Confirmado por análise estática:** caminho interno `getExternalFilesDir(null)/memory/tmp/<timestamp>.mp4`.
 - **Ainda por provar:** equivalência ao botão Download, ligação completa dos callbacks à UI, captura integral do clip, acesso automático ao VOD a partir da notificação FCM e publicação em DCIM.
 - Nenhum pedido à câmara/cloud foi efectuado nesta auditoria. Baseline MC210 Alert 0.6.0, autenticação e FCM permanecem sem alterações.
+
+## 12.88 — ligação do writer ao cliente de playback e auditoria dos callbacks da UI (18-12-2026)
+
+### Evidência adicional do artefacto 17271267553
+- O construtor de `Ljd1/l0` (`VodStreamDisplayClient`) cria `Lwc1/a` e regista a própria instância como callback `Lyc1/b` através de `Lwc1/a.m(...)`.
+- O callback de sucesso `Lwc1/a.c(...)` é encaminhado para `Lyc1/b.h(path, ...)`; no cliente concreto, `Ljd1/l0.h(String,String,int)` calcula a duração do ficheiro com `MediaMetadataRetriever` e prepara uma mensagem com `RecordDuration` e `RecordFileUri`.
+- O handler `Ljd1/l0$a.handleMessage` trata a mensagem de conclusão e encaminha os dados para a lista de observadores do cliente através de um adaptador `Ljd1/k0`. A implementação final desse adaptador e a ligação ao observador da UI ainda serão confirmadas pela auditoria seguinte.
+- O callback de progresso `Ljd1/l0.l(long,int)` publica `RecordTime`; o handler actualiza o progresso observável. Os callbacks de erro são encaminhados por `Ljd1/l0.a(...)`.
+- `Ljd1/l0.S1()` e `U1()` activam/desactivam o estado de gravação do cliente, enquanto `PlaybackVodViewModel.K2()/N2()` chamam `VodMediaAPI.startRecord()/stopRecord()`. Os callsites UI de `PlaybackVodViewModel.L()` já foram identificados em Fragments de playback SD, incluindo `SdPlaybackPlayerBabyCamFragment`.
+- Esta cadeia liga o writer MP4 ao cliente de reprodução VOD e ao mecanismo de gravação controlado pela UI. Ainda não prova que o gesto seja o botão de download de um clip histórico integral: o MP4 é composto a partir dos frames recebidos enquanto a gravação está activa.
+
+### Nova auditoria de seguimento
+- Workflow criado: `.github/workflows/mc210-vod-ui-callback-chain-audit.yml`.
+- Commit: `4e22ce99b960fc481ee3ea61df3b12e237aa1575`.
+- Run: `50399186342`, estado **queued** no último estado consultado.
+- Âmbito: enumerar implementações das interfaces de callback `bd1/d` e `Lyc1/b`, extrair os corpos de `Ljd1/l0`, handler/adaptadores, `PlaybackVodViewModel`, `SdPlaybackPlayerBabyCamFragment` e API/repositório VOD; recolher callsites de `RecordFileUri`, `recordSuccess`, `startRecord` e `stopRecord`.
+- [Acompanhar a execução](https://github.com/sergilva/MC210-Alert-Research/actions/runs/50399186342).
+
+### Próximo critério
+1. Confirmar qual classe da aplicação implementa o observador `bd1/d` e recebe `recordSuccess(duration, fileUri)`.
+2. Seguir esse callback até ao ViewModel/Fragment, identificando o controlo UI que mostra/usa o ficheiro.
+3. Determinar se o URI é interno, se há publicação/cópia posterior para a galeria e se a gravação é apenas o intervalo de tempo entre start/stop.
+4. Com a cadeia fechada, avaliar se o protocolo VOD permite começar no timestamp do evento e recolher o intervalo completo sem depender da reprodução manual.
+
+A execução é estática e não envia pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
