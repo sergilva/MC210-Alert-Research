@@ -2426,3 +2426,33 @@ Análise estática apenas; sem pedidos à câmara/cloud e sem alterações à ba
 4. Com a cadeia fechada, avaliar se o protocolo VOD permite começar no timestamp do evento e recolher o intervalo completo sem depender da reprodução manual.
 
 A execução é estática e não envia pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+## 12.89 — callback final VOD e distinção entre gravação manual e exportação de clip SD (18-12-2026)
+
+### Auditoria concluída
+- Workflow `mc210-vod-ui-callback-chain-audit.yml`, run `50399186342`: **success**.
+- Artefacto `17272681884`, `mc210-vod-ui-callback-chain-audit.zip`; SHA-256 `5531e6b4b5068b4a425ad52701115f100757f61f6eac6a64167a6f3273008863`.
+- 17 DEX, 819.073 métodos analisados, 25 classes-alvo, 12 implementações de callbacks, 1.459 métodos extraídos, 190 callsites e 259 métodos seleccionados.
+
+### Callback VOD ligado ao ViewModel
+- `Ljd1/l0` implementa `Lyc1/b`; o seu `Lwc1/a` é criado no construtor e recebe `m(this)`, ligando o sink de gravação ao cliente VOD.
+- Quando o writer termina, `Ljd1/l0.h(path,...)` calcula a duração, coloca `RecordDuration` e `RecordFileUri` numa mensagem e envia-a ao Handler principal.
+- O Handler cria um evento `Ljd1/k0(duration,path)` e notifica os listeners registados. O callback de sucesso `Lyc1/b.h(...) ` não é, por si, a publicação na galeria.
+- Em paralelo, o ViewModel da reprodução normal `PlaybackVodViewModel` tem callback próprio `PlaybackVodViewModel$b.recordSuccess(code,path)`; o callback valida o path e segue um fluxo Rx para tratamento do ficheiro. É necessário seguir os helpers e o consumidor para determinar publicação e destino final.
+
+### Distinção crítica da interface SD
+- Em `SdPlaybackPlayerBabyCamFragment.Jf(View)`, o identificador `tool_video` conduz ao bloco que chama `PlaybackVodViewModel.L()`.
+- `PlaybackVodViewModel.L()` alterna a gravação: verifica espaço livre, aplica intervalo mínimo de 1,5 s e chama `K2()`/ `N2()`; estes chamam `VodMediaAPI.startRecord(device)` e `stopRecord(device)`.
+- Isto identifica o controlo **gravar vídeo manualmente durante a reprodução**. O MP4 contém o intervalo em que a gravação esteve activa; não é prova de que se obtenha o clip SD original integral.
+- O controlo distinto `tool_clip` segue outro ramo em `SdPlaybackPlayerBabyCamFragment.Jf`: chama `PlayBackControlViewModel.h8()` e, conforme validações, `Fg()`. Não chama `PlaybackVodViewModel.L()` nem `VodMediaAPI.startRecord/stopRecord`.
+- Assim, fica excluída a equivalência simplista entre o writer MP4 identificado e a função de exportação/download do clip SD. A próxima investigação deve seguir `tool_clip`/ `h8()`/ `Fg()` como fluxo independente.
+
+### Próxima auditoria
+- Criar uma auditoria DEX focada no callgraph de `tool_clip`, `PlayBackControlViewModel.h8()`, `SdPlaybackPlayerBabyCamFragment.Fg()`, ViewModels de clip e qualquer API de export/download, incluindo os consumidores de ficheiros/URIs e strings de erro/estado.
+- Determinar se o clip é exportado directamente da câmara (P2P/relay/SD), se é uma captura limitada pelo player, e se existe API oficial para obter o ficheiro integral por timestamp/evento.
+- Não alterar baseline 0.6.0, autenticação ou FCM. Não executar pedidos mutáveis à cloud nem comandos de alteração da câmara.
+
+### Estado
+- **Confirmado:** a pipeline MP4 está ligada à gravação manual do stream VOD no playback SD.
+- **Confirmado:** a acção UI `tool_clip` é um fluxo diferente e ainda não auditado por completo.
+- **Não confirmado:** download automático do clip original, correlação do timestamp FCM com o identificador/intervalo de clip, publicação do ficheiro em DCIM.
