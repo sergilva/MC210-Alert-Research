@@ -104,6 +104,32 @@ jobs:
                           "caller_method":m["name"],"caller_descriptor":m["descriptor"],
                           "offset":x["offset"],"invoke":x["out"]})
 
+          # Preserve every method of the concrete VOD stream clients and their
+          # immediate base classes. This avoids missing S1/U1 declarations when the
+          # implementation is inherited or the method body contains no search token.
+          vod_classes={"Lsd1/m0;","Ljd1/l0;"}
+          exact_classes=[]
+          for m in methods:
+              if m["class"] in vod_classes:
+                  exact_classes.append({k:m[k] for k in ("dex","class","name","descriptor","instructions")})
+          # Index every declaration and call site named S1/U1, retaining class context.
+          s1u1_declarations=[]
+          s1u1_calls=[]
+          for m in methods:
+              if m["name"] in ("S1","U1"):
+                  s1u1_declarations.append({k:m[k] for k in ("dex","class","name","descriptor","instructions")})
+              for x in m["instructions"]:
+                  if x["op"] in invoke_ops and ("->S1(" in x["out"] or "->U1(" in x["out"]):
+                      s1u1_calls.append({"dex":m["dex"],"caller_class":m["class"],
+                          "caller_method":m["name"],"caller_descriptor":m["descriptor"],
+                          "offset":x["offset"],"invoke":x["out"]})
+          (Path("output")/"vod-record-exact-client-classes.json").write_text(
+              json.dumps(exact_classes,indent=2),encoding="utf-8")
+          (Path("output")/"vod-record-s1u1-declarations.json").write_text(
+              json.dumps(s1u1_declarations,indent=2),encoding="utf-8")
+          (Path("output")/"vod-record-s1u1-calls.json").write_text(
+              json.dumps(s1u1_calls,indent=2),encoding="utf-8")
+
           # Explicitly index native declarations and strings from every selected class.
           native_methods=[]
           for m in methods:
