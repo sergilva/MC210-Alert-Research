@@ -104,10 +104,10 @@ jobs:
                           "caller_method":m["name"],"caller_descriptor":m["descriptor"],
                           "offset":x["offset"],"invoke":x["out"]})
 
-          # Preserve every method of the concrete VOD stream clients and their
-          # immediate base classes. This avoids missing S1/U1 declarations when the
+          # Preserve every method of the concrete VOD stream clients and the immediate
+          # recording/observer helpers they invoke. This avoids missing S1/U1 declarations when the
           # implementation is inherited or the method body contains no search token.
-          vod_classes={"Lsd1/m0;","Ljd1/l0;"}
+          vod_classes={"Lsd1/m0;","Ljd1/l0;","Lwc1/a;","Lh71/a;","Lh71/b;","Lhd1/b;"}
           exact_classes=[]
           for m in methods:
               if m["class"] in vod_classes:
@@ -172,4 +172,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Trace the official VOD startRecord/stopRecord implementation to its file writer.
+# Trace VOD recording controls, stream-data observer helpers and their file writer.
