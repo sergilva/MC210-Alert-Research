@@ -1586,3 +1586,51 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - Run `50288647202` foi desencadeado pelo commit anterior `03d9806e` e executa ainda o script sem a correcção; não deve ser considerado validação do fix.
 - Run `50288719479`, criado a partir do commit correctivo `ffa4d5de`, está na fila/iniciado e é a execução que deve validar a correcção e produzir o artefacto com as classes `lt/a`, `fx0/a`, `Lyw0/a`, `TCAccountBean`, `PartitionIsolationGetManager` e `AppContext$CloudEnvironmentInitTask`.
 - Até à conclusão do run `50288719479`, não considerar validada a auditoria expandida. Não houve alteração ao APK nem à baseline funcional da MC210 Alert.
+
+
+## 12.62 — auditoria concluída da inicialização IoT/CloudVideo (18-12-2026)
+
+- Run GitHub Actions: `50291180154`, commit `87784dec19cd0560b9ff6c30f254100fd9481c6c`, conclusão `success`.
+- Artefacto ID `17224523297`, 9 214 100 bytes; SHA-256 ZIP `e504d4a1697cc1a29ab7bcf1831b3ed573c9183a2d0ced77afddb4ac8609948c`; ZIP validado com `testzip=None`.
+- Relatório Smali: 87 833 181 bytes; índice: 18 168 880 bytes; 1 253 classes-alvo. As classes anteriormente em falta — `AppContext$CloudEnvironmentInitTask`, `lt/a`, `fx0/a`, `Lyw0/a`, `h90/a`, `h90/b`, `Li90/a`, `Li90/s`, `AppUrlRepository` — aparecem agora com código integral relevante.
+
+### Bootstrap IoT
+- `AppContext$CloudEnvironmentInitTask.run()` cria um novo `lt/a`, define o identificador de aplicação e copia os parâmetros de contexto existentes através de `t(lt/a, lt/b)`, quando o contexto está disponível.
+- O método `Lyw0/a.V()` devolve explicitamente `false) nesta versão do APK. Consequentemente, o construtor de `IoTWebServiceIdParams` segue o ramo padrão, com os IDs:
+  - `nbu.iot-app-server.app`
+  - `nbu.iot-cloud-gateway.app`
+  - `nbu.iot-security.appdevice`
+- O bootstrap usa `https://app-server.iot.i.tplinknbu.com` e chama `fx0/a.o(lt/b, lt/a, baseUrl, IoTWebServiceIdParams)`.
+- `fx0/a.o()` guarda a configuração de ambiente e cria:
+  - contexto autenticado associado à conta, se existir;
+  - contexto inicial vazio;
+  - contexto de teste separado, que não deve ser confundido com sessão de produção.
+- `fx0/a.h()` devolve o contexto activo quando existe, caso contrário o contexto inicial.
+- A configuração de `lt/a` é mais ampla do que logging: contém parâmetros de aplicação, terminal, rede, locale, chaves de assinatura e mapas de serviços/hosts. `CloudEnvironmentInitTask.t()` copia estes valores do provider associado a `lt/b.n()`; não é correcto reconstruí-los a partir de um conjunto arbitrário de constantes.
+- A chamada a `Lyw0/a.Z(lt/a)` é condicional ao flag `pd1/a.i`; não se inferiu aqui o valor runtime desse flag. O ramo `Lyw0/a.V()` está, contudo, fechado como falso.
+
+### Cliente HTTP CloudVideo
+- `h90/a` recebe o `TCAccountBean`, configuração `lt/a`, URL bootstrap e `IoTWebServiceIdParams`; cria `h90/b` com o token da conta e o provider de contexto.
+- `h90/b` formata o token de conta para o header Authorization como `ut|<token>`.
+- `Li90/s.create()` constrói o cliente OkHttp/Retrofit com timeouts de 30 segundos, CA MERCUSYS embutida, hostname verifier e DNS próprios, certificate pinning e interceptors `Li90/a` e `Li90/t`.
+- `Li90/a`:
+  - só injecta Authorization quando o pedido não desactiva `Authorization-Required`;
+  - usa JWT IoT distinto em pedidos `isEdgeRequest=true);
+  - nos pedidos normais usa o token formatado `ut|<token>);
+  - injecta headers de marca, app client ID, app type/name/version, terminal ID, Android version, network type, strict marker, brand MERCUSYS, locale e User-Agent;
+  - acrescenta timezone quando solicitado por `appTimeZone-Required`;
+  - aplica o mapa de isolamento/host do provider, incluindo validade temporal.
+- `Li90/t` transforma respostas HTTP 422 em erro de isolamento que exige refresh; não se deve tratar 422 como simples ausência de clips.
+- O provider opcional `ww0/b` devolve null no método `c()` observado; o token normal e metadados essenciais vêm de `h90/b`/provider `lt/a`.
+
+### Resolução do serviço CloudVideo
+- `AppUrlRepository` usa `CloudVideoApi` (interface legada) para resolver o URL secundário; `D()` chama `getTapoCareUrlSecondary(baseUrl, "app_mercusys,web_mercusys")`.
+- O endpoint observado na interface V2 é `{url}/v1/service/url/secondary`. O método devolve uma lista de `TapoCareUrlResult`, com `clientType`, `url` e `region`.
+- `AppUrlRepository.I(list)` guarda o URL da entrada `app_mercusys` e a região da entrada `web_mercusys`; `z()` usa o URL em cache ou executa `K()` para resolver.
+- `CloudVideoRepository.p1(ListActivitiesParams)` resolve primeiro `AppUrlRepository.z()` e só depois chama `getActivityCenterListV2`.
+- A resolução de URL é uma operação de leitura e é o próximo teste runtime apropriado. Ainda não foi executada pela nossa app.
+
+### Limitações e decisão
+- A auditoria fecha a configuração estrutural do bootstrap e os headers/interceptors, mas não prova que o nosso cliente HTTP reproduza todos os valores dinâmicos do provider `lt/a`.
+- Não executar operações de subscrição, trial, associação ou eliminação. O próximo incremento deve ser uma sondagem estritamente read-only para resolver o URL CloudVideo e, após validação, consultar dispositivos/produtos/datas.
+- A presença da MC210 no catálogo REST AccountV2 continua confirmada; não demonstra entitlement CloudVideo. Não está provado que existam clips CloudVideo acessíveis nesta conta, nem a correlação entre FCM e UUID.
