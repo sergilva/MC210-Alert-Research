@@ -133,7 +133,13 @@ jobs:
                       if mm:
                           invoke_targets.setdefault(m["class"],set()).add(mm.group(1))
           dependency_classes=set().union(*invoke_targets.values()) if invoke_targets else set()
-          vod_classes=seed_classes | dependency_classes
+          # The sink dependency closure exposes the MP4 pipeline. Include
+          # its immediate collaborators explicitly so the next report captures
+          # muxer calls, path construction and completion callbacks.
+          mp4_pipeline_classes={"Lzc1/e;","Lzc1/b;","Lt71/a;","La41/a;",
+                                "Lxc1/a;","Lyc1/a;","Lk31/c;","Lvc1/b;",
+                                "Lh31/c;"}
+          vod_classes=seed_classes | dependency_classes | mp4_pipeline_classes
           exact_classes=[]
           for m in methods:
               if m["class"] in vod_classes:
