@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private TextView statusView;
     private Button loginButton;
     private Button sessionButton;
+    private Button devicesButton;
     private Button clearButton;
 
     @Override public void onCreate(Bundle state) {
@@ -88,6 +89,11 @@ public final class MainActivity extends Activity {
         sessionButton.setText("Validar sessão cifrada");
         sessionButton.setOnClickListener(v -> validateStoredSession());
         root.addView(sessionButton);
+
+        devicesButton = new Button(this);
+        devicesButton.setText("Consultar câmaras MERCUSYS na cloud");
+        devicesButton.setOnClickListener(v -> listCloudCameras());
+        root.addView(devicesButton);
 
         clearButton = new Button(this);
         clearButton.setText("Terminar sessão e apagar token local");
@@ -183,6 +189,59 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void listCloudCameras() {
+        setBusy(true, "A consultar o catálogo cloud de câmaras MERCUSYS…");
+        network.execute(() -> {
+            try {
+                JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
+                if (stored == null) {
+                    runOnUiThread(() -> setBusy(false, "Ainda não existe uma sessão autenticada guardada."));
+                    return;
+                }
+                TPLinkCloudAuth client = TPLinkCloudAuth.fromStoredSession(
+                        getApplicationContext(), stored);
+                JSONObject result = client.listMercusysCameras();
+                org.json.JSONArray devices = result.optJSONArray("deviceList");
+                if (devices == null) devices = result.optJSONArray("list");
+                StringBuilder message = new StringBuilder("CONSULTA DO CATÁLOGO CONCLUÍDA.\n\n");
+                if (devices == null) {
+                    message.append("A cloud respondeu, mas a resposta não contém o array deviceList esperado.\n\n")
+                            .append(result.toString(2));
+                } else {
+                    message.append("Câmaras MERCUSYS devolvidas: ").append(devices.length()).append("\n");
+                    for (int i = 0; i < devices.length(); i++) {
+                        JSONObject device = devices.optJSONObject(i);
+                        if (device == null) continue;
+                        String name = firstNonEmpty(device, "alias", "deviceName", "name");
+                        String model = firstNonEmpty(device, "deviceModel", "model");
+                        String type = firstNonEmpty(device, "deviceType");
+                        message.append("\n").append(i + 1).append(". ")
+                                .append(name.isEmpty() ? "Câmara sem nome" : safeText(name));
+                        if (!model.isEmpty()) message.append("\n   Modelo: ").append(safeText(model));
+                        if (!type.isEmpty()) message.append("\n   Tipo: ").append(safeText(type));
+                    }
+                    message.append("\n\nA presença da MC210 será confirmada comparando o modelo devolvido. ")
+                            .append("Esta consulta não descarrega gravações.");
+                }
+                String output = message.toString();
+                runOnUiThread(() -> {
+                    setBusy(false, output);
+                    refreshSessionStatus();
+                });
+            } catch (Exception e) {
+                showFailure("Falha na consulta do catálogo MERCUSYS: " + safeError(e));
+            }
+        });
+    }
+
+    private static String firstNonEmpty(JSONObject object, String... keys) {
+        for (String key : keys) {
+            String value = object.optString(key, "").trim();
+            if (!value.isEmpty() && !"null".equalsIgnoreCase(value)) return value;
+        }
+        return "";
+    }
+
     private void clearSession() {
         TPLinkSessionStore.clear(getApplicationContext());
         refreshSessionStatus();
@@ -193,7 +252,7 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             loginButton.setEnabled(!busy);
             sessionButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
-            clearButton.setEnabled(!busy);
+            clearButton.setEnabled(!busy);\n            devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             statusView.setText(message);
         });
     }
@@ -201,7 +260,7 @@ public final class MainActivity extends Activity {
     private void refreshSessionStatus() {
         boolean hasSession = TPLinkSessionStore.hasStoredSession(this);
         sessionButton.setEnabled(hasSession);
-        clearButton.setEnabled(hasSession);
+        clearButton.setEnabled(hasSession);\n        devicesButton.setEnabled(hasSession);
         if (!hasSession && statusView != null && statusView.getText().length() == 0) {
             statusView.setText("Não existe sessão cloud guardada.");
         }
