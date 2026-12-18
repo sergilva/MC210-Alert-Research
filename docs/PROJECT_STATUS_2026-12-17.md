@@ -494,3 +494,51 @@
 - Exportar integralmente `x81/a.o`, `x81/a.n` e os callsites, e confirmar a regra exacta de `w5`.
 - Depois, validar o motor escolhido para a MC210 com observação runtime não sensível; não injectar nem alterar flags no processo oficial.
 - Baseline 0.6.0 e autenticação/FCM permanecem inalterados; nenhuma operação mutável cloud foi executada.
+
+
+## 13.08 — regra efectiva do selector DualShot de playback (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-model-predicate-audit.yml`.
+- Run `50411992626`: **success**; job `155540500124`.
+- Artefacto ID `17277033023`, `mc210-sd-clip-dualshot-model-predicate-audit.zip`.
+- Análise estática dos 17 DEX; sem pedidos à câmara/cloud.
+
+### Selector do playback
+- `x81/a.o(model)` delega em `pd1/c.t(model)`.
+- `pd1/c.t` normaliza o modelo através de `pd1/c.d`: remove o sufixo após hífen, parênteses ou espaço, conforme o primeiro formato encontrado; depois verifica pertença numa lista estática `pd1/b$a.c`.
+- `x81/a.n(deviceId)` consulta o `ALCameraDevice` registado e devolve `isDualShotCamera()`.
+- Em `PlaybackBabyCamActivity.kd()` e `TapoPadPlaybackAndDownloadActivity.dc()`, o valor atribuído a `PlayBackControlViewModel.w5` é a disjunção lógica dos dois predicados: modelo na allowlist **OU** flag DualShot do bean.
+- `jt0/a.e(Context)` é apenas a verificação de layout RTL; não participa no selector.
+- `CameraComponent.hasComponent(type)` não é mera presença: obtém a versão do componente e chama `ComponentType.isTargetComponentVersionAPPSupport(version)`.
+- O conversor alternativo `Lh80/h.g(BaseALIoTDevice)` constrói o indicador de MediaDevice a partir de `hasComponent(DUAL_CAM)` e, quando aplicável, da allowlist de modelos.
+- A allowlist concreta `pd1/b$a.c` e a presença de MC210 nela ficam para a auditoria seguinte. Não atribuir ainda um valor DualShot à Hall.
+
+### Proveniência cloud/modelo
+- `TCDeviceBean(DeviceInfoResult)` copia o modelo, hardware, tipo e metadados gerais do DTO de dispositivo; não copia qualquer campo DualShot.
+- O caminho de capability é portanto derivado do bean de câmara, dos componentes e da allowlist local, não de um booleano directo do endpoint de catálogo AccountV2 já validado.
+
+## 13.09 — integração opt-in da exportação automática na app (18-12-2026)
+
+### Alterações de código
+- Versão incrementada para `0.11.1`, `versionCode=12`.
+- `AndroidManifest.xml`: registado `MercusysDownloadAutomationService` como AccessibilityService, com configuração restrita ao pacote `com.mercusys.halo`; declaradas permissões de leitura de vídeo para Android moderno e legado.
+- `MercusysNotificationListener`: após reconhecer e deduplicar um evento, chama `MercusysDownloadAutomation.launchPlaybackIfEnabled()`, reutilizando apenas o PendingIntent oficial da notificação MERCUSYS.
+- `MercusysDownloadAutomationService`: inicia o observador de MediaStore enquanto está activo e procura o botão `tool_clip` apenas no leitor de evento identificado pelos IDs de duração/comprimento e toolbar.
+- `MercusysMediaImporter`: observa exportações oficiais em `DCIM/Halo/`, aguarda estabilidade, verifica tamanho e estrutura MP4 plausível e copia para `DCIM/MC210/` usando MediaStore com `IS_PENDING` até à validação.
+- `MainActivity`: acrescentados controlos explícitos para activar Acessibilidade e conceder acesso a vídeos; apresenta o estado de ambos. Ao conceder a permissão, executa também uma varredura inicial.
+- A Acessibilidade é opt-in e o Android mantém controlo sobre a possibilidade de abrir Activities a partir de background. A chamada ao PendingIntent é uma tentativa, não uma garantia de abertura.
+
+### Builds
+- Build inicial do serviço `50412200194`: compilação Java concluída; build Release interrompido em `lintVitalAnalyzeRelease` por HTTP 429 do Maven Central ao resolver dependências do lint. O artefacto Debug foi publicado (ID `17277362470`).
+- Build completo `50412266955`, commit `f1e046ec6707e7cc8efbe278df5fa941c3728702`: **success**. Artefactos Debug `17277449073` e Release assinado `17277333180`.
+- SHA-256 do APK Debug desse build: `dde95024d5bcca3cc93c57c9d33ea770c33fafa46abd56a60e44f3123ddabdb4`.
+- Foi corrigido o texto do cabeçalho da Activity para mostrar `0.11.1`; commit `f6a4f60395a83ee95ea2d64e5d6a5b233b90d320`. Build correspondente `50412515370` estava queued na última verificação.
+- Os builds anteriores não alteram a baseline validada 0.6.0; a versão 0.11.1 ainda carece de teste real no Pixel.
+
+### Validação pendente no Pixel
+1. Confirmar que a app apresenta o serviço de Acessibilidade e que o utilizador o consegue activar.
+2. Conceder acesso a vídeos e confirmar estado autorizado.
+3. Com o ecrã bloqueado e a app MERCUSYS fora dos recentes, gerar um evento real.
+4. Verificar separadamente: recepção FCM, tentativa de abertura do PendingIntent, entrada no leitor de evento, accionamento de `tool_clip`, aparecimento de MP4 em `DCIM/Halo/` e cópia validada para `DCIM/MC210/`.
+5. Registar duração e tamanho do MP4 e confirmar reprodução integral. Não considerar o clique em `tool_clip` ou a cópia isolada como prova de sucesso end-to-end.
