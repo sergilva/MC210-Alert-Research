@@ -89,6 +89,7 @@ jobs:
               "Lmt/b;",
               "Lcom/tplink/iot/cloud/bean/cloudvideo/result/TrialResult;",
               "Lcom/tplink/libiotcloud/repository/CloudVideoRepository;",
+              "Lcom/tplink/iot/cloud/api/CloudVideoApi;",
               "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;",
               "Lcom/tplink/libiotcloud/params/ListActivitiesParams;",
               "Lcom/tplink/libiotcloud/params/ListActivitiesParamsByDate;",
