@@ -23,6 +23,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean scanQueued;
+    private MercusysMediaImporter mediaImporter;
 
     private final Runnable scanRunnable = () -> {
         scanQueued = false;
@@ -32,6 +33,8 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     @Override public void onServiceConnected() {
         super.onServiceConnected();
         Log.i(TAG, "Automatização de interface ativada; âmbito limitado à aplicação MERCUSYS.");
+        mediaImporter = new MercusysMediaImporter(this);
+        mediaImporter.start();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -120,6 +123,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     @Override public void onInterrupt() {
         handler.removeCallbacks(scanRunnable);
         scanQueued = false;
+        if (mediaImporter != null) mediaImporter.stop();
         Log.w(TAG, "Serviço de automatização interrompido pelo Android.");
     }
 }
