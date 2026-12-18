@@ -204,6 +204,13 @@ jobs:
               r"Lr31/.*;",
               r"Lx31/.*;",
               r"Lcom/tplink/libtpffmpeg/.*;",
+              r"Lcom/tplink/libtpp2prelay/.*;",
+              r"Lcom/tplink/libtpp2pcommon/.*;",
+              r"Lcom/tplink/camera/tmp/playback/sdvideo/.*;",
+              r"Lcom/tplink/camera/tmp/viewmodel/play/.*;",
+              r"Lcom/tplink/camera/tmp/view/play/.*;",
+              r"Lcom/tplink/camera/tmp/widget/cameralive/.*;",
+              r"Lcom/tplink/libmediaapi/.*(Playback|Record|Download|Stream).*;",
               r"Lcom/tplink/libtpvideooutputengine/.*;",
               r"Lcom/tplink/libtpdemux/.*;",
           ]
@@ -236,6 +243,12 @@ jobs:
               "tapocare.app.nbu", "camera-storage.app.mercusys",
               "DnsOverHttps", "okhttp3/Dns", "setDns", "InetAddress",
               "getAllByName", "Network;->getAllByName", "SharedPreferences",
+              "STREAM_TYPE_DOWNLOAD_VOD", "buildHttpRequestParamV2",
+              "RequestUrlParam", "TPStreamingClient", "TPHttpStreamingClient",
+              "MediaStreamResponse", "DOWNLOAD_SNAPSHOT", "recordStart",
+              "recordSuccess", "downloadVideoForShare", "saveVideo",
+              "saveRecord", "VideoDownloadHelper", "getData", "setOutputPath",
+              "STREAM_TYPE_DOWNLOAD", "DownloadPlayback", "downloadVOD",
           ]
 
           def decode_encoded(value, depth=0):
