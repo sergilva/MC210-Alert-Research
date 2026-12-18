@@ -43,6 +43,7 @@ import javax.net.ssl.X509TrustManager;
  */
 final class TPLinkCloudTransport {
     static final String APP_TYPE = "Mercusys_Halo_Android";
+    static final String OFFICIAL_PACKAGE_NAME = "com.mercusys.halo";
     static final String APP_VERSION = "2.4.931";
     static final String ACCOUNT_GATEWAY = "https://n-wap-gw.i.mercusyscloud.com";
 
@@ -63,7 +64,7 @@ final class TPLinkCloudTransport {
             String baseUrl,
             String path,
             JSONObject body,
-            String terminalUuid,
+            String termId,
             boolean includeToken,
             String token) throws Exception {
         return postSigned(context, baseUrl, path, body, terminalUuid, includeToken, token);
@@ -74,7 +75,7 @@ final class TPLinkCloudTransport {
             String baseUrl,
             String path,
             JSONObject body,
-            String terminalUuid,
+            String termId,
             boolean includeToken,
             String token) throws Exception {
         if (path == null || !path.startsWith("/") || path.contains("?") || path.contains("#")) {
@@ -83,7 +84,7 @@ final class TPLinkCloudTransport {
         String base = normalizeBase(baseUrl);
         JSONObject requestBody = body == null ? new JSONObject() : body;
         byte[] bodyBytes = requestBody.toString().getBytes(StandardCharsets.UTF_8);
-        String url = base + path + buildQuery(context, terminalUuid, includeToken ? token : null);
+        String url = base + path + buildQuery(context, termId, includeToken ? token : null);
 
         byte[] digest = MessageDigest.getInstance("MD5").digest(bodyBytes);
         String contentMd5 = Base64.encodeToString(digest, Base64.NO_WRAP);
@@ -114,13 +115,13 @@ final class TPLinkCloudTransport {
     }
 
     private static String buildQuery(
-            Context context, String terminalUuid, String token) throws Exception {
+            Context context, String termId, String token) throws Exception {
         List<String[]> pairs = new ArrayList<>();
         pairs.add(new String[]{"appName", APP_TYPE});
         pairs.add(new String[]{"appVer", APP_VERSION});
         // The official MERCUSYS profile uses ResetParams.WIFI for this SDK field.
         pairs.add(new String[]{"netType", "wifi"});
-        pairs.add(new String[]{"termID", terminalUuid});
+        pairs.add(new String[]{"termID", termId});
         pairs.add(new String[]{"ospf", "Android " + Build.VERSION.RELEASE});
         pairs.add(new String[]{"brand", "MERCUSYS"});
         pairs.add(new String[]{"locale", Locale.getDefault().toString()});
@@ -142,11 +143,15 @@ final class TPLinkCloudTransport {
     }
 
     static String terminalName() {
-        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
-        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
-        if (manufacturer.isEmpty()) return model;
-        if (model.regionMatches(true, 0, manufacturer, 0, manufacturer.length())) return model;
-        return (manufacturer + " " + model).trim();
+        // Exact equivalent of MERCUSYS Utils.x.j(): case-sensitive startsWith,
+        // with no trimming or case folding.
+        String manufacturer = Build.MANUFACTURER;
+        String model = Build.MODEL;
+        if (manufacturer == null || model == null) {
+            throw new IllegalStateException("Android did not provide terminal manufacturer/model.");
+        }
+        if (model.startsWith(manufacturer)) return model;
+        return manufacturer + " " + model;
     }
 
     private static String rfc3986(String value) throws Exception {
