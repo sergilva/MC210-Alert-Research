@@ -2176,3 +2176,23 @@ Consultar o run `50388372488`; se terminar com sucesso, descarregar e analisar o
 - Permanecem por provar: caller real de Lga1/c.d, origem da lambda Lha1/r, passagem efectiva de DOWNLOAD_VOD, collector associado a esse stream e writer/fecho do ficheiro.
 - Próxima auditoria deve partir dos chamadores da UI/câmara para Lga1/c.d e dos métodos de exportação/guardar da Reprodução SD, seguindo a cadeia completa até ao cliente de media e destino dos bytes. Evitar repetir uma pesquisa isolada de referências que apenas devolva os mesmos 491 métodos.
 - Baseline MC210 Alert 0.6.0, autenticação e encaminhamento de notificações permanecem sem alterações. Nenhum download integral de gravação SD foi demonstrado.
+
+
+## 12.79 — nova auditoria dirigida da UI SD até ao transporte (18-12-2026)
+
+### Workflow criado e execução
+- Workflow: `.github/workflows/mc210-sd-export-ui-callgraph.yml`.
+- Commit de criação: 5c8cf1e71535a0281b45820e28e2ce489e5302dc.
+- Commit adicional de trigger: b6d574ab56d9891a35e64caba537c516cf066fcc.
+- Run: 50392305489; job 155473241130.
+- Último estado consultado: `in_progress`; checkout ainda em execução. Os passos de extracção DEX, análise e upload ainda não tinham começado/concluído no último estado observado. Não declarar resultados nem sucesso antes da conclusão.
+
+### Âmbito desta auditoria
+- Analisa todos os DEX do APKM MERCUSYS 2.4.931, após validar o SHA-256 conhecido.
+- Recolhe callsites exactos e corpos dos métodos que referenciam `Lga1/c.d`, `Lga1/c.c`, `Lga1/a.a`, `Lha1/f0`, a lambda `Lha1/r`, comandos Linkie VideoOnDemand, pedidos GetRecordZoneList/GetDetectZoneList, VideoOnDemandClip e MediaCollector.
+- Separa os métodos candidatos de UI/playback/exportação dos callsites comprovados; recolhe também strings de interface relacionadas com reprodução, gravação, guardar/exportar e armazenamento.
+- Gera artefactos separados para callsites, invocações exactas, candidatos UI, strings e resumo de contagens.
+- A auditoria é estática; não envia pedidos à câmara/cloud e não altera a baseline.
+
+### Próximo passo
+Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e analisar o artefacto, seguindo primeiro os callsites exactos de `Lga1/c.d` e os métodos da UI SD. Se falhar, consultar os logs do job, corrigir o workflow e repetir. Não assumir que os candidatos por nome/string correspondem ao caminho real sem validar as instruções de chamada.
