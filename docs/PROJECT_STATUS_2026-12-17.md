@@ -392,3 +392,11 @@
 - Seguir todas as escritas de `PlayBackControlViewModel.w5` e a construção/população do mapa `SnapshotBean.s`.
 - Determinar se o indicador do pedido de clip é realmente um selector de motor compatível com DualShot ou apenas uma proxy para a estrutura do clip. Até essa prova, não escolher uma implementação de motor para a MC210 com base apenas neste booleano.
 - Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados.
+
+
+### Seguimento selectivo lançado — origem do DTO e semântica dos flags
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-source-audit.yml`.
+- Commit: `f55cf5d04a608a7b1709dd8a216fe0271837234e`.
+- Run: `50410296587`, estado **queued**.
+- A auditoria exportará os métodos do implementador concreto `Lcb1/v1$a`, o conversor `MediaDeviceAPI.createTpMediaDevice`, o DTO `MediaDevice`, as escritas do campo `PlayBackControlViewModel.w5` e a construção do mapa `SnapshotBean.s`.
+- Objectivo: fechar a proveniência do indicador de capacidade e determinar a semântica real do indicador do clip. Análise estática apenas; sem pedidos à câmara/cloud.
