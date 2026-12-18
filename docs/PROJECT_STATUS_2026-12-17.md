@@ -1990,3 +1990,43 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - Confirmado por análise estática: SnapshotDownloader usa DOWNLOAD_SNAPSHOT, não sendo o downloader de clips.
 - Ainda não confirmado: chamador de DOWNLOAD_VOD, protocolo e payload de vídeo, download integral, escrita MP4 e funcionamento remoto em dados móveis.
 - Não alterado: autenticação já validada, notificações e baseline MC210 Alert 0.6.0.
+
+## 12.73 — auditoria P2P/relay: cadeia HTTP de media e pedido de URL VOD (18-12-2026)
+
+### Run e artefacto
+- Run 50327044813, commit ec68b3dbf9fd2a5f1e169adf39deb06674e5bfee: conclusão success; todos os passos, incluindo extracção DEX e publicação do artefacto, concluídos.
+- Artefacto 17241390800, mc210-camera-recording-download-audit; descarregado e extraído localmente. Relatório DEX de aproximadamente 112 MB e índice de aproximadamente 24 MB.
+
+### Evidência adicional: transporte efectivo de media
+- TPHttpStreamingClient.connect() cria uma ligação HTTP a partir do URL de streaming, aplica os cabeçalhos configurados e prepara o canal de entrada/saída. O método getData() lê a resposta através de DataInputStream, interpreta os cabeçalhos de media (incluindo Content-Length e timestamps) e constrói MediaData/MediaStreamResponse.
+- MediaStream.run() chama connect(), depois executa getData() repetidamente e entrega cada MediaData ao MediaCollector através do callback c(...); erros e respostas finais são também encaminhados ao collector. Isto confirma uma cadeia real de transporte e entrega de dados de media, não apenas DTOs ou enums.
+- CameraRelayHelper.buildHttpRequestParamV2(...) reconhece STREAM_TYPE_DOWNLOAD_VOD e constrói RequestUrlParam com subtipo video, streamType calculado, customParams e dados de contexto de relay. O método não efectua, por si, a ligação nem consome o stream.
+
+### Obtenção dos parâmetros de ligação — camada de pre-connection
+- A classe ha1/f0 mantém ConnectionParam e coordena os caminhos de obtenção de URL por HTTP e MQTT. O método i0(...) chama CameraRelayHelper.buildGetUrlParam(...) e CameraRelayHelper.httpGetUrl(...), encadeando os resultados e callbacks.
+- O método z0(...) constrói RelayParamWrapper/MqttGetRelayParam, prepara a autenticação de sessão e chama o helper de MQTT para obter parâmetros de relay. O resultado é convertido por CameraRelayHelper.parseResultToConnectionParam(...).
+- O método v0(...) preenche ConnectionParam com stream type, resolução, player ID, relay URL e outros parâmetros de ligação e desencadeia a fase seguinte de obtenção do URL. Os valores concretos e identificadores não são reproduzidos por segurança.
+- O método W0(...) participa no tratamento do resultado de obtenção do URL e na conversão para ConnectionParam; o caminho de erro distingue falhas HTTP/MQTT, timeout, DNS e erros de media.
+- A enumeração STREAM_TYPE_DOWNLOAD_VOD tem valor próprio (distinto de STREAM_TYPE_PLAYBACK e STREAM_TYPE_DOWNLOAD). A existência deste valor e o ramo em buildHttpRequestParamV2 provam suporte de protocolo; não provam ainda que o fluxo da UI de Reprodução da MC210 escolha esse valor.
+
+### Distinção crítica: VOD CVR versus download VOD
+- A interface de streaming de CVR também cria TPStreamingContext com StreamType.VIDEO_ON_DEMAND e define cvrStartTime, playerId e MediaCollector. Isto demonstra reprodução VOD de CVR, mas não equivale automaticamente a exportação de uma gravação SD nem ao stream P2P STREAM_TYPE_DOWNLOAD_VOD.
+- Não confundir o enum da camada camera/network (VIDEO_ON_DEMAND) com o enum de transporte libtpp2pcommon (STREAM_TYPE_DOWNLOAD_VOD). São tipos diferentes em camadas diferentes.
+- A classe SnapshotDownloader continua separada: usa DOWNLOAD_SNAPSHOT e não é o fluxo de clips.
+
+### Nova auditoria submetida
+- O workflow foi alargado para incluir ha1, w91, z91, a rede camera/network, implementações de câmara, classes CVR, helpers de media e clientes/preconn P2P, além de procurar os callsites de MediaCollector, TPHttpStreamingClient, httpGetUrl, mqttGetUrl e parseResultToConnectionParam.
+- Commit 7275251b6af647294b6c42687b08942aaa0606b5. A nova execução Actions será consultada e o artefacto inspeccionado assim que terminar.
+
+### Próximo passo
+1. Reconstruir a sequência de callbacks em ha1/f0 até ao início da sessão de stream e descobrir qual classe instancia o cliente para o tipo DOWNLOAD_VOD.
+2. Identificar a implementação concreta de MediaCollector que recebe MediaData nesse fluxo e se escreve os dados em ficheiro temporário/TS.
+3. Seguir qualquer conversão TS→MP4 até ao chamador real, e ligar essa acção ao botão oficial de guardar/exportar a gravação SD.
+4. Confirmar se o mesmo fluxo é elegível para a MC210 1.0, se depende de LAN ou suporta relay remoto, e só então implementar/testar a transferência end-to-end.
+
+### Estado
+- Confirmado por análise estática: existe um cliente HTTP de media que lê blocos de dados e entrega MediaData a MediaCollector.
+- Confirmado por análise estática: existe uma camada de pre-connection que obtém parâmetros de relay por HTTP ou MQTT e converte a resposta em ConnectionParam.
+- Confirmado por análise estática: há um tipo de transporte STREAM_TYPE_DOWNLOAD_VOD, separado de playback e download genérico.
+- Ainda não confirmado: a UI da Reprodução da MC210 usa DOWNLOAD_VOD; identidade do collector final; persistência de bytes; MP4 integral; acesso remoto efectivo.
+- Baseline MC210 Alert 0.6.0 e autenticação/notificações permanecem sem alterações.
