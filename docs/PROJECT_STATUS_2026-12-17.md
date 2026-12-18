@@ -51,12 +51,56 @@
 ### Auditoria seguinte em execução
 - Workflow criado: `.github/workflows/mc210-sd-clip-transfer-engine-audit.yml`.
 - Commit do workflow: `ae7132ff56d4dfa4f4536b6c444e6b290bd96c8f`; commit de trigger: `220548773cbb141307fb81cc78758ea5ea68a987`.
-- Run `50402113625`, job `155506972116`, estava **in_progress** na última consulta.
+- Run `50402113625`, job `155506972116`, terminou **success**.
 - O novo workflow exporta todos os métodos de `Lpc1/f0`, `Lpc1/j`, interfaces/callbacks, implementadores dos contratos de media e classes de dependência directa com relevância para stream, demux, ficheiros e rede.
 - [Acompanhar a execução 50402113625](https://github.com/sergilva/MC210-Alert-Research/actions/runs/50402113625).
 
 ### Conclusão e limites
 - **Confirmado:** o gestor de downloads chega a uma factory concreta e escolhe um de dois motores; ambos inicializam um demuxer TS e callbacks de progresso/conclusão/erro.
 - **Ainda não confirmado:** qual dos motores é escolhido pela MC210 Hall, como se obtém o URL/ligação, como chegam os bytes, se há P2P/relay ou HTTP, qual o writer final, path/URI de saída e formato integral.
-- A próxima análise deve fechar os métodos completos dos dois motores e seguir o callback final até ao caminho do ficheiro.
+- A auditoria seguinte fechou os corpos dos motores, confirmou a passagem dos blocos de media pelo demultiplexador e sink, e ligou o callback final ao gestor de downloads. Permanecem por fechar a implementação do broker de ligação e a origem exacta dos bytes.
 - Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+## 12.94 — auditoria integral dos motores de transferência de clips SD (18-12-2026)
+
+### Execução e artefacto
+- Workflow: `.github/workflows/mc210-sd-clip-transfer-engine-audit.yml`.
+- Run `50402113625`, job `155506972116`: **success**.
+- Commit analisado: `ae7132ff56d4dfa4f4536b6c444e6b290bd96c8f`.
+- Artefacto ID `17273600857`, `mc210-sd-clip-transfer-engine-audit.zip`.
+- SHA-256 do artefacto: `f070a489fe060a668652c8d31a7cd9d2f84ce77a5f967ad5d42f35f9ba66d625`.
+- O relatório analisou 17 DEX / 819.073 métodos, exportou 1.376 métodos integrais, 55 classes-alvo, 122 métodos de dependências directas e 3.719 callsites.
+
+### Ligação entre o pedido SD e os motores concretos
+- `Lwn/s.h(Liy0/a;)Z` constrói `Lpc1/i0` através de `Lwn/s.j(...)`, associa callbacks/estado ao bean de download e chama `Lpc1/j0.h(Lpc1/i0; Lpc1/a;)`.
+- `Lpc1/g0` é o único implementador encontrado para `Lpc1/j0`. O método `h(...)` instancia:
+  - `Lpc1/j` quando a câmara não é DualShot e o predicado `h31/c.G(deviceId)` é verdadeiro;
+  - `Lpc1/f0` nos restantes casos.
+- A factory regista motor e callback por pedido e encaminha a chamada para `Lpc1/w.b(callback)`.
+- Assim, o ramo `tool_clip` chega efectivamente a um motor de transferência concreto. Não é o mecanismo `tool_video` de gravação manual do stream em reprodução.
+
+### Recepção e processamento dos blocos de media
+- Ambos os motores `Lpc1/f0` e `Lpc1/j` instanciam `com.tplink.libtpdemux.tsdemux.b` e registam-se como listener do demultiplexador TS.
+- Em `Lpc1/f0`, o callback interno `f0$a.c(...)` encaminha blocos binários para a lógica do motor; `F/G` alimentam o demultiplexador através de `H([B,I)`. O callback de media resultante chega a `I(StreamMediaData)`.
+- `Lpc1/f0.I(...)` encaminha vídeo e áudio AAC para o sink `Lad1/b.b(StreamMediaData)`. Para áudio Opus, descodifica os frames e encaminha os dados convertidos; também trata áudio G.711.
+- `Lpc1/j` tem uma pipeline equivalente de demultiplexação, com encaminhamento por programa para sinks `Lad1/b`; os blocos de media são encaminhados através do seu callback de stream.
+- O único implementador encontrado de `Lad1/b` no APK é `Lwc1/b`. A ligação entre o motor `f0` e esse sink é directa no construtor; o motor `j` mantém sinks associados aos programas de media.
+- Isto confirma a cadeia interna de processamento de dados de media para o motor de exportação. Não identifica, por si só, o transporte de rede que fornece os bytes.
+
+### Broker de ligação e lacuna de transporte
+- `Lpc1/f0.b(Lpc1/a;)` chama `Lnc1/b.b().g(Lpc1/i0; Lpc1/h0;)` para iniciar/retomar a ligação com os parâmetros do pedido e callback.
+- A implementação `Lnc1/b` não foi exportada nesta execução; surge como dependência invocada, mas os seus métodos não constam do conjunto de corpos integrais. Por isso, ainda não é possível afirmar se a transferência usa P2P, relay, HTTP ou uma combinação, nem qual a sequência de obtenção de URL/credenciais.
+- A análise anterior identificou `STREAM_TYPE_DOWNLOAD_VOD` na camada P2P/relay, mas ainda não existe ligação demonstrada entre esse ramo e este motor `Lpc1/f0/Lpc1/j`. Não equiparar os dois apenas por ambos envolverem VOD.
+
+### Callback final e destino
+- `Lwn/s.u(Liy0/b;)` recebe o resultado do motor, obtém o caminho final calculado por `Lwn/s.E(...)`, actualiza o bean, remove o registo persistido quando aplicável e publica o resultado para a UI.
+- A implementação de `Lwn/s.E(...)` contém a lógica de resolução do dispositivo/câmara e encaminha o resultado para helpers de gestão de ficheiros; o path final é transportado no objecto de resultado `Liy0/b`.
+- Esta execução confirma que o motor entrega um resultado associado a um ficheiro/path e que o gestor de downloads o publica à UI. Não foi ainda demonstrado nesta auditoria que o ficheiro seja sempre MP4 integral, nem o destino físico definitivo após eventuais movimentos/renomeações.
+- A pipeline `Lwc1/b`/ `Lzc1/e` já analisada anteriormente escreve MP4 em `getExternalFilesDir(null)/memory/tmp/` para gravação manual VOD. Não assumir que esse path é também o destino do clip SD: a associação concreta do sink ao ramo `tool_clip` e o caminho de finalização devem ser confirmados no seguimento.
+
+### Conclusão e próximo passo
+- **Confirmado por análise estática:** `tool_clip` → `Lwn/s.h` → `Lpc1/g0` → `Lpc1/f0` ou `Lpc1/j`; os motores recebem/processam blocos de media através de demultiplexação TS e sinks; o gestor recebe um resultado com path e notifica a UI.
+- **Ainda por confirmar:** corpo do broker `Lnc1/b`, fonte e protocolo dos bytes, ramo de transporte seleccionado pela MC210, implementação exacta do sink/writer para o clip SD e path físico final.
+- Próxima auditoria: exportar integralmente `Lnc1/b` e as suas dependências de ligação, seguir os callbacks `Lpc1/h0` até à origem dos blocos, e seguir `Lwc1/b`/sink até ao resultado `Liy0/b` e path final. Comparar a selecção de motor com o modelo MC210, sem expor identificadores da câmara.
+- Análise estática apenas; não foram enviados pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
