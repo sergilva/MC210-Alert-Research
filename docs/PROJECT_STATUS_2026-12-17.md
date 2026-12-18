@@ -153,3 +153,38 @@
 - **Confirmado por análise estática:** o pedido `tool_clip` chega a uma sessão de download assíncrona por câmara; a sessão chama um broker central `Lcb1/t1`; blocos binários são encaminhados por callback para o motor de demux/exportação; conclusão e falha são notificadas ao gestor.
 - **Ainda não confirmado:** protocolo e endpoint, caminho P2P/relay/HTTP, credenciais, associação ao ramo `STREAM_TYPE_DOWNLOAD_VOD`, writer específico de clip SD, formato integral e destino final.
 - Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+## 12.97 — transporte efectivo do motor SD: GetDownload e HTTP sobre socket TCP (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-transfer-broker-audit.yml`.
+- Run `50404327083`, job `155514490392`: **success**.
+- Commit analisado: `45231ab24d711aa6f80459dce1272bf66876bb01`.
+- Artefacto ID `17273773051`, `mc210-sd-clip-transfer-broker-audit.zip`; SHA-256 `47a9ce645153678e612e96ccc81afda0d87f47fe3b622b02c665c94afc498807`.
+- A extracção gerou 17 DEX / 819.073 métodos analisados e 47.564 callsites. O filtro de dependências expandiu indevidamente para 107.304 classes / 416.446 métodos; os resultados abaixo foram confirmados por inspecção dos corpos/callsites específicos, mas a dimensão excessiva do artefacto impede tratá-lo como uma auditoria selectiva limpa. A próxima execução usará uma lista fechada de classes.
+
+### Ligação ao pedido GetDownload
+- `Loc1/a.e()` chama `Lcb1/t1.t1(...)` com os parâmetros do clip SD.
+- `Lcb1/t1.t1(...)` cria/reutiliza o estado de download, verifica a sessão de stream e chama `Lk41/i0.z0(...)`.
+- `Lk41/i0.z0(...)` constrói explicitamente `GetDownloadParams` e `GetDownloadRequest`, definindo canal, streams, identificador de câmara, clientId, mediaType, startTime, endTime, eventType e AudioConfig; envia o pedido pela camada `StreamControlRequest` e espera `GetDownloadResponse`.
+- `Lcb1/t1.Q1(...)`/callbacks associados validam o resultado e guardam o `sessionId` devolvido em `GetDownloadResponse`. O pedido GetDownload e a sessão são, portanto, parte do caminho real do motor SD, não apenas DTOs órfãos.
+- O método `Lcb1/t1.f1(...)` regista o fluxo como `StatStreamType.DOWNLOAD_VIDEO` e prepara a configuração da ligação.
+
+### Transporte de media após a negociação
+- `Lcb1/t1` cria `Lrc1/b` como `Callable`, configurando-o com `IP`, porta, tipo de ligação, intervalo temporal, sessão e callbacks.
+- `Lrc1/b.h0()` prepara a sessão de media e instancia o cliente `Leb1/a` com o endereço e a porta da ligação seleccionada. A camada usa credenciais locais do dispositivo e executa a negociação de autenticação/digest antes de iniciar o stream.
+- `Leb1/a` cria explicitamente `java.net.Socket`, liga ao IP/porta recebidos, obtém InputStream/OutputStream e mantém uma sessão TCP.
+- O cliente constrói pedidos HTTP para o caminho `/stream`, incluindo operações GET/POST, cabeçalhos e payload multipart; a resposta inclui negociação de autenticação e mecanismo de key exchange. A classe mantém buffers de entrada/saída e fila de mensagens, pelo que não se trata do endpoint HTTPS CloudVideo/HLS.
+- O tipo de ligação e os dados de IP/porta vêm do objecto `BaseConnection`, que também expõe ConnectionType e estatísticas separadas para P2P, relay e UPnP. A análise confirma suporte a essas modalidades, mas **não determina qual foi seleccionada no caso da MC210 Hall**.
+- A negociação GetDownload devolve `sessionId`; a ligação TCP/HTTP local ao dispositivo é a via de media subsequente. Não confundir o pedido de controlo GetDownload com os bytes do vídeo: são fases distintas.
+
+### Limites que permanecem
+- A auditoria confirma o protocolo de transferência local (socket TCP + HTTP `/stream`) e a negociação GetDownload; ainda falta fechar o ciclo de leitura dos blocos, a sua entrega exacta ao callback `Lpc1/f0` e a ligação ao writer/path final.
+- Não foi demonstrado que a ligação concreta da MC210 use P2P, relay ou UPnP; também não foi testado tráfego real no Pixel.
+- Não foi ainda demonstrado por teste que o clip exportado seja integral, reproduzível e duradouro em armazenamento público.
+
+### Próxima auditoria
+- Criar uma extracção selectiva com lista fechada de classes: `Lrc1/b`, `Leb1/a`, `Lrc1/c`, `Lrc1/a`, `Lrc1/d`, `Lcb1/t1`, `Lk41/i0`, `Lpc1/f0`, `Lpc1/j`, `Lwc1/b`, `Lzc1/e`, `Lt71/a`, `Lwn/s` e `Liy0/b`.
+- Seguir leitura de bytes/frames e callbacks, confirmar o writer usado pelo motor de clip SD e descobrir path final/renomeação/MediaStore.
+- Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
