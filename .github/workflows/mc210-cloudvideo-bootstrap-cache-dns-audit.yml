@@ -1,0 +1,122 @@
+name: MC210 CloudVideo bootstrap cache and DNS audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-cloudvideo-bootstrap-cache-dns-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              if z.testzip(): raise SystemExit("APKM ZIP integrity failure")
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              if z.testzip(): raise SystemExit("base.apk ZIP integrity failure")
+              names=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in names: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("Extracted DEX:",len(names))
+          PY
+
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Trace persistent service URL cache, bootstrap selectors and DNS transport
+        run: |
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          exact={
+            "Lix0/g;","Lcom/tplink/libiotcloud/repository/AppUrlRepository;",
+            "Lyw0/a;","Lpd1/a;","Lh90/a;","Lh90/b;","Lf90/a;","Li90/a;","Li90/s;",
+            "Lcom/tplink/iot/cloud/api/CloudVideoApi;",
+            "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;"
+          }
+          patterns=[
+            r"^Lix0/.*;",r"^Lh90/.*;",r"^Li90/.*;",
+            r"^Lcom/tplink/libiotcloud/repository/AppUrlRepository.*;",
+            r"^Lyw0/a;",r"^Lpd1/a;",
+            r"^Lcom/tplink/.*(Dns|DNS|Resolver|Network).*;"
+          ]
+          call_terms=("Lix0/g;->f0","Lix0/g;->k3","getTapoCareUrlSecondary",
+                      "tapocare.app.nbu","camera-storage.app.mercusys",
+                      "DnsOverHttps","okhttp3/Dns","setDns","InetAddress",
+                      "getAllByName","Network;->getAllByName")
+          rows=[]; callers=[]; strings=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            dex=DEX(p.read_bytes())
+            for c in dex.get_classes():
+              cn=c.get_name()
+              class_match=cn in exact or any(re.search(q,cn) for q in patterns)
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; hits=[]; off=0
+                for x in code.get_bc().get_instructions():
+                  out=x.get_output()
+                  if any(t.lower() in out.lower() for t in call_terms):
+                    hits.append({"offset":off,"opcode":x.get_name(),"output":out})
+                  if class_match:
+                    ins.append({"offset":off,"opcode":x.get_name(),"output":out})
+                  off+=x.get_length()
+                if class_match:
+                  rows.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                               "descriptor":m.get_descriptor(),"instructions":ins})
+                if hits:
+                  callers.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                                  "descriptor":m.get_descriptor(),"hits":hits})
+          # Find DEX string-pool references for relevant resolver/cache vocabulary.
+          words=("tapocare","camera-storage","appServerUrl","cloudvideo","dns",
+                 "sharedpreferences","serviceurl","service_url","app_mercusys")
+          for p in sorted(Path("work").glob("classes*.dex")):
+            dex=DEX(p.read_bytes())
+            for s in dex.get_strings():
+              val=str(s)
+              if any(w in val.lower() for w in words):
+                strings.append({"dex":p.name,"string":val[:1000]})
+          Path("output/bootstrap-cache-dns-methods.json").write_text(json.dumps(rows,indent=2,ensure_ascii=False))
+          Path("output/bootstrap-cache-dns-callers.json").write_text(json.dumps(callers,indent=2,ensure_ascii=False))
+          Path("output/bootstrap-cache-dns-strings.json").write_text(json.dumps(strings,indent=2,ensure_ascii=False))
+          report=["MC210 CloudVideo bootstrap/cache/DNS audit"]
+          for r in rows:
+            report += ["",f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}']
+            report += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["instructions"]]
+          report += ["","## CALLERS"]
+          for r in callers:
+            report += ["",f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}']
+            report += [f'{i["offset"]:04x} {i["opcode"]:<24} {i["output"]}' for i in r["hits"]]
+          report += ["","## STRINGS"]+[f'{x["dex"]}: {x["string"]}' for x in strings]
+          Path("output/bootstrap-cache-dns-audit.txt").write_text("\n".join(report)+"\n")
+          print("\n".join(report[:18000]))
+          print("METHODS",len(rows),"CALLERS",len(callers),"STRINGS",len(strings))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-cloudvideo-bootstrap-cache-dns-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
