@@ -1,0 +1,133 @@
+name: MC210 SD clip connection broker audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-connection-broker-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in [x for x in z.namelist() if x.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as apk:
+                      for x in apk.namelist():
+                          if x.endswith(".dex"): Path("work",Path(x).name).write_bytes(apk.read(x))
+          print("DEX:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Extract connection broker and callback chain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          seeds={"Lnc1/b;","Lpc1/h0;","Lpc1/f0;","Lpc1/j;","Lpc1/f0$a;","Lpc1/j$a;","Lpc1/t$a;",
+                 "Lpc1/i0;","Lpc1/a;","Lpc1/w;","Lpc1/g0;","Lpc1/j0;","Lwn/s;","Liy0/a;","Liy0/b;",
+                 "Lwc1/b;","Lad1/b;","Lyc1/a;","Lyc1/b;","Lcom/tplink/libtpdemux/tsdemux/b;"}
+          classes={}; meta=[]; allm=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for c in dex.get_classes():
+                  cn=c.get_name()
+                  try: interfaces=list(c.get_interfaces())
+                  except Exception: interfaces=[]
+                  try: superc=c.get_superclassname()
+                  except Exception: superc=None
+                  fields=[]
+                  try:
+                      for f in c.get_fields(): fields.append({"name":f.get_name(),"type":f.get_descriptor()})
+                  except Exception: pass
+                  meta.append({"class":cn,"interfaces":interfaces,"super":superc,"fields":fields})
+                  ms=[]
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      z={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      ms.append(z); allm.append(z)
+                  classes[cn]=ms
+          contracts={"Lpc1/h0;","Lpc1/a;","Lpc1/w;","Lad1/b;","Lyc1/a;","Lyc1/b;"}
+          impl={x["class"] for x in meta if contracts.intersection(x["interfaces"])}
+          fieldusers={x["class"] for x in meta if any(f["type"] in seeds for f in x["fields"])}
+          # Include every implementation of the connection callback and the engine callback adapters.
+          targets=seeds|impl|fieldusers
+          refs=set()
+          for cn in ("Lnc1/b;","Lpc1/f0;","Lpc1/j;"):
+              for m in classes.get(cn,[]):
+                  for x in m["instructions"]:
+                      z=re.search(r"(L[^, ]+;)->",x["out"])
+                      if z: refs.add(z.group(1))
+          # Include complete bodies of direct in-app broker dependencies, plus network/connection/media classes.
+          keywords=("connect","connection","client","camera","stream","media","relay","p2p","http","socket","mqtt","request","callback","vod","download","device")
+          depclasses={cn for cn in refs if any(k in cn.lower() for k in keywords)}
+          depclasses.discard("Lnc1/b;")
+          depmethods=[m for cn in sorted(depclasses) for m in classes.get(cn,[])]
+          exact=[m for cn in sorted(targets) for m in classes.get(cn,[])]
+          out=Path("output")
+          (out/"broker-target-classes.json").write_text(json.dumps(sorted(targets),indent=2))
+          (out/"broker-implementors.json").write_text(json.dumps({
+            "contract_implementors":{k:sorted(x["class"] for x in meta if k in x["interfaces"]) for k in sorted(contracts)},
+            "field_users":sorted(fieldusers),"direct_dependencies":sorted(refs),
+            "dependency_classes":sorted(depclasses)},indent=2))
+          (out/"broker-exact-methods.json").write_text(json.dumps(exact,indent=2))
+          (out/"broker-dependency-methods.json").write_text(json.dumps(depmethods,indent=2))
+          needles=("Lnc1/b;->","Lpc1/h0;->","Lpc1/f0;->","Lpc1/j;->","Lpc1/f0$a;->","Lpc1/j$a;->",
+                   "TPHttpStreamingClient","MediaStream","TPStreamingClient","CameraRelayHelper","RelayParam",
+                   "MqttGetRelayParam","HttpURLConnection","OkHttpClient","Socket;->","P2P","DOWNLOAD_VOD",
+                   "getUrl","getConnection","connect","getData","MediaCollector","StreamMediaData")
+          calls=[]
+          for m in allm:
+              for x in m["instructions"]:
+                  if x["op"].startswith("invoke-") and any(n.lower() in x["out"].lower() for n in needles):
+                      calls.append({"dex":m["dex"],"caller":m["class"]+"->"+m["name"]+m["descriptor"],
+                                    "offset":x["offset"],"invoke":x["out"]})
+          (out/"broker-callsites.json").write_text(json.dumps(calls,indent=2))
+          summary={"dex_files":len(list(Path("work").glob("classes*.dex"))),"methods_scanned":len(allm),
+                   "seed_classes":len(seeds),"target_classes":len(targets),"exact_methods":len(exact),
+                   "dependency_classes":len(depclasses),"dependency_methods":len(depmethods),"callsites":len(calls)}
+          (out/"broker-summary.json").write_text(json.dumps(summary,indent=2))
+          lines=["MC210 SD CLIP CONNECTION BROKER AUDIT","Static DEX analysis only; no device/cloud requests.",json.dumps(summary,indent=2),
+                 "\\n=== IMPLEMENTORS / DEPENDENCIES ===",json.dumps({"contracts":{k:sorted(x["class"] for x in meta if k in x["interfaces"]) for k in sorted(contracts)},"dependency_classes":sorted(depclasses)},indent=2),
+                 "\\n=== CALLSITES ==="]
+          for x in calls: lines.append(f'{x["dex"]} {x["caller"]} @{x["offset"]:04x}: {x["invoke"]}')
+          lines += ["\\n=== EXACT BROKER / CALLBACK METHODS ==="]
+          for m in exact:
+              lines += [f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}']
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
+          lines += ["\\n=== DIRECT DEPENDENCY METHODS ==="]
+          for m in depmethods:
+              lines += [f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}']
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
+          (out/"broker-audit.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("\\n".join(lines[:5000])); print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-connection-broker-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
+
+# Trigger focused connection-broker audit.
