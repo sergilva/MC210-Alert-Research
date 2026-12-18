@@ -114,7 +114,7 @@ jobs:
           (out/"download-engine-exact-methods.json").write_text(json.dumps(exact,indent=2))
           (out/"download-engine-selected-methods.json").write_text(json.dumps(selected,indent=2))
           (out/"download-engine-callsites.json").write_text(json.dumps(callsites,indent=2))
-          summary={"dex_files":len(list(Path("work").glob("classes*.dex")),
+          summary={"dex_files":len(list(Path("work").glob("classes*.dex"))),
             "methods_scanned":len(all_methods),"target_classes":len(targets),
             "exact_methods":len(exact),"selected_methods":len(selected),
             "callsites":len(callsites),"pc1_j0_implementors":len(implementors_j0),
