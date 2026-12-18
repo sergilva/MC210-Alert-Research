@@ -150,9 +150,58 @@ jobs:
           print("Annotation classes:", sorted(output["annotation_type_classes"]))
           print("Parameter annotation API samples:", len(output["parameter_directory_api"]))
           PY
+
+      - name: Decode parameter annotation reference lists
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX, TypeMapItem
+          from pathlib import Path
+          import json
+
+          def methods(o):
+              return [x for x in dir(o) if not x.startswith("_")]
+
+          def value(v, depth=0):
+              if depth > 8: return "<depth>"
+              if v is None or isinstance(v,(str,int,float,bool)): return v
+              if isinstance(v,(list,tuple)): return [value(x,depth+1) for x in v]
+              for name in ("get_annotations","get_annotation_set_ref_item","get_annotation_set_ref_items","get_annotation_off_item","get_annotations_off","get_annotation_set_off","get_annotation_off"):
+                  if hasattr(v,name):
+                      try:
+                          x=getattr(v,name)()
+                          if x is not v: return {name:value(x,depth+1)}
+                      except Exception: pass
+              if hasattr(v,"get_raw"):
+                  try: return {"type":type(v).__name__,"raw":bytes(v.get_raw()).hex()}
+                  except Exception: pass
+              return {"type":type(v).__name__,"methods":methods(v),"repr":repr(v)[:400]}
+
+          targets={"Lcom/tplink/iot/cloud/api/CloudVideoApi;","Lcom/tplink/libiotcloud/api/CloudVideoApiV2;"}
+          out=[]
+          for dex_path in sorted(Path(".").glob("classes*.dex")):
+              dex=DEX(dex_path.read_bytes())
+              for directory in dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM):
+                  for pa in directory.get_parameter_annotations():
+                      mid=pa.get_method_idx()
+                      method=dex.get_cm_method(mid)
+                      if method.get_class_name() not in targets: continue
+                      off=pa.get_annotations_off()
+                      obj=dex.CM.get_obj_by_offset(off)
+                      out.append({
+                        "dex":dex_path.name,"class":method.get_class_name(),
+                        "name":method.get_name(),"descriptor":method.get_descriptor(),
+                        "parameter_annotation_offset":off,
+                        "ref_list_type":type(obj).__name__,"ref_list_methods":methods(obj),
+                        "ref_list_value":value(obj),
+                        "raw_parameter_annotation":value(pa)
+                      })
+          Path("output/decoded-parameter-annotation-refs.json").write_text(json.dumps(out,indent=2,default=str),encoding="utf-8")
+          print("Decoded parameter annotation reference lists:",len(out))
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mc210-cloudvideo-parameter-annotations
-          path: output/
+          name: mc210-cloudvideo-decoded-parameter-refs
+          path: output/decoded-parameter-annotation-refs.json
           if-no-files-found: error
           retention-days: 30
