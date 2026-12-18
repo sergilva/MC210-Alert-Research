@@ -1551,3 +1551,27 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - `h90/a.a()` fornece ainda o mapa de isolamento de partições: usa o mapa do contexto `lt/b.g()` quando preenchido, ou o mapa do contexto base `lt/a.h()` quando vazio.
 - Portanto, o cliente CloudVideo normal usa o token da conta com o prefixo de protocolo `ut|`; o JWT IoT é um caminho distinto para pedidos edge. Não confundir os dois tokens nem enviar o JWT em pedidos normais.
 - Esta correspondência está confirmada estaticamente. O teste de autenticação AccountV2 no Pixel prova que o token persistido é aceite no contexto de conta, mas ainda não prova que o transporte CloudVideo completo esteja operacional.
+
+
+## 12.60 — origem dos IDs de serviço IoT e inicialização do contexto CloudVideo (2026-12-18)
+
+### Valores de serviço
+- A tarefa `AppContext$CloudEnvironmentInitTask.run()` cria um `lt/a` (provider de configuração) e chama `B(AppContext.j)` para configurar o tipo de aplicação.
+- Na ramificação normal do inicializador, constrói `IoTWebServiceIdParams` com os IDs:
+  - `iotAppServerId = nbu.iot-app-server.app`
+  - `iotGatewayId = nbu.iot-cloud-gateway.app`
+  - `iotSecurityId = nbu.iot-security.appdevice`
+- Existe uma ramificação alternativa, condicionada por `Lyw0/a.V()`, que obtém os três IDs através de `Lyw0/a.r()`, `s()` e `t()`. O valor/condição dessa flag ainda não foi determinado; por isso, os IDs acima são os valores do caminho normal observado, não uma afirmação de que todos os ambientes os usam.
+- O inicializador passa também o host de bootstrap `https://app-server.iot.i.tplinknbu.com` e o `lt/a` para `fx0/a.o(...)`, que cria o contexto de ambiente.
+
+### Construção de h90/a e h90/b
+- `h90/a` recebe `TCAccountBean`, `lt/a`, configuração do serviço e `IoTWebServiceIdParams`.
+- O construtor de `h90/a` obtém `TCAccountBean.getToken()` e passa-o ao provider `h90/b`, juntamente com os IDs de serviço, a configuração, o `lt/a` e um provider adicional `ww0/b`.
+- `h90/b` formata o token de conta para autorização no formato `ut|<token>`; este valor é consumido pelo interceptor CloudVideo para pedidos normais.
+- O provider adicional `ww0/b.c()` devolve null na implementação observada. O caminho alternativo para pedidos edge obtém o JWT de `IoTJwtManager.G()` através de `h90/a.c()`; não é o token normal de conta.
+- `h90/a.v()` devolve exactamente o objecto `IoTWebServiceIdParams` recebido no construtor; não há geração posterior desses IDs dentro de `h90/a`.
+
+### Estado e limite
+- A origem dos três IDs de serviço e o encadeamento token de conta → `h90/b` → `Authorization` estão confirmados estaticamente.
+- Ainda falta confirmar a ramificação activa de `Lyw0/a.V()`, os valores de configuração produzidos pelo `lt/a` e a construção do `appType`/locale/user-agent no provider.
+- A auditoria adicional foi ampliada para incluir `lt/a`, `fx0/a`, `TCAccountBean`, `PartitionIsolationGetManager` e `AppContext$CloudEnvironmentInitTask`; commit `13d93b77091c0c1530e8734b7626cbea9d2ff88a`. A execução automática associada ainda não foi confirmada na API Actions.
