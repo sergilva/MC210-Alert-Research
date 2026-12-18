@@ -2231,3 +2231,14 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 - **Confirmado por análise estática:** SnapshotDownloader é fluxo de snapshot, não prova de download de clip.
 - **Ainda não confirmado:** implementação concreta de S1/U1, formato/destino do ficheiro, equivalência ao botão Download, captura integral de um clip e download automático após FCM.
 - Baseline MC210 Alert 0.6.0, autenticação e encaminhamento das notificações permanecem sem alterações.
+
+
+## 12.81 — auditoria do writer VOD iniciada (18-12-2026)
+
+- Novo workflow: `.github/workflows/mc210-vod-record-writer-audit.yml`.
+- Commit: `f40ef2806f79cb4d7a55fa33b4cecce57f7be76c`.
+- Run: `50393384636`; estado inicial consultado: **queued**.
+- A auditoria selecciona as implementações `S1()/U1()` dos clientes VOD e MetaRTC, os repositórios `VodMediaRepository`/`VodMetaRtcMediaRepository`, callsites de `startRecord/stopRecord`, writers/MediaStore/MediaMuxer, strings de ficheiro e métodos nativos. Inclui inventário das bibliotecas nativas do APK.
+- Objectivo imediato: identificar o destino dos bytes gravados pela função oficial de gravação do stream VOD e perceber se a operação pode ser usada para preservar automaticamente um evento SD.
+- A execução é estática e não efectua pedidos à câmara/cloud. Não altera a app nem a baseline 0.6.0.
+- Próximo passo: consultar o run `50393384636` até terminar; se success, descarregar e analisar `mc210-vod-record-writer-audit`; se failure, inspeccionar o passo e corrigir antes de repetir.
