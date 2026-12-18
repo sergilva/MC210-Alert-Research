@@ -1,0 +1,117 @@
+name: MC210 VOD relay and collector cross-reference audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-vod-relay-collector-xref.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile, io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              if not apks: raise SystemExit("No APK payload found")
+              for apk_name in apks:
+                  with zipfile.ZipFile(io.BytesIO(z.read(apk_name))) as apk:
+                      for n in apk.namelist():
+                          if n.endswith(".dex"):
+                              Path("work",Path(n).name).write_bytes(apk.read(n))
+          print("DEX files:",len(list(Path("work").glob("*.dex"))))
+          PY
+
+      - name: Install pinned DEX analysis dependency
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Cross-reference relay coordinator and MediaCollector implementations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+
+          target_tokens = [
+            "Lha1/f0;", "Lga1/a;", "Lcom/tplinkra/camera/network/MediaCollector;",
+            "TPStreamingContext;->setMediaCollector", "STREAM_TYPE_DOWNLOAD_VOD",
+            "STREAM_TYPE_PLAYBACK", "DOWNLOAD_VOD"
+          ]
+          classes=[]
+          method_hits=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: interfaces=list(c.get_interfaces())
+                  except Exception: interfaces=[]
+                  implements=any("MediaCollector" in str(x) for x in interfaces)
+                  methods=[]
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          out=x.get_output()
+                          ins.append({"offset":off,"op":x.get_name(),"out":out})
+                          off+=x.get_length()
+                      body=" ".join(x["out"] for x in ins)
+                      hits=[t for t in target_tokens if t.lower() in (cn+" "+m.get_name()+" "+body).lower()]
+                      if implements or hits or ("MediaCollector" in cn and m.get_name() in ("c","b","d")):
+                          rec={"dex":p.name,"class":cn,"method":m.get_name(),
+                               "descriptor":m.get_descriptor(),"interfaces":interfaces,
+                               "implements_media_collector":implements,"hits":hits,
+                               "instructions":ins}
+                          method_hits.append(rec)
+                      if implements:
+                          methods.append({"name":m.get_name(),"descriptor":m.get_descriptor()})
+                  if implements:
+                      classes.append({"dex":p.name,"class":cn,"interfaces":interfaces,"methods":methods})
+
+          Path("output/collector-implementations.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
+          Path("output/relay-collector-crossrefs.json").write_text(json.dumps(method_hits,indent=2),encoding="utf-8")
+          lines=["MC210 VOD RELAY / MEDIA COLLECTOR CROSS-REFERENCE AUDIT",
+                 "Static DEX analysis only; no device/network request was performed.",
+                 "MEDIA COLLECTOR IMPLEMENTATIONS: "+str(len(classes)),
+                 "SELECTED METHODS: "+str(len(method_hits)),""]
+          for c in classes:
+              lines += ["## "+c["dex"]+" "+c["class"],
+                        "INTERFACES: "+", ".join(map(str,c["interfaces"])),
+                        "METHODS: "+", ".join(x["name"]+x["descriptor"] for x in c["methods"]),""]
+
+          for r in method_hits:
+              lines += ["### "+r["dex"]+" "+r["class"]+"->"+r["method"]+r["descriptor"],
+                        "IMPLEMENTS_MEDIA_COLLECTOR: "+str(r["implements_media_collector"]),
+                        "HITS: "+", ".join(r["hits"])]
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in r["instructions"]]
+              lines.append("")
+          Path("output/vod-relay-collector-xref.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:800]))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-vod-relay-collector-xref
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
