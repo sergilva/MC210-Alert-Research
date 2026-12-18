@@ -1,0 +1,92 @@
+name: MC210 SD clip DualShot flag provenance audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-dualshot-provenance-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in [x for x in z.namelist() if x.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as apk:
+                      for x in apk.namelist():
+                          if x.endswith(".dex"): Path("work",Path(x).name).write_bytes(apk.read(x))
+          PY
+      - name: Trace flag provenance, provider implementations and serialization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          out=Path("output"); dexes=sorted(Path("work").glob("classes*.dex"))
+          methods=[]; callers=[]; field_access=[]; implementers=[]; strings=[]
+          target_refs=("PlayBackControlViewModel;->A6()Z","SnapshotBean;->w()Z","WifiCameraParam;->setIsDualShotCamera(Z)V","TPMediaDevice;->setDualShotCamera(Z)V","Lh31/a;->d(")
+          for dp in dexes:
+              d=DEX(dp.read_bytes())
+              for s in d.get_strings():
+                  if re.search(r"DualShot|isDualShotCamera|setDualShotCamera|SnapshotBean|deviceModel|deviceType",s,re.I):
+                      strings.append({"dex":dp.name,"string":s})
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: ifaces=list(c.get_interfaces())
+                  except Exception: ifaces=[]
+                  if "Lh31/a;" in ifaces:
+                      implementers.append({"dex":dp.name,"class":cn,"interfaces":ifaces})
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          op=x.get_name(); val=x.get_output()
+                          ins.append({"offset":off,"op":op,"out":val}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      sig=cn+"->"+m.get_name()+m.get_descriptor()
+                      if ("PlayBackControlViewModel" in cn and m.get_name()=="A6") or ("SnapshotBean" in cn and m.get_name()=="w") or cn in ("Lh31/a;","Lh31/b;","Lt31/a;","Lt31/b;"):
+                          methods.append(item)
+                      if any(any(t in x["out"] for t in target_refs) for x in ins):
+                          callers.append(item)
+                      if any("isDualShotCamera" in x["out"] for x in ins):
+                          field_access.append(item)
+          for n,v in [("dualshot-provenance-methods.json",methods),("dualshot-provenance-callers.json",callers),("dualshot-provenance-field-access.json",field_access),("dualshot-provenance-provider-implementers.json",implementers),("dualshot-provenance-strings.json",strings)]:
+              (out/n).write_text(json.dumps(v,indent=2),encoding="utf-8")
+          lines=["MC210 SD CLIP DUALSHOT FLAG PROVENANCE AUDIT","Static DEX analysis only; no device/cloud requests."]
+          for label,items in [("TARGET METHODS",methods),("CALLERS",callers),("FIELD ACCESS",field_access),("PROVIDER IMPLEMENTERS",implementers)]:
+              lines.append("\\n=== "+label+" ===")
+              for m in items:
+                  if "instructions" in m:
+                      lines.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                      lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+                  else: lines.append(json.dumps(m,ensure_ascii=False))
+          lines.append("\\n=== MATCHING STRINGS ===")
+          lines.extend(json.dumps(x,ensure_ascii=False) for x in strings)
+          (out/"dualshot-provenance-audit.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("SUMMARY",json.dumps({"dex":len(dexes),"target_methods":len(methods),"callers":len(callers),"field_access_methods":len(field_access),"provider_implementers":len(implementers),"strings":len(strings)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-dualshot-provenance-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
