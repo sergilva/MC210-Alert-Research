@@ -1,0 +1,149 @@
+name: MC210 VOD record writer audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-vod-record-writer-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile, io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              if not apks: raise SystemExit("No APK payload")
+              for apk_name in apks:
+                  with zipfile.ZipFile(io.BytesIO(z.read(apk_name))) as apk:
+                      for n in apk.namelist():
+                          if n.endswith(".dex"):
+                              Path("work",Path(n).name).write_bytes(apk.read(n))
+                          elif n.startswith("lib/") and n.endswith(".so"):
+                              out=Path("output/native-libs")/Path(n).name
+                              out.parent.mkdir(parents=True,exist_ok=True)
+                              out.write_bytes(apk.read(n))
+          print("DEX:",len(list(Path("work").glob("*.dex"))))
+          print("Native libraries:",len(list(Path("output/native-libs").glob("*.so"))))
+          PY
+
+      - name: Install pinned DEX analysis dependency
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+
+      - name: Trace VOD recording writer and output lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+
+          needles=[
+            "Lsd1/m0;->S1(","Lsd1/m0;->U1(",
+            "Ljd1/l0;->S1(","Ljd1/l0;->U1(",
+            "VodMediaRepository","VodMetaRtcMediaRepository",
+            "VodMediaBaseRepository","VodMetaRtcMediaBaseRepository",
+            "VodMediaAPI;->startRecord(","VodMediaAPI;->stopRecord(",
+            "PlaybackVodViewModel;->L(","PlaybackVodViewModel;->K2(",
+            "PlaybackVodViewModel;->N2(",
+            "startRecord","stopRecord","recordVideo","RecordCallback",
+            "MediaRecorder","MediaMuxer","MediaStore","FileOutputStream",
+            "RandomAccessFile","getExternalFilesDir","DCIM","Movies",
+            ".mp4",".ts",".m3u8","record_path","recordPath"
+          ]
+          invoke_ops={
+            "invoke-virtual","invoke-virtual/range","invoke-static",
+            "invoke-static/range","invoke-interface","invoke-interface/range",
+            "invoke-direct","invoke-direct/range","invoke-super","invoke-super/range"
+          }
+          methods=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()})
+                          off+=x.get_length()
+                      body=" ".join(x["out"] for x in ins)
+                      methods.append({"dex":dp.name,"class":cn,"name":m.get_name(),
+                                      "descriptor":m.get_descriptor(),"instructions":ins,"body":body})
+
+          # Keep exact S1/U1 declarations and their callers, plus all methods
+          # that touch record lifecycle, file output, native APIs or relevant strings.
+          selected=[]
+          exact_calls=[]
+          for m in methods:
+              hits=[n for n in needles if n.lower() in m["body"].lower() or n.lower() in (m["class"]+"->"+m["name"]).lower()]
+              if hits:
+                  selected.append({k:m[k] for k in ("dex","class","name","descriptor","instructions")} | {"hits":hits})
+              for x in m["instructions"]:
+                  if x["op"] in invoke_ops and any(n.lower() in x["out"].lower() for n in needles):
+                      exact_calls.append({"dex":m["dex"],"caller_class":m["class"],
+                          "caller_method":m["name"],"caller_descriptor":m["descriptor"],
+                          "offset":x["offset"],"invoke":x["out"]})
+
+          # Explicitly index native declarations and strings from every selected class.
+          native_methods=[]
+          for m in methods:
+              if any(t in m["class"].lower() for t in ["vodmedia","mediamanager","mediamux","record"]):
+                  if any(x["op"] in ("invoke-native","native") for x in m["instructions"]) or "native" in m["body"].lower():
+                      native_methods.append({k:m[k] for k in ("dex","class","name","descriptor","instructions")})
+
+          out=Path("output")
+          (out/"vod-record-methods.json").write_text(json.dumps(selected,indent=2),encoding="utf-8")
+          (out/"vod-record-exact-calls.json").write_text(json.dumps(exact_calls,indent=2),encoding="utf-8")
+          (out/"vod-record-native-methods.json").write_text(json.dumps(native_methods,indent=2),encoding="utf-8")
+          summary={
+            "dex_files":len(list(Path("work").glob("classes*.dex"))),
+            "methods_scanned":len(methods),
+            "selected_methods":len(selected),
+            "exact_call_sites":len(exact_calls),
+            "native_candidate_methods":len(native_methods),
+            "native_libraries":[p.name for p in sorted((out/"native-libs").glob("*.so"))]
+          }
+          (out/"vod-record-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+          lines=["MC210 VOD RECORD WRITER AUDIT",
+                 "Static DEX/native inventory only; no device/cloud requests performed.",
+                 json.dumps(summary,indent=2),"","=== EXACT CALLS ==="]
+          for x in exact_calls:
+              lines.append(f'{x["dex"]} {x["caller_class"]}->{x["caller_method"]}{x["caller_descriptor"]} @{x["offset"]:04x}: {x["invoke"]}')
+          lines += ["","=== SELECTED METHOD BODIES ==="]
+          for m in selected:
+              lines += [f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}',"HITS: "+", ".join(m["hits"])]
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
+              lines.append("")
+          (out/"vod-record-writer-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:2400]))
+          print(json.dumps(summary,indent=2))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-vod-record-writer-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
+
+# Trace the official VOD startRecord/stopRecord implementation to its file writer.
