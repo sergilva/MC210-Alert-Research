@@ -1857,3 +1857,44 @@ O diagnóstico apresenta apenas estado de resolução, número de endereços e c
 - Só depois de obter resolução DNS válida se deve repetir o GET read-only de `/v2/service/url/secondary`.
 
 A alteração de código foi submetida; o build e o teste runtime deste diagnóstico ainda não estão confirmados. Não declarar a resolução CloudVideo funcional nem iniciar consultas de actividades/download até estes passos serem validados.
+
+
+## 12.70 DNS CloudVideo: resultado no Pixel e nova conclusão estática (2026-12-18)
+
+### Teste no Pixel — confirmado pelo utilizador
+A versão 0.11.0 corrigida com `ACCESS_NETWORK_STATE` executou o diagnóstico DNS sem fazer pedidos HTTP:
+- `activeNetworkPresent=true`;
+- `tapocare.app.nbu`: falha em `InetAddress.getAllByName` e `Network.getAllByName`;
+- `camera-storage.app.mercusys`: falha nos dois resolvedores;
+- `n-wap-gw.i.mercusyscloud.com`: resolve nos dois resolvedores.
+Conclusão limitada: DNS Android funciona para o host de controlo, mas não resolve os dois nomes CloudVideo. O teste não prova falha HTTP, TLS, token ou entitlement, porque não enviou qualquer pedido HTTP.
+
+### Auditoria DEX oficial — selector do bootstrap
+Artefacto consultado: execução `50297127550`, artefacto `mc210-camera-recording-download-audit`, APKM MERCUSYS 2.4.931.
+- `AppUrlRepository.<clinit>()` guarda `Lyw0/a.J()` em `AppUrlRepository.m`.
+- `Lyw0/a.J()` consulta `Y()` e `V()`.
+- `V()` devolve literalmente `false`.
+- `Y()` lê `pd1/a.i`; não foi encontrado qualquer `sput-boolean` para esse campo no DEX auditado, pelo que o valor inicial permanece `false`.
+- Com `Y=false` e `V=false`, `J()` devolve `https://tapocare.app.nbu`.
+- `camera-storage.app.mercusys` é ramo alternativo do selector, não fallback DNS.
+
+### Auditoria DEX oficial — resolução e cache
+- `AppUrlRepository.D()` chama `CloudVideoApi.getTapoCareUrlSecondary` com `clientTypes=app_mercusys,web_mercusys`; a interface efetivamente usada declara `{url}/v2/service/url/secondary`.
+- `I(List)` guarda o URL `app_mercusys` no campo em memória `k` e chama `ix0/g.k3(url)` para persistência.
+- `A()` verifica primeiro `k`, depois `ix0/g.f0()`, e só depois executa `K()`.
+- Contudo, a listagem de actividades CloudVideo usada por `CloudVideoRepository.p1(ListActivitiesParams)` chama `AppUrlRepository.z()`, que verifica apenas o campo em memória `k`; se vazio, chama `K()` e volta a resolver o serviço. A utilização do cache persistente em `A()` surge no caminho de `CloudVideoRepository.n3(ActivitiesDeleteRequest.Activity)`, não no método de listagem `p1()`.
+- O cliente HTTP CloudVideo `Li90/s.d(host)` invoca explicitamente `okhttp3.Dns.SYSTEM.lookup(host)`. Não foi identificada nesta implementação um resolvedor DNS privado, DoH ou mapeamento alternativo.
+
+### Consequência técnica
+A implementação atual da nossa app reproduz o hostname escolhido pelo selector oficial, mas o Pixel não o resolve. Não é correcto substituir o hostname por tentativa. A hipótese de cache em memória da aplicação oficial pode explicar funcionamento dentro de um processo que já tenha resolvido o serviço anteriormente, mas ainda não foi demonstrada no dispositivo.
+
+### Próximo teste discriminante
+É necessário determinar se a aplicação MERCUSYS consegue carregar a lista de gravações depois de ser completamente terminada e novamente aberta, no mesmo estado de rede em que o diagnóstico DNS falhou. Se só funcionar no processo já aberto, isso é compatível com URL CloudVideo em cache na memória. Se funcionar também após reinício do processo, a listagem/transferência observada pode usar outro caminho ou outra configuração que ainda não foi localizada.
+
+### Estado
+- DNS do Pixel: teste concluído.
+- Selector de bootstrap: confirmado estaticamente.
+- Cliente DNS CloudVideo: confirmado como `Dns.SYSTEM`.
+- Cache persistente: chamada identificada, implementação de `ix0/g.f0/k3` ainda sob auditoria; não presumir que resolva a listagem de actividades.
+- Nenhum download cloud novo foi realizado pela MC210 Alert.
+- Baseline 0.6.0 e cadeia de notificações permanecem sem alterações.
