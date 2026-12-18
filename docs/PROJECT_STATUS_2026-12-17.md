@@ -1077,3 +1077,47 @@ A auditoria expandida foi executada na branch de autenticação e terminou com s
 3. Fazer build e testes unitários de canonicalização/query/signature sem credenciais.
 4. Só depois preparar teste de login real, com credenciais introduzidas localmente e sem as registar em logs, artefactos ou commits.
 5. Retomar em paralelo a correlação FCM → actividade/UUID e a verificação de elegibilidade CloudVideo da MC210.
+
+
+### 12.43 Correcções AccountV2 aplicadas e build 0.11.0 validado
+
+Com base na secção 12.42, foram corrigidos os dois ficheiros da implementação autónoma:
+
+- \`mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudTransport.java\`
+- \`mc210-alert-poc/app/src/main/java/org/mc210alert/poc/TPLinkCloudAuth.java\`
+
+**Alterações aplicadas:**
+
+1. Separação explícita entre \`termID\` e \`terminalUUID\`:
+   - \`termID\` da query passa a ser o package name oficial \`com.mercusys.halo\`.
+   - \`terminalUUID\` mantém-se no corpo de \`LoginV2Params\`; deixa de ser reutilizado incorrectamente como \`termID\`.
+2. Geração do \`terminalUUID\` alinhada com o helper oficial:
+   - reutiliza o valor persistido quando tem o formato MD5 hexadecimal maiúsculo de 32 caracteres;
+   - caso contrário, calcula MD5 sobre a sequência iniciada por \`35\`, seguida dos comprimentos módulo 10 dos campos \`Build\` usados pelo APK e do Android ID;
+   - guarda o resultado para reutilização;
+   - mantém UUID aleatório apenas como fallback se o cálculo MD5 falhar.
+3. \`terminalName()\` passou a usar comparação \`startsWith\` case-sensitive, sem normalização de maiúsculas/minúsculas nem \`trim()\`, reproduzindo \`Utils.x.j()\`.
+4. Removido o campo adicional \`supportBindAccount\` do corpo de login: não é definido pelo percurso oficial \`TCAccountRepository.F0()\` analisado.
+5. Mantidos os valores já confirmados pelo APKM: \`terminalMeta="1"\`, \`brand="MERCUSYS"\`, \`netType="wifi"\`, \`appName=Mercusys_Halo_Android\`, \`appVer=2.4.931\` e \`ospf="Android " + Build.VERSION.RELEASE\`.
+6. As chamadas de consulta do estado da conta, login, repetição no servidor regional e validação de sessão passam a enviar o \`termID\` oficial.
+
+**Commits de código:**
+- \`e85314b19091a75b8b65fc3fd90604ebe4e77833\` — primeira alteração do transporte.
+- \`0520bdef1932fce85113bad3dbba153e1514eb5d\` — primeira alteração do fluxo de autenticação.
+- \`6cab7ebfb268e3dc0fabd0d7aa8f7e4ae1227127\` — correcção do encaminhamento de \`termId\`.
+- \`bb41fdc2877ef21e396fa74d2ae6dbce2333da69\` — imports necessários; commit final incluído no build validado.
+
+**Build final:**
+- Run **50249256517**, workflow \`Build MC210 Alert APKs\`, branch \`feature/mercusys-native-cloud-auth-0.11.0\`, commit \`bb41fdc2877ef21e396fa74d2ae6dbce2333da69\`.
+- Conclusão global: **success**.
+- \`Build debug APK\`: success.
+- \`Prepare release signing key\`: success.
+- \`Build signed release APK\`: success.
+- \`Upload signed release APK\`: success.
+- Artefacto debug: \`17205506561\`, digest SHA-256 \`027500faa550cd5ac5c49de8ceaeed6b7c6c5dc1200fe105173631867f2ae9a4\`.
+- Artefacto release assinado: \`17205461703\`, digest SHA-256 \`64c866090748bacedbd17c4cb4cc6e64adc2c3acc84f587ede840519b6ed7e39\`.
+- O ZIP do release foi descarregado, o SHA-256 coincidiu com o digest do GitHub e passou \`unzip -t\`. O APK extraído também passou a verificação de integridade ZIP; SHA-256 do APK: \`9b0af6c90cb4734a7ce4def86e97a11a9c9efd59f0ba0937bbaeea30471bccc3\`.
+
+**Limites de validação:** o build confirma compilação e empacotamento, não aceitação da autenticação pela cloud. Não foi efectuado login real, não foram usadas credenciais do utilizador e não foi feito teste no Pixel 10 Pro. A implementação ainda deve ser revista quanto à equivalência integral do corpo, headers, locale e resposta/redirect antes do teste autenticado. Não considerar o download CloudVideo implementado.
+
+A baseline funcional **MC210 Alert 0.6.0 permanece intocada**; as alterações estão isoladas na branch de investigação 0.11.0.
