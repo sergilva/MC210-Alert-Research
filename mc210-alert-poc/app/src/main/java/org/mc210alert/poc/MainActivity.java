@@ -252,7 +252,8 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             loginButton.setEnabled(!busy);
             sessionButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
-            clearButton.setEnabled(!busy);\n            devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
+            clearButton.setEnabled(!busy);
+            devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             statusView.setText(message);
         });
     }
@@ -260,7 +261,8 @@ public final class MainActivity extends Activity {
     private void refreshSessionStatus() {
         boolean hasSession = TPLinkSessionStore.hasStoredSession(this);
         sessionButton.setEnabled(hasSession);
-        clearButton.setEnabled(hasSession);\n        devicesButton.setEnabled(hasSession);
+        clearButton.setEnabled(hasSession);
+        devicesButton.setEnabled(hasSession);
         if (!hasSession && statusView != null && statusView.getText().length() == 0) {
             statusView.setText("Não existe sessão cloud guardada.");
         }
