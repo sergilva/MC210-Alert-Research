@@ -234,3 +234,27 @@
 - Commit: `a86b25ec153149758973bbda8fca534810f4c3f1`.
 - Run: `50405771949`, estado inicial **queued**.
 - A auditoria foca `Lwn/s.E/u`, helpers de path e gestão de ficheiros, referências a MediaStore/ContentResolver, rename/copy, permissões e limpeza de temporários. Não executa pedidos à câmara/cloud.
+
+
+## 12.99 — promoção do MP4 SD e gestão do caminho final (18-12-2026)
+
+### Auditoria do caminho final
+- Workflow `.github/workflows/mc210-sd-clip-final-path-audit.yml`.
+- Run `50405771949`, job `155519461198`: **success**.
+- Commit analisado: `a86b25ec153149758973bbda8fca534810f4c3f1`.
+- Artefacto ID `17275635388`, `mc210-sd-clip-final-path-audit`.
+- SHA-256 do ZIP: `e4accd8a6178ce304948bd168e2656ad2e6091828210aa75a3cfa2e0508d30f8`.
+- 17 DEX / 819.073 métodos, 19 classes-alvo, 339 métodos integrais, 942 métodos com operações de ficheiro e 193 strings relevantes.
+
+### Fluxo de conclusão e caminho final
+- `Liy0/a.a(String,long)` é o callback de conclusão do motor de transferência: actualiza o estado para concluído e envia `Liy0/b` ao callback `Ljy0/c`, incluindo o caminho do ficheiro produzido.
+- `Lwn/s.u(Liy0/b)` recebe o resultado. Para sucesso, chama `Lwn/s.E(...)`, guarda o caminho devolvido em `DownloadResult.fileUri`, associa o resultado ao pedido activo e actualiza o estado do histórico.
+- `Lwn/s.E(deviceId,WifiCameraParam,sourcePath,destinationSeed)` valida e normaliza o path, consulta o modelo/câmara, e encaminha para helpers de gestão de ficheiros; o ramo de gravação SD usa a categoria `FileMemoryInfo.FileCategory.RECORD_VIDEO` e `Lzk/a.n(...)`.
+- `Lwn/s.u()` regista o sucesso na categoria SDCard e elimina o `SnapshotBean` pendente da base de dados. O resultado é publicado para a UI como download concluído.
+- A evidência confirma uma etapa de promoção/gestão do path para além do MP4 temporário, mas os corpos completos de `Lr71/g`, `Lzk/a` e `Ldu0/e` não foram incluídos no artefacto desta execução. Não atribuir ainda um caminho público exacto nem presumir DCIM/Movies.
+- Os métodos de integração MediaStore encontrados no artefacto pertencem a ecrãs de memórias/imagens e não demonstram que o clip SD exportado use MediaStore.
+
+### Próximo passo
+- Workflow `.github/workflows/mc210-sd-clip-final-destination-helper-audit.yml`, commit `2ac79b13edd64d1a21c9888b9f81d03855273f0c`, criado para exportar os corpos integrais de `Lr71/g`, `Lzk/a`, `Ldu0/e` e respectivos callsites.
+- Objectivo: identificar o destino físico exacto, política de cópia/rename, indexação/DB e possibilidade de encaminhar o resultado para `DCIM/MC210` sem depender de permissões de armazenamento legado.
+- Nenhum pedido à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
