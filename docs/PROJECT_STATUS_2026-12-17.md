@@ -1121,3 +1121,42 @@ Com base na secção 12.42, foram corrigidos os dois ficheiros da implementaçã
 **Limites de validação:** o build confirma compilação e empacotamento, não aceitação da autenticação pela cloud. Não foi efectuado login real, não foram usadas credenciais do utilizador e não foi feito teste no Pixel 10 Pro. A implementação ainda deve ser revista quanto à equivalência integral do corpo, headers, locale e resposta/redirect antes do teste autenticado. Não considerar o download CloudVideo implementado.
 
 A baseline funcional **MC210 Alert 0.6.0 permanece intocada**; as alterações estão isoladas na branch de investigação 0.11.0.
+
+
+### 12.44 Primeiro teste real no Pixel 10 Pro — autenticação e sessão aprovadas
+
+Em 18-12-2026, o utilizador executou a versão 0.11.0 no Pixel 10 Pro e reportou a seguinte sequência:
+
+1. Introduziu credenciais MERCUSYS incorrectas e accionou **AUTENTICAR CONTA MERCUSYS**: autenticação falhou.
+2. Introduziu as credenciais correctas e repetiu a acção: autenticação foi bem-sucedida.
+3. Accionou **VALIDAR SESSÃO CIFRADA**: resultado literal apresentado pela app:
+   \`SESSÃO VÁLIDA. A cloud aceitou o token cifrado guardado.\`
+
+**Conclusão validada:** a cloud distingue credenciais inválidas de credenciais correctas; aceita o login com a conta real; e aceita posteriormente o token recuperado da sessão cifrada persistida. Fica demonstrado o ciclo real de login → persistência cifrada local → recuperação → pedido autenticado subsequente. Não foram partilhadas credenciais nem tokens com o assistente ou colocadas em logs/artefactos.
+
+**Limites:** este teste não prova que o endpoint de catálogo de dispositivos funciona, que a MC210 aparece na lista, que existe entitlement CloudVideo, que o evento FCM se correlaciona com um UUID cloud, nem que é possível descarregar clips.
+
+### 12.45 Próxima etapa — descoberta de câmaras no catálogo cloud
+
+Foi adicionada à branch uma acção de diagnóstico isolada, **Consultar câmaras MERCUSYS na cloud**, que reutiliza a sessão cifrada guardada e chama o endpoint oficial identificado na auditoria estática:
+
+- \`POST /api/v2/common/getDeviceListByPage\`
+- base URL: servidor da conta resolvido no login; a regra oficial \`lt/b.l()\` escolhe \`appServerUrlV2\` quando disponível, caso contrário \`appServerUrl\`.
+- corpo: \`index=0\`, \`limit=20\`, \`deviceTypeList=["MER_CAMERA"]\`.
+- assinatura AccountV2 e token de sessão no pedido autenticado.
+- apresentação apenas de nome, modelo e tipo; não apresenta identificadores internos do dispositivo.
+
+Ficheiros alterados:
+- \`TPLinkCloudAuth.java\`: método \`listMercusysCameras()\`.
+- \`MainActivity.java\`: botão e apresentação do resultado do catálogo.
+
+Commits:
+- \`ffc4fbe822931ee21f52a338560f59152a37c0a2\` — chamada autenticada ao catálogo.
+- \`17d0be5987e552afeeb05bff6c93f47a4123911c\` — interface de teste.
+
+Builds Actions disparados:
+- Run \`50261635103\` para o commit intermédio \`ffc4fbe...\`.
+- Run \`50261639725\` para o commit final \`17d0be5...\`.
+- Estado dos builds deve ser actualizado após conclusão; ainda não considerar esta versão compilada/instalável até validar o run do commit final.
+
+**Teste seguinte no Pixel:** abrir a versão construída, usar **Consultar câmaras MERCUSYS na cloud** e reportar o texto apresentado. O resultado permitirá confirmar se a MC210 está registada no catálogo REST AccountV2, sem confundir esta descoberta com o serviço CloudVideo.
