@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          from androguard.core.dex import DEX
+          from androguard.core.dex import DEX, TypeMapItem
           from pathlib import Path
           import json, re
 
