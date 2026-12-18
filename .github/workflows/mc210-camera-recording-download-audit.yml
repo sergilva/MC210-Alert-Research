@@ -188,6 +188,22 @@ jobs:
               "MediaMetadataRetriever", "DCRenderer", "Transcode", "Muxer",
           ]
 
+          def decode_encoded(value, depth=0):
+              if depth > 12: return "<max-depth>"
+              if value is None or isinstance(value, (str, int, float, bool)): return value
+              if hasattr(value, "get_values"):
+                  try: return [decode_encoded(x, depth+1) for x in value.get_values()]
+                  except Exception: pass
+              if hasattr(value, "get_value"):
+                  try: return decode_encoded(value.get_value(), depth+1)
+                  except Exception: pass
+              if hasattr(value, "get_value_type"):
+                  try:
+                      return {"value_type": value.get_value_type(),
+                              "value": decode_encoded(value.get_value(), depth+1)}
+                  except Exception: pass
+              return {"class": type(value).__name__, "repr": repr(value)}
+
           records = []
           for dex_path in sorted(Path("work").glob("classes*.dex")):
               dex = DEX(dex_path.read_bytes())
@@ -210,13 +226,7 @@ jobs:
                               for element in annotation.get_elements():
                                   name = dex.get_cm_string(element.name_idx)
                                   try:
-                                      encoded = element.get_value()
-                                      value = encoded.get_value()
-                                      if hasattr(value, "get_value"):
-                                          try: value = value.get_value()
-                                          except Exception: pass
-                                      if not isinstance(value, (str, int, float, bool, type(None), list, dict)):
-                                          value = {"class": type(value).__name__, "repr": repr(value), "members": [x for x in dir(value) if not x.startswith("_")]}
+                                      value = decode_encoded(element.get_value())
                                   except Exception:
                                       value = str(element.get_value())
                                   elements[name] = value
@@ -234,13 +244,13 @@ jobs:
                       if code is None:
                           # Keep annotated abstract Retrofit methods even though
                           # they have no executable instruction body.
-                          if cn == "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;" and annotations:
+                          if cn in {"Lcom/tplink/libiotcloud/api/CloudVideoApiV2;", "Lcom/tplink/iot/cloud/api/CloudVideoApi;"} and annotations:
                               records.append({
                                   "dex":dex_path.name,
                                   "key":cn + "->" + method.get_name() + method.get_descriptor(),
                                   "class":cn,"method":method.get_name(),
                                   "descriptor":method.get_descriptor(),
-                                  "class_match":True,"hits":["CloudVideoApiV2"],
+                                  "class_match":True,"hits":[cn.rsplit("/",1)[-1].rstrip(";")],
                                   "instructions":[],"annotations":annotations,
                                   "access_flags":method.get_access_flags_string()
                               })
