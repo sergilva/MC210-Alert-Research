@@ -120,3 +120,36 @@
 - Consequentemente, esta execução **não identifica ainda** o protocolo de rede, a obtenção de URL/relay, nem a origem dos bytes. A referência anterior a `STREAM_TYPE_DOWNLOAD_VOD` continua sem ligação demonstrada a este motor.
 - Próximo passo: extrair todos os métodos de `Loc1/a`, `Lnc1/a`, classes de callback e dependências directas de rede/transportes, seguindo a cadeia de `Callable.call()` até ao callback `Lpc1/h0` e à entrega dos blocos `byte[]`.
 - Análise estática; sem pedidos à câmara/cloud. Baseline 0.6.0 e autenticação/FCM não foram alterados.
+
+
+## 12.96 — sessão assíncrona de download SD e fronteira do broker de transferência (18-12-2026)
+
+### Execução e artefacto
+- Workflow: `.github/workflows/mc210-sd-clip-session-transport-audit.yml`.
+- Run `50403701357`, job `155512378093`: **success**; todas as etapas concluídas.
+- Commit analisado: `0e26138b6bd4f737749f605ec30612eb7376a195`.
+- Artefacto ID `17272789771`, `mc210-sd-clip-session-transport-audit.zip`; SHA-256 `aa11fdc15b26fa11aa9c71d1f41d785aa0f77ed30b1aa14e33e229943f65460e`.
+- Resultado: 17 DEX / 819.073 métodos analisados, 16 classes-alvo, 190 métodos integrais, 26 referências directas de sessão e 28.939 callsites.
+
+### Ciclo da sessão e fila de clips
+- `Lnc1/b` cria uma sessão `Loc1/a` por câmara e submete o respectivo `Callable` a um `ExecutorService`. A sessão mantém uma fila de pedidos `Loc1/b`, estado de cancelamento, contador de operações pendentes e callbacks `Lpc1/h0`.
+- `Loc1/a.e()` é o ciclo de execução da sessão. Aguarda pedidos, selecciona o primeiro pedido activo e chama `Lcb1/t1.t1(...)` com os parâmetros da câmara, identificador do vídeo, parâmetros de stream, tempos, configuração de áudio e callback de sessão.
+- Os métodos `Loc1/a.d(...)`, `a(...)` e `b(...)` representam, respectivamente, início, conclusão e falha do download; a conclusão/falha é encaminhada aos callbacks dos pedidos que correspondem ao identificador do vídeo. A sessão gere repetição/fila e termina quando deixa de haver trabalho.
+- `Loc1/a.c(...,[B,...)` recebe blocos binários e encaminha-os para `Lpc1/h0.c(...,[B,...)` do pedido correspondente. Isto fecha a ligação entre a sessão de transporte e o callback do motor de clip que já tínhamos identificado em `Lpc1/f0`.
+- O caminho de cancelamento remove pedidos da fila e acorda a thread de sessão; o encerramento cancela o `Future` e notifica os monitores. A gestão é assíncrona e por câmara.
+
+### Nova fronteira por abrir
+- A chamada de transferência efectiva está concentrada em `Lcb1/t1.t1(...)`. Esta auditoria não exportou os corpos integrais de `Lcb1/t1` nem dos seus chamadores/dependências de rede; por isso, **a origem dos bytes, protocolo, obtenção de URL/relay e credenciais continuam por identificar**.
+- A presença de `byte[]` no callback confirma entrega de blocos ao motor, mas não permite concluir se são recebidos por P2P, relay, HTTP ou outro transporte, nem se correspondem ao ramo `STREAM_TYPE_DOWNLOAD_VOD`.
+- O ficheiro final e o writer continuam a ser geridos a jusante pelo motor/demux e pelo gestor de downloads. Esta auditoria não prova formato/duração integral nem path final.
+
+### Auditoria seguinte lançada
+- Novo workflow: `.github/workflows/mc210-sd-clip-transfer-broker-audit.yml`.
+- Commit de criação: `45231ab24d711aa6f80459dce1272bf66876bb01`.
+- O workflow extrai todos os métodos de `Lcb1/t1`, todos os métodos que o invocam, dependências directas de transporte/media, classes internas e callsites de rede, relay, sockets, MQTT, callbacks e escrita de ficheiros.
+- Aguardar a execução automática do push e seguir a cadeia até à origem dos bytes e ao writer.
+
+### Conclusão e limites
+- **Confirmado por análise estática:** o pedido `tool_clip` chega a uma sessão de download assíncrona por câmara; a sessão chama um broker central `Lcb1/t1`; blocos binários são encaminhados por callback para o motor de demux/exportação; conclusão e falha são notificadas ao gestor.
+- **Ainda não confirmado:** protocolo e endpoint, caminho P2P/relay/HTTP, credenciais, associação ao ramo `STREAM_TYPE_DOWNLOAD_VOD`, writer específico de clip SD, formato integral e destino final.
+- Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
