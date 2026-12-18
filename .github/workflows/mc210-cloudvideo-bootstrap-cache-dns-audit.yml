@@ -1,4 +1,5 @@
 name: MC210 CloudVideo bootstrap cache and DNS audit
+# Re-run audit after initial workflow registration.
 
 on:
   push:
