@@ -1,0 +1,83 @@
+name: MC210 SD clip DualShot source DTO and flag semantics audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-dualshot-source-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in [x for x in z.namelist() if x.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as apk:
+                      for x in apk.namelist():
+                          if x.endswith(".dex"): Path("work",Path(x).name).write_bytes(apk.read(x))
+          PY
+      - name: Trace MediaDevice DTO, provider, playback flag and SnapshotBean map
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          targets=("Lcb1/v1$a;","Lcom/tplink/libmediaapi/device/MediaDeviceAPI;","Lcom/tplink/libmediaapi/device/apibean/MediaDevice;","Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;","Lcom/tplink/libtpmediaother/database/model/SnapshotBean;","Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;")
+          methods=[]; field_refs=[]; callers=[]; strings=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for s in d.get_strings():
+                  if re.search(r"DualShot|dualShot|isDualShotCamera|w5|SnapshotBean|MediaDevice",s,re.I):
+                      strings.append({"dex":dp.name,"string":s})
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      if cn in targets: methods.append(item)
+                      if any(any(t in x["out"] for t in ("->w5 ","->s Ljava/util/Map;","->isDualShotCamera","->setDualShotCamera","->setIsDualShotCamera")) for x in ins):
+                          field_refs.append(item)
+                      if any(any(t in x["out"] for t in ("Lcb1/v1$a;","MediaDeviceAPI;->createTpMediaDevice","MediaDevice;->isDualShotCamera","PlayBackControlViewModel;->A6","SnapshotBean;->w()")) for x in ins):
+                          callers.append(item)
+          out=Path("output")
+          for n,v in [("dualshot-source-methods.json",methods),("dualshot-source-field-callers.json",field_refs),("dualshot-source-callers.json",callers),("dualshot-source-strings.json",strings)]:
+              (out/n).write_text(json.dumps(v,indent=2),encoding="utf-8")
+          lines=["MC210 SD CLIP DUALSHOT SOURCE AUDIT","Static DEX analysis only; no device/cloud requests."]
+          for label,items in [("TARGET METHODS",methods),("FIELD READ/WRITE CALLERS",field_refs),("RELATED CALLERS",callers)]:
+              lines.append("\\n=== "+label+" ===")
+              for m in items:
+                  lines.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                  lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+          lines.append("\\n=== MATCHING STRINGS ===")
+          lines.extend(json.dumps(x,ensure_ascii=False) for x in strings)
+          (out/"dualshot-source-audit.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("SUMMARY",json.dumps({"dex":len(list(Path("work").glob("classes*.dex"))),"target_methods":len(methods),"field_ref_methods":len(field_refs),"related_callers":len(callers),"strings":len(strings)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-dualshot-source-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
