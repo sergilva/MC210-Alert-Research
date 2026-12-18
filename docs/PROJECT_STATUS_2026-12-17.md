@@ -1881,7 +1881,7 @@ Artefacto consultado: execução `50297127550`, artefacto `mc210-camera-recordin
 ### Auditoria DEX oficial — resolução e cache
 - `AppUrlRepository.D()` chama `CloudVideoApi.getTapoCareUrlSecondary` com `clientTypes=app_mercusys,web_mercusys`; a interface efetivamente usada declara `{url}/v2/service/url/secondary`.
 - `I(List)` guarda o URL `app_mercusys` no campo em memória `k` e chama `ix0/g.k3(url)` para persistência.
-- `A()` verifica primeiro `k`, depois `ix0/g.f0()`, e só depois executa `K()`.
+- `A()` verifica primeiro `k`, depois `ix0/g.f0()`, e só depois executa `K()`. A auditoria focada confirmou que `f0()` lê a preferência `SP_TAPO_CARE_URL` concatenada com o sufixo devolvido por `ix0/g.t()`; `k3(url)` grava esse valor através de `com.tplink.libcloud.utils.SP`.
 - Contudo, a listagem de actividades CloudVideo usada por `CloudVideoRepository.p1(ListActivitiesParams)` chama `AppUrlRepository.z()`, que verifica apenas o campo em memória `k`; se vazio, chama `K()` e volta a resolver o serviço. A utilização do cache persistente em `A()` surge no caminho de `CloudVideoRepository.n3(ActivitiesDeleteRequest.Activity)`, não no método de listagem `p1()`.
 - O cliente HTTP CloudVideo `Li90/s.d(host)` invoca explicitamente `okhttp3.Dns.SYSTEM.lookup(host)`. Não foi identificada nesta implementação um resolvedor DNS privado, DoH ou mapeamento alternativo.
 
@@ -1895,6 +1895,13 @@ A implementação atual da nossa app reproduz o hostname escolhido pelo selector
 - DNS do Pixel: teste concluído.
 - Selector de bootstrap: confirmado estaticamente.
 - Cliente DNS CloudVideo: confirmado como `Dns.SYSTEM`.
-- Cache persistente: chamada identificada, implementação de `ix0/g.f0/k3` ainda sob auditoria; não presumir que resolva a listagem de actividades.
+- Cache persistente: implementação confirmada em SharedPreferences (`SP_TAPO_CARE_URL` + sufixo de conta). Não presumir que resolva a listagem de actividades: `CloudVideoRepository.p1()` chama `z()`, que usa apenas `k` em memória e, se vazio, volta a executar o bootstrap.
 - Nenhum download cloud novo foi realizado pela MC210 Alert.
 - Baseline 0.6.0 e cadeia de notificações permanecem sem alterações.
+
+
+### Evidência adicional da auditoria focada
+- Commit do workflow: `1d69f339536bfe3ba31a1ebb85cae20ce96ce5f4`; execução bem-sucedida: `50320739282`; artefacto `17237588816` (`mc210-cloudvideo-bootstrap-cache-dns-audit`).
+- `ix0/g.f0()` lê `SP_TAPO_CARE_URL` + o sufixo calculado por `ix0/g.t()`; `ix0/g.k3(url)` escreve o mesmo valor através do helper de SharedPreferences `com.tplink.libcloud.utils.SP`.
+- O caminho de listagem de actividades continua a usar `AppUrlRepository.z()`, não `A()`; a preferência persistida não contorna, por si só, a resolução do bootstrap na listagem.
+- O transporte `Li90/s.d(host)` usa `okhttp3.Dns.SYSTEM.lookup(host)`; não foi encontrado resolver customizado neste cliente.
