@@ -1575,3 +1575,14 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - A origem dos três IDs de serviço e o encadeamento token de conta → `h90/b` → `Authorization` estão confirmados estaticamente.
 - Ainda falta confirmar a ramificação activa de `Lyw0/a.V()`, os valores de configuração produzidos pelo `lt/a` e a construção do `appType`/locale/user-agent no provider.
 - A auditoria adicional foi ampliada para incluir `lt/a`, `fx0/a`, `TCAccountBean`, `PartitionIsolationGetManager` e `AppContext$CloudEnvironmentInitTask`; commit `13d93b77091c0c1530e8734b7626cbea9d2ff88a`. A execução automática associada ainda não foi confirmada na API Actions.
+
+
+## 12.61 — correcção do import na auditoria do contexto CloudVideo (2026-12-18)
+
+- A primeira execução da auditoria expandida, run `50288574388` (commit `13d93b77`), falhou na etapa de análise DEX com `NameError: name 'TypeMapItem' is not defined`.
+- Causa: o script usava `TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM` antes do import, que estava apenas dentro de um bloco posterior.
+- Correcção: importação movida para o início do script (`from androguard.core.dex import DEX, TypeMapItem`).
+- Commit correctivo: `ffa4d5de17121a914f28cffdde31de6fee18731d`.
+- Run `50288647202` foi desencadeado pelo commit anterior `03d9806e` e executa ainda o script sem a correcção; não deve ser considerado validação do fix.
+- Run `50288719479`, criado a partir do commit correctivo `ffa4d5de`, está na fila/iniciado e é a execução que deve validar a correcção e produzir o artefacto com as classes `lt/a`, `fx0/a`, `Lyw0/a`, `TCAccountBean`, `PartitionIsolationGetManager` e `AppContext$CloudEnvironmentInitTask`.
+- Até à conclusão do run `50288719479`, não considerar validada a auditoria expandida. Não houve alteração ao APK nem à baseline funcional da MC210 Alert.
