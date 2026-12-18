@@ -79,6 +79,9 @@ jobs:
               "Lcom/tplink/iot/viewmodel/ipcamera/onboardingv2/CameraOnBoardingViewModel;",
               "Lfr0/w4;",
               "Lcom/tplink/iot/adapter/feedback/DeviceTypeListAdapter;",
+              "Lu32/f;",
+              "Lu32/k;",
+              "Lu32/o;",
               "Lcom/tplink/libiotcloud/repository/AppUrlRepository;",
               "Lh90/a;",
               "Lf90/a;",
@@ -203,7 +206,13 @@ jobs:
                               for element in annotation.get_elements():
                                   name = dex.get_cm_string(element.name_idx)
                                   try:
-                                      value = element.get_value().get_value()
+                                      encoded = element.get_value()
+                                      value = encoded.get_value()
+                                      if hasattr(value, "get_value"):
+                                          try: value = value.get_value()
+                                          except Exception: pass
+                                      if not isinstance(value, (str, int, float, bool, type(None), list, dict)):
+                                          value = {"class": type(value).__name__, "repr": repr(value), "members": [x for x in dir(value) if not x.startswith("_")]}
                                   except Exception:
                                       value = str(element.get_value())
                                   elements[name] = value
