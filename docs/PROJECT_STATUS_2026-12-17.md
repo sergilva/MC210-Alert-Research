@@ -1694,3 +1694,46 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 A selecção do gateway AccountV2 está suficientemente fechada; repetir esta auditoria não acrescentou uma nova variável. Não é necessário continuar a investigar a preferência de ambiente antes de avançar.
 
 O próximo trabalho deve concentrar-se no cliente IoT/CloudVideo, que é distinto do cliente AccountV2: rever o provider `lt/a` e a inicialização `AppContext$CloudEnvironmentInitTask`, reproduzir os headers/TLS oficiais sem expor segredos e implementar primeiro a resolução read-only de `/v1/service/url/secondary`. O teste runtime dessa resolução no Pixel continua por fazer. Não executar operações de trial, subscrição, associação ou eliminação; não declarar entitlement nem download até obter resultados reais.
+
+
+## 12.66 — detalhe do provider CloudVideo e correcção do endpoint de resolução (18-12-2026)
+
+A inspecção do artefacto do run `50297127550` permitiu aprofundar o provider `k0`, o adaptador `h90/b`, o interceptor `Li90/a` e o cliente `Li90/s`.
+
+### Cabeçalhos normais do cliente CloudVideo
+
+- O interceptor `Li90/a` acrescenta Authorization por omissão, salvo quando o pedido contém `Authorization-Required: false). Para pedidos normais, o valor vem de `h90/b` no formato `ut|<token>`; pedidos edge são um caminho distinto e usam JWT IoT.
+- Os cabeçalhos dinâmicos identificados são:
+  - `x-brand`: marca configurada no provider;
+  - `app-cid`: identificador composto pelo appType e terminal ID;
+  - `x-app-name`: appType;
+  - `x-app-version`: versionName instalado;
+  - `x-term-id`: terminal ID persistido;
+  - `x-ospf`: versão Android;
+  - `x-net-type`: tipo de rede;
+  - `x-strict`: `0`;
+  - `x-request-data-brand`: `MERCUSYS`;
+  - `x-locale`: locale do provider ou locale Android;
+  - `User-Agent`: composto por appType, versionName, modelo Android e locale.
+- `appTimeZone` só é acrescentado quando o pedido inclui `appTimeZone-Required: true).
+- Para esta build, o provider inicializa appType MERCUSYS, versão a partir de PackageInfo.versionName, versionCode a partir de PackageInfo.versionCode, rede inicial `wifi), marca MERCUSYS, terminal ID persistido e metadados de terminal. O app-cid não é o package name.
+- A derivação oficial do terminal ID, quando ainda não existe valor persistido, usa um identificador derivado de propriedades Build e Android ID, com fallback para UUID. O POC não deve reutilizar automaticamente o seu campo `terminalUuid` de login como se fosse este terminal ID.
+
+### TLS
+
+- `Li90/s` usa a CA MERCUSYS embutida, hostname verifier OkHttp, DNS do sistema e certificate pinning por famílias de hosts MERCUSYS e TP-Link IoT.
+- A implementação actual do POC usa a CA MERCUSYS e mantém hostname verification, mas não reproduz ainda o certificate pinning do cliente CloudVideo. Não considerar o transporte CloudVideo fiel nem pronto para produção antes de fechar esta diferença.
+- Os pins concretos não são transcritos para a documentação.
+
+### Correcção da resolução do URL secundário
+
+- Há duas declarações Retrofit com o mesmo nome de método, mas paths diferentes:
+  - a interface antiga `CloudVideoApi.getTapoCareUrlSecondary` declara `/v2/service/url/secondary);
+  - a interface `CloudVideoApiV2.getTapoCareUrlSecondary` declara `/v1/service/url/secondary).
+- O callsite de `AppUrlRepository` usa a interface antiga `CloudVideoApi`, pelo que a operação efectivamente usada pelo fluxo de resolução analisado é **`/v2/service/url/secondary`**, não `/v1/service/url/secondary`.
+- A menção a `/v1/service/url/secondary` na descrição genérica da interface V2 não deve ser aplicada ao callsite real do `AppUrlRepository`. Esta distinção corrige a ambiguidade das secções anteriores.
+- A chamada é GET (annotation Retrofit `Lu32/f`); o primeiro argumento é a URL base e o segundo é o parâmetro de cliente `app_mercusys,web_mercusys`.
+
+### Próximo passo revisto
+
+Antes de implementar a chamada read-only, fechar a origem do URL-base usado por `AppUrlRepository.D()` e os valores completos do provider necessários para gerar `app-cid), `x-term-id) e User-Agent. Depois implementar uma classe CloudVideo separada, com pinning, sem alterar o transporte AccountV2 que já passou o teste real no Pixel. A primeira chamada deve continuar limitada à resolução do URL secundário e apresentar apenas host/região sanitizados.
