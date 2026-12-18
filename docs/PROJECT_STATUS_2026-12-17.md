@@ -1183,3 +1183,23 @@ Artefactos:
 O ZIP do artefacto release foi descarregado, o SHA-256 coincidiu com o digest publicado pelo GitHub, \`unzip -t\` passou e o APK extraído também passou a verificação de integridade ZIP. O build assinado está pronto para instalação no Pixel. A validação criptográfica externa da assinatura APK não foi executada localmente nesta sessão; o workflow completou com sucesso o passo \`Build signed release APK\`.
 
 O teste de catálogo ainda não foi executado no dispositivo. O sucesso do build não demonstra resposta positiva do endpoint nem presença da MC210.
+
+
+### 12.47 Diagnóstico do catálogo após resultado vazio no Pixel — alteração de instrumentação
+
+O utilizador executou a build anterior e reportou literalmente: **«CONSULTA DO CATÁLOGO CONCLUÍDA — Câmaras MERCUSYS devolvidas: 0»**.
+
+Este resultado prova que a chamada autenticada não falhou ao nível apresentado pela interface, mas não permite concluir que a conta não tenha dispositivos: a build anterior enviava exclusivamente `deviceTypeList=["MER_CAMERA"]` e só mostrava o comprimento de `deviceList`/ `list`. Não apresentava `totalNum`, `currentIndex`, outros campos do resultado nem uma consulta sem filtro.
+
+**Alteração agora preparada na branch `feature/mercusys-native-cloud-auth-0.11.0`:**
+- `TPLinkCloudAuth.java`: substituído o teste único por duas sondagens independentes ao mesmo endpoint oficial `POST /api/v2/common/getDeviceListByPage`:
+  1. sem `deviceTypeList`, `index=0`, `limit=50`;
+  2. com a família de tipos de câmara MERCUSYS observada estaticamente: `MER_CAMERA`, `MER_DOORBELL`, `MER_CHIME`.
+- Cada sondagem regista separadamente aceitação/rejeição e o objecto `result`, sem interromper a segunda se a primeira falhar.
+- `MainActivity.java`: apresenta o resultado estruturado completo das duas sondagens, em vez de contar apenas um array. A sanitização recursiva omite tokens, palavras-passe, assinaturas, IDs de dispositivo, MAC e UUID de terminal.
+- O botão passa a identificar explicitamente as duas consultas.
+- Não se alteram o login, a sessão cifrada, o listener de notificações nem a baseline 0.6.0.
+
+**Hipótese e limites:** a sondagem sem filtro verifica se o filtro anterior ocultava dispositivos; a segunda verifica a família de tipos encontrada na enumeração estática. A presença de `MER_CHIME` é condicional na enumeração analisada, pelo que a resposta da cloud determinará se esta combinação é aceite. Ainda não é uma reprodução integral do método oficial `pd1/a.a()` nem prova de que a lista de tipos enviada pelo repositório oficial seja exactamente esta.
+
+**Próximo passo:** compilar esta instrumentação, validar o artefacto e pedir ao utilizador uma única execução no Pixel. Só a resposta detalhada permitirá decidir se a ausência decorre do filtro, da forma do DTO ou de o endpoint não listar esta câmara.
