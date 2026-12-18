@@ -104,6 +104,7 @@ jobs:
               "Lcom/tplink/libbaseui/base/core/AppContext;",
               "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;",
               "Lcom/tplink/libiotcloud/repository/AppUrlRepository;",
+              "Lix0/g;",
               "Lh90/a;",
               "Lf90/a;",
               "Lmt/b;",
@@ -172,6 +173,8 @@ jobs:
               r"Lf90/.*;",
               r"Lmt/.*;",
               r"Lcom/tplink/libiotcloud/repository/AppUrlRepository.*;",
+              r"Lix0/.*;",
+              r"Lokhttp3/.*(Dns|Address|Route).*;",
               r"Lcom/tplink/libiotcloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/iot/cloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/libmediaapi/.*(cloudvideo|CloudVideo).*;",
@@ -219,6 +222,10 @@ jobs:
               "MediaCodec", "MediaMuxer", "MediaFormat", "MediaExtractor",
               "MediaCodecList", "createEncoderByType", "createDecoderByType",
               "MediaMetadataRetriever", "DCRenderer", "Transcode", "Muxer",
+              "Lix0/g;->f0", "Lix0/g;->k3", "getTapoCareUrlSecondary",
+              "tapocare.app.nbu", "camera-storage.app.mercusys",
+              "DnsOverHttps", "okhttp3/Dns", "setDns", "InetAddress",
+              "getAllByName", "Network;->getAllByName", "SharedPreferences",
           ]
 
           def decode_encoded(value, depth=0):
