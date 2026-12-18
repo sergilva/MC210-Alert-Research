@@ -1311,3 +1311,35 @@ Para aprofundar esta cadeia, foi alargado o workflow `.github/workflows/mc210-ca
 - A alteração não originou automaticamente um run observável; o workflow deve ser iniciado manualmente em Actions > MC210 camera recording and remote-download audit > Run workflow.
 
 **Próximo passo:** executar esta auditoria expandida, fechar parâmetros HTTP/annotations, base URL e autenticação do cliente CloudVideo. Só depois criar no Android uma acção de diagnóstico read-only que consulte dispositivos CloudVideo/produtos/datas, apresente contagens e estados sanitizados e não faça qualquer operação de compra, activação de trial, alteração ou eliminação.
+
+
+## 12.52 — leitura do artefacto CloudVideo e auditoria aprofundada do cliente (2026-12-18)
+
+### Artefacto 17215283422 / run 50271954589
+- Run terminou com sucesso; job `audit` concluído.
+- Artefacto ZIP: 8 561 087 bytes; SHA-256 `458e9786883a9b21821c9636a003315e9e6f04cc1d1ef8f1047454bfa9f4de9e` (coincide com digest GitHub).
+- ZIP válido; inclui relatório Smali 83 457 547 bytes, índice JSON 16 969 272 bytes e inventário nativo.
+
+### Novas conclusões estáticas
+- `CloudVideoRepository` herda de `lt/b` através de `h90/a`; o contexto `h90/a` é construído com `TCAccountBean`, `lt/a`, uma string de configuração e `IoTWebServiceIdParams`.
+- `h90/a` cria `h90/b` com token da conta, parâmetros de serviço, configuração e provider; depois cria `f90/a` com a string de configuração e o `h90/b`.
+- `h90/a.create(Class)` instancia repositórios por reflexão usando o próprio contexto; `h90/a.e()` fecha o cliente `f90/a` e o contexto base.
+- A alteração do token de conta em `h90/a.p(TCAccountBean)` propaga o token ao `f90/a`.
+- O cliente CloudVideo não é o cliente AccountV2 do login; há uma camada de contexto e cliente Retrofit dedicada.
+- A interface `CloudVideoApiV2` confirma os endpoints e assinaturas Java seguintes:
+  - `getCloudVideoDevices(String)` e overload `getCloudVideoDevices(String,String)` → `/v2/videos/devices`.
+  - `getAllHasCloudProductDevices(String,String,int,int,String)` → `/v2/device/packages/byAccount`.
+  - `getCloudVideoByUUID(String,String,String)` → `/v2/videos/id`.
+  - `getRecentCloudVideo(String,String,int,String)` → `/v2/videos/recent`.
+  - `getVideoDateListNew(String,ListTimestampsRequest)` → `/v1/activities/listTimestamps`.
+  - `getActivityCenterListV2(String,ListActivitiesParams)` → `/v2/activities/listActivities`.
+  - `getCloudListByDateStringV2(String,ListActivitiesParamsByDate)` → `/v2/activities/listActivitiesByDate`.
+- O artefacto não permite ainda fechar o significado da string de configuração, o papel exacto de `IoTWebServiceIdParams`, nem todos os interceptors/autenticação e parâmetros anotados do Retrofit.
+
+### Próxima auditoria automática
+- Foi alargado o workflow para incluir todas as classes dos pacotes `h90/*`, `f90/*` e `mt/*`, de modo a extrair a construção Retrofit, interceptors e parâmetros do serviço.
+- Commit: `fdf0b6a6275abf892da56848488667c19b7d1f0e`.
+- Run automático: `50274239238`, em execução no momento desta actualização.
+- A segunda execução do workflow expandido (`50272958594`) também terminou com sucesso, mas é redundante em relação ao artefacto principal.
+
+**Estado:** não foi ainda introduzido transporte CloudVideo na app nem executado qualquer pedido de vídeo no Pixel. O próximo passo depende da leitura das classes `h90/b`, `f90/a` e `mt/*` no novo artefacto. Não assumir que o token AccountV2, por si só, autentica os endpoints CloudVideo.
