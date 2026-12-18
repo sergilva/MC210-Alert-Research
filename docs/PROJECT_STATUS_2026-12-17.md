@@ -1539,3 +1539,15 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - A integração directa com HTTP genérico no POC não reproduz actualmente este contrato. A via mais fiel é inicializar/reutilizar as classes oficiais de contexto e Retrofit, ou portar explicitamente os headers e a política TLS sem expor tokens.
 - A autorização, os headers e a política TLS estão agora descritos estaticamente; continua por validar no Pixel a chamada `getTapoCareUrlSecondary` e o URL de serviço devolvido.
 - Próximo passo: seguir a construção de `h90/a` e a origem exacta dos campos de `h90/b`/provider `ww0/b`, para determinar se o POC pode reutilizar o contexto oficial sem duplicar credenciais. Depois testar apenas a resolução do URL e uma consulta read-only.
+
+
+## 12.59 — origem exacta da autorização CloudVideo (2026-12-18)
+
+- O construtor de `h90/a` recebe explicitamente `TCAccountBean`, `lt/a`, configuração e `IoTWebServiceIdParams`.
+- Antes de criar `h90/b`, obtém `TCAccountBean.getToken()` e passa esse token ao provider.
+- `h90/b.l(token)` formata o valor de autorização como `ut|<token>`; se não houver token, deixa o campo vazio.
+- No fluxo normal, `Li90/a` lê esse valor e acrescenta-o ao header `Authorization`, se o pedido ainda não tiver esse header.
+- O caminho marcado `isEdgeRequest=true` usa em alternativa o valor fornecido por `h90/a.c()`, que consulta `IoTJwtManager.G()`. A implementação de `h90/a.c()` confirma que se trata do JWT IoT, não do token de conta.
+- `h90/a.a()` fornece ainda o mapa de isolamento de partições: usa o mapa do contexto `lt/b.g()` quando preenchido, ou o mapa do contexto base `lt/a.h()` quando vazio.
+- Portanto, o cliente CloudVideo normal usa o token da conta com o prefixo de protocolo `ut|`; o JWT IoT é um caminho distinto para pedidos edge. Não confundir os dois tokens nem enviar o JWT em pedidos normais.
+- Esta correspondência está confirmada estaticamente. O teste de autenticação AccountV2 no Pixel prova que o token persistido é aceite no contexto de conta, mas ainda não prova que o transporte CloudVideo completo esteja operacional.
