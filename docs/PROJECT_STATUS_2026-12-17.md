@@ -542,3 +542,28 @@
 3. Com o ecrã bloqueado e a app MERCUSYS fora dos recentes, gerar um evento real.
 4. Verificar separadamente: recepção FCM, tentativa de abertura do PendingIntent, entrada no leitor de evento, accionamento de `tool_clip`, aparecimento de MP4 em `DCIM/Halo/` e cópia validada para `DCIM/MC210/`.
 5. Registar duração e tamanho do MP4 e confirmar reprodução integral. Não considerar o clique em `tool_clip` ou a cópia isolada como prova de sucesso end-to-end.
+
+
+## 13.10 — allowlist DualShot e gate de versão do componente (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-allowlist-audit.yml`.
+- Run `50412417318`: **success**; job `155541942911`.
+- Artefacto ID `17278500159`, `mc210-sd-clip-dualshot-allowlist-audit.zip`.
+- Análise estática dos 17 DEX; sem pedidos à câmara/cloud.
+
+### Resultado definitivo da allowlist estática
+- A lista `pd1/b$a.c`, usada por `pd1/c.t(model)`, contém apenas os modelos `C545D`, `C645D`, `C840`, `C240D` e `C246D`.
+- **MC210 não consta da allowlist.** Assim, o fallback de modelo `x81/a.o(model)` é falso para a identificação literal `MC210`; não existe suporte para inferir DualShot apenas pelo nome comercial.
+- O método `pd1/c.d` normaliza o identificador antes da comparação; mesmo após a normalização, `MC210` não corresponde a nenhum dos cinco elementos.
+- `ComponentType.DUAL_CAM` tem nome de componente `dualCam` e lista de versões suportadas pela app igual a **[1]**. `CameraComponent.hasComponent(DUAL_CAM)` só devolve verdadeiro se a lista contiver uma versão aceite por esta regra.
+- Consequência: para a MC210, a via de capacidade só pode ser considerada activa se o bean/componente runtime expuser `dualCam` na versão 1. Não há evidência estática de que a Hall o faça.
+
+### Implicação para o motor de exportação
+- Não fixar um selector de motor com base na allowlist: MC210 não é um modelo DualShot reconhecido por essa via.
+- O parâmetro booleano estrutural criado a partir de `SnapshotBean.w()` no pedido `tool_clip` continua a ser um caminho separado; não equivale à capacidade real `ALCameraDevice.isDualShotCamera()`.
+- A escolha segura permanece a lógica oficial do SDK, alimentada pelos dados reais de componente/câmara. A app MC210 Alert não deve forçar flags nem escolher directamente entre `Lpc1/f0` e `Lpc1/j`.
+
+### Próximo passo
+- Encerrar a investigação estática do selector. O dado que falta é runtime: presença/versão de `dualCam` na MC210 Hall e resultado efectivo da exportação SD.
+- Prioridade passa a ser o teste end-to-end da versão MC210 Alert 0.11.1 no Pixel, sem alterações de configuração da câmara/cloud.
