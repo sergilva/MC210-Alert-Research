@@ -2094,3 +2094,38 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - Confirmado por análise estática: há um coordenador de relay concreto que recebe streamType e inicia obtenção de ligação; o builder de URL reconhece DOWNLOAD_VOD.
 - Confirmado por análise estática: TPHttpStreamingClient recebe payload binário e MediaStream encaminha blocos MediaData para MediaCollector.
 - Ainda não confirmado: chamador de DOWNLOAD_VOD, collector de exportação, persistência de bytes, contentor MP4 e funcionamento remoto da transferência.
+
+
+## 12.76 — auditoria de callsites VOD e classificação dos collectors (18-12-2026)
+
+### Execução e artefacto
+- Run 50339637052, commit 96edd470d3bbcee364f03c270c26bc1c8ef26ce2: conclusão success; todos os passos, incluindo a análise dos callsites DEX e inventário multimédia, terminaram com sucesso.
+- Artefacto 17247801747, mc210-camera-recording-download-audit, descarregado e extraído. O índice VOD contém 4266 registos; o relatório DEX principal tem aproximadamente 120 MB.
+- A análise foi estática sobre o APKM MERCUSYS 2.4.931. Não foi iniciada ligação à câmara nem executado qualquer download.
+
+### Resultado: os callbacks encontrados não são um writer
+- As classes Lmw/b, Lmw/e e Lmw/j implementam callbacks da camada MediaCollector, mas os respectivos métodos c(MediaData) encaminham os blocos para o MediaCollector instalado em TPStreamingContext. Não escrevem os blocos em ficheiro.
+- Lmw/h.z(...) selecciona e gere a ligação de playback VIDEO_ON_DEMAND: considera se o dispositivo é localmente alcançável e pode usar ligação local, P2P/UPnP ou relay remoto. Esta evidência explica a arquitectura de reprodução, mas não prova que o mesmo gestor seja usado por DOWNLOAD_VOD.
+- O método Lha1/f0.g0() constrói customParams diferentes para PLAYBACK e DOWNLOAD_VOD. O método Lha1/f0.p(device, streamType, resolution) recebe o streamType como argumento e encaminha-o para ConnectionParam; no índice desta execução não foi encontrado um chamador externo que demonstre a passagem do valor DOWNLOAD_VOD.
+- Lga1/a.a(...) instancia Lha1/f0 quando o parâmetro de tipo de cliente é 1. Esse parâmetro escolhe a família do coordenador; não é o streamType e não identifica, por si só, um pedido de download.
+- Foi encontrado Lvc1/a.d(StreamMediaData), que grava rawData num ficheiro .dump. Porém, recebe StreamMediaData da camada libtpappcommonmedia, não MediaData da cadeia TPStreamingClient/MediaStream/MediaCollector aqui analisada. Não existe evidência nesta execução que ligue esse dump writer ao DOWNLOAD_VOD; não o tratar como solução de exportação.
+
+### Conclusão técnica
+- A entrega de blocos na cadeia TPStreamingClient → MediaStream → MediaCollector está confirmada.
+- As implementações de MediaCollector identificadas nesta cadeia são encaminhadores para um collector fornecido externamente; não são o destino persistente dos dados.
+- Existe um writer .dump noutro subsistema de media, mas a associação ao fluxo DOWNLOAD_VOD não está demonstrada.
+- Portanto, esta auditoria ainda não fecha o caminho de bytes até um ficheiro exportado. Não há base para implementar um downloader com base apenas nestes callbacks.
+
+### Próximo passo exacto
+1. Fazer uma auditoria DEX de referências cruzadas completa para o método de entrada Lha1/f0.p(...) e para a criação de Lga1/a, incluindo chamadas indirectas por interfaces, factories e wrappers.
+2. Seguir todos os construtores e setters de TPStreamingContext.setMediaCollector(...) até às classes concretas que fornecem o collector; distinguir renderização, análise e gravação.
+3. Inspeccionar a origem e os chamadores de Lvc1/a, bem como o fluxo libtpappcommonmedia que fornece StreamMediaData, sem assumir que é o subsistema de clips SD.
+4. Identificar quem inicia STREAM_TYPE_DOWNLOAD_VOD e que metadados/timestamps alimentam o pedido; depois seguir a ligação e os bytes até ao writer/fecho do ficheiro.
+5. Manter a baseline 0.6.0 e a autenticação/notificações sem alterações até haver cadeia demonstrada.
+
+### Estado
+- Confirmado por análise estática: callbacks MediaCollector encaminham MediaData, sem escrita directa em ficheiro nas implementações encontradas.
+- Confirmado por análise estática: Lmw/h gere ligações de playback VIDEO_ON_DEMAND com opção local/P2P/relay remoto.
+- Confirmado por análise estática: há um writer .dump para StreamMediaData noutro subsistema; relação com DOWNLOAD_VOD não demonstrada.
+- Ainda não confirmado: chamador de DOWNLOAD_VOD, collector final de exportação, persistência dos bytes, contentor MP4, ligação à UI de gravações da MC210 e download remoto integral.
+- Baseline MC210 Alert 0.6.0 preservada.
