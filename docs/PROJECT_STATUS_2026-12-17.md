@@ -326,3 +326,33 @@
 ### Próximo passo
 - Workflow `.github/workflows/mc210-sd-clip-dualshot-registry-audit.yml`, criado para seguir `Lh31/c.p`, o provider `Lt31/a`, e todos os callsites de `setDualShotCamera`/ `setIsDualShotCamera`.
 - Análise estática apenas, sem tráfego à câmara/cloud. Baseline 0.6.0, autenticação e FCM preservadas.
+
+
+
+## 13.03 — callsites de DualShot e origem ainda não resolvida do registo (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-registry-audit.yml`.
+- Run `50409034076`: **success**; job `155530500838`.
+- Commit: `f8b3928d642824d6f3c2ad2ba17f04f3a7e8624c`.
+- Artefacto ID `17277205061`, `mc210-sd-clip-dualshot-registry-audit.zip`.
+- SHA-256: `ed8cf3b1adeb6a60f068a6d84dd04e8d4dfaa149c4093b45973dc29cbf97476c`.
+- Extraído em `/mnt/data/mc210-dualshot-registry/`; análise estática dos 17 DEX, sem tráfego de rede/dispositivo.
+
+### Callers que alimentam WifiCameraParam
+- Na preparação do playback em `PlaybackBabyCamActivity`, a app cria `WifiCameraParam` e chama `PlayBackControlViewModel.A6()`; o booleano devolvido é escrito por `setIsDualShotCamera()`.
+- A variante `TapoPadPlaybackAndDownloadActivity` usa igualmente `PlayBackControlViewModel.A6()` para preencher o campo.
+- No pedido de exportação SD, `PlayBackClipViewModel.y2(SnapshotBean,...)` chama `SnapshotBean.w()` e passa o resultado para `WifiCameraParam.setIsDualShotCamera()`.
+- Portanto, o flag do pedido de clip é derivado do próprio `SnapshotBean`; o flag de playback é derivado do estado do `PlayBackControlViewModel`. Ainda não se provou a origem inicial nem a persistência desses dois valores.
+
+### Registo TPMediaDevice
+- `Lh31/c.p(deviceId)` consulta o provider estático `Lh31/b.a`, interface `Lh31/a`, método `d(deviceId)`, devolvendo o `TPMediaDevice`.
+- `Lh31/c.G(deviceId)` lê directamente `TPMediaDevice.isDualShotCamera()`.
+- O DEX contém o getter e setter `TPMediaDevice.setDualShotCamera()`, mas a auditoria não encontrou callsites directos do setter. Isto sugere que o campo poderá ser preenchido por serialização/reflexão ou por uma camada de provider não coberta; não é prova de qual mecanismo.
+- A factory continua a ter dois indicadores que podem divergir: o valor embutido no `WifiCameraParam` e o valor consultado no registo `TPMediaDevice`. Não inferir o motor efectivo da MC210 Hall.
+
+### Próximo passo
+- Auditar o corpo de `PlayBackControlViewModel.A6()`, a criação/população de `SnapshotBean` e o caminho de persistência/serialização do `TPMediaDevice`.
+- Enumerar implementadores de `Lh31/a` e a origem de `Lt31/a`/provider, incluindo eventuais conversores Gson/Moshi/Room/JSON que possam preencher `isDualShotCamera` sem invocar o setter em bytecode.
+- Objectivo: determinar se os dois flags são derivados de capabilities remotas/modelo ou de estado da sessão e, se possível, identificar o motor efectivo da MC210 sem divulgar identificadores.
+- Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados.
