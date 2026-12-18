@@ -139,6 +139,7 @@ jobs:
               r"Lww0/.*;",
               r"Lf90/.*;",
               r"Lmt/.*;",
+              r"Lcom/tplink/libiotcloud/repository/AppUrlRepository.*;",
               r"Lcom/tplink/libiotcloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/iot/cloud/.*(cloudvideo|CloudVideo).*;",
               r"Lcom/tplink/libmediaapi/.*(cloudvideo|CloudVideo).*;",
@@ -203,6 +204,18 @@ jobs:
                               "value": decode_encoded(value.get_value(), depth+1)}
                   except Exception: pass
               return {"class": type(value).__name__, "repr": repr(value)}
+
+          # Emit Androguard's parameter-annotation API surface and decoded
+          # parameter annotations for Retrofit methods. DEX stores these in
+          # parameter_annotations_item, separately from method annotations.
+          parameter_annotation_debug = []
+          for directory in dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM):
+              parameter_annotation_debug.append({
+                  "directory_methods": [m for m in dir(directory) if "parameter" in m.lower() or "method" in m.lower()],
+                  "has_get_parameter_annotations": hasattr(directory, "get_parameter_annotations"),
+              })
+          Path("output/parameter-annotation-api.json").write_text(
+              json.dumps(parameter_annotation_debug, indent=2), encoding="utf-8")
 
           records = []
           for dex_path in sorted(Path("work").glob("classes*.dex")):
