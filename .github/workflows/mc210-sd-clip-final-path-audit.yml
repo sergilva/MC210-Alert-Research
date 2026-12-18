@@ -1,0 +1,94 @@
+name: MC210 SD clip final path and file promotion audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-final-path-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in [x for x in z.namelist() if x.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as apk:
+                      for x in apk.namelist():
+                          if x.endswith(".dex"): Path("work",Path(x).name).write_bytes(apk.read(x))
+          print("DEX:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Trace final path, promotion and media-store integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          classes={}; allm=[]; strings=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for s in dex.get_strings():
+                  if re.search(r'MediaStore|ContentResolver|IS_PENDING|RELATIVE_PATH|DCIM|Movies|memory/tmp|renameTo|copyTo|FileOutputStream|mkdirs|delete\(',s,re.I):
+                      strings.append({"dex":dp.name,"string":s})
+              for c in dex.get_classes():
+                  cn=c.get_name(); ms=[]
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      z={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      ms.append(z); allm.append(z)
+                  classes[cn]=ms
+          roots={"Lwn/s;","Liy0/a;","Liy0/b;","Lpc1/i0;","Lr71/g;","Lzk/a;","Lq71/c;","Ll71/c;","Lcom/tplink/libtapocameraapi/utils/a;","Lcom/tplink/libtapocameraapi/utils/c;","Lcom/tplink/libtpmediaother/database/model/FileMemoryInfo;","Lcom/tplink/libtpmediaother/database/model/FileMemoryInfo$FileCategory;"}
+          targets=set(roots)
+          for cn in list(roots):
+              targets.update(x for x in classes if x.startswith(cn[:-1]+"$"))
+          exact=[m for cn in sorted(targets) for m in classes.get(cn,[])]
+          # Add methods anywhere in the APK that invoke file/media-store operations or mention final-path helpers.
+          terms=("MediaStore","ContentResolver","renameTo","FileOutputStream","FileInputStream","copyTo","mkdirs","getExternalFilesDir","getExternalMediaDirs","RELATIVE_PATH","IS_PENDING","insert(","openOutputStream","scanFile","FileProvider")
+          relevant=[]
+          for m in allm:
+              ins=m["instructions"]
+              hits=[x for x in ins if any(t.lower() in x["out"].lower() for t in terms)]
+              if hits: relevant.append({"dex":m["dex"],"class":m["class"],"method":m["name"]+m["descriptor"],"hits":[{"offset":x["offset"],"op":x["op"],"out":x["out"]} for x in hits]})
+          summary={"dex_files":len(list(Path("work").glob("classes*.dex"))),"methods_scanned":len(allm),"root_classes":len(roots),"target_classes":len(targets),"exact_methods":len(exact),"file_api_methods":len(relevant),"matching_strings":len(strings)}
+          out=Path("output")
+          for name,obj in [("path-summary.json",summary),("path-exact-methods.json",exact),("path-file-api-methods.json",relevant),("path-matching-strings.json",strings)]:
+              (out/name).write_text(json.dumps(obj,indent=2),encoding="utf-8")
+          lines=["MC210 SD CLIP FINAL PATH AUDIT","Static DEX analysis only; no device/cloud requests.",json.dumps(summary,indent=2),"\n=== FINAL PATH ROOT METHODS ==="]
+          for m in exact:
+              if m["class"]=="Lwn/s;" or m["class"] in {"Lr71/g;","Lzk/a;","Lcom/tplink/libtapocameraapi/utils/a;","Lcom/tplink/libtapocameraapi/utils/c;"}:
+                  lines.append(f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                  lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+          lines.append("\n=== FILE API METHODS ===")
+          for m in relevant: lines.append(json.dumps(m,ensure_ascii=False))
+          lines.append("\n=== MATCHING STRINGS ===")
+          for x in strings: lines.append(json.dumps(x,ensure_ascii=False))
+          (out/"final-path-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:5000])); print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-final-path-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
