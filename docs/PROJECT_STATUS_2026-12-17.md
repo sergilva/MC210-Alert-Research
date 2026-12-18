@@ -1905,3 +1905,44 @@ A implementação atual da nossa app reproduz o hostname escolhido pelo selector
 - `ix0/g.f0()` lê `SP_TAPO_CARE_URL` + o sufixo calculado por `ix0/g.t()`; `ix0/g.k3(url)` escreve o mesmo valor através do helper de SharedPreferences `com.tplink.libcloud.utils.SP`.
 - O caminho de listagem de actividades continua a usar `AppUrlRepository.z()`, não `A()`; a preferência persistida não contorna, por si só, a resolução do bootstrap na listagem.
 - O transporte `Li90/s.d(host)` usa `okhttp3.Dns.SYSTEM.lookup(host)`; não foi encontrado resolver customizado neste cliente.
+
+
+## 12.71 — reprodução SD da MC210: descoberta da API VideoOnDemand e auditoria dirigida (18-12-2026)
+
+### Novo teste funcional no dispositivo — confirmado pelo utilizador
+Depois de forçar a paragem da aplicação MERCUSYS, voltar a abri-la, actualizar a lista de Reprodução e tentar reproduzir uma gravação:
+- a lista foi carregada;
+- o vídeo foi reproduzido.
+
+Este resultado contraria a hipótese de que a reprodução dependa exclusivamente de um URL CloudVideo conservado na memória do processo anterior. Não demonstra, isoladamente, que não haja qualquer cache, mas torna prioritário investigar a cadeia de reprodução SD/P2P da câmara. O diagnóstico DNS anterior continua válido: o teste não resolve nem explica a falha de resolução de `tapocare.app.nbu`.
+
+### Evidência nova extraída do artefacto DEX
+Artefacto consultado: run `50320850206`, artefacto `17238680425`, `mc210-camera-recording-download-audit.zip`. O APKM MERCUSYS 2.4.931 foi extraído e o relatório `camera-recording-download-audit.txt` / índice JSON foram inspeccionados localmente.
+
+A auditoria identificou a família Linkie VideoOnDemand:
+- `com.tplinkra.camera.linkie.VideoOnDemandCameraImpl`;
+- `com.tplinkra.camera.linkie.api.LinkieCameraCommand$VideoOnDemand`;
+- comandos `GetPlaybackInfo`, `SetStartPlayback`, `SetPausePlayback`, `SetHeartbeatPlayback`, `ResetPlaybackConnection` e `SetDownloadPlayback`;
+- modelos `GetPlaybackInfoRequest/Response`, `SetStartPlaybackRequest/Response`, `SetPausePlaybackRequest/Response`, `SetDownloadPlaybackRequest/Response` e `ResetPlaybackConnectionRequest`.
+
+Os modelos de pedido de início e download expõem campos `appId`, `userId` e `startTime`; o pedido de informação de playback expõe `playerId`. A enumeração `ResetPlaybackConnectionRequest.ResetType` e o tipo `StreamType` também aparecem no DEX. Estes nomes e modelos constituem evidência concreta de um protocolo VideoOnDemand separado da API CloudVideo REST/HLS.
+
+**Limitação:** a auditoria anterior não seleccionava a implementação Linkie como classe-alvo completa; os registos acima confirmam a existência dos comandos/modelos e alguns métodos, mas ainda não fecham os corpos de `VideoOnDemandCameraImpl`, os chamadores da UI, a negociação de stream, nem o mecanismo de obtenção dos bytes de vídeo. Não assumir que `SetDownloadPlayback` por si só transfere ou materializa um MP4.
+
+### Auditorias Actions em curso
+- Commit `f840e1a1ef1848fdcf1261e82afd382b4857a46c`: primeira ampliação da auditoria para repositórios/playback e classes de protocolo; run `50324162134` iniciou e estava `in_progress` na última consulta.
+- Commit `68531da0f0708b70c46e3e65954acbe43f7568fb`: ampliação adicional para seleccionar todas as classes `com.tplinkra.camera.linkie.*`, a implementação `VideoOnDemandCameraImpl`, os modelos `*Playback*` e os chamadores. Esta alteração desencadeia uma nova execução do workflow; ainda não há resultado/artefacto validado para este commit.
+
+### Próximo passo exacto
+1. Obter e analisar o artefacto do run iniciado pelo commit `68531da0...` (e o run `50324162134`, se completar) para reconstruir integralmente os métodos de `VideoOnDemandCameraImpl` e os respectivos callsites.
+2. Seguir `SetDownloadPlayback` até ao transporte Linkie/IoT, identificando se é comando de controlo, modo de stream, reserva de canal ou início de transferência.
+3. Identificar a fonte efectiva dos bytes: ligação P2P/relay, protocolo de stream, buffers e pipeline de gravação/exportação; procurar o botão/fluxo oficial de guardar vídeo e os respectivos métodos de escrita.
+4. Correlacionar o timestamp da notificação FCM com o `startTime`/intervalo da gravação, sem presumir que o identificador do evento cloud é o identificador de playback.
+5. Só depois desenhar o cliente de download. Não implementar uma chamada isolada a `SetDownloadPlayback` como se fosse o download completo.
+
+### Estado e preservação
+- **Confirmado no Pixel pelo utilizador:** após force-stop e relançamento da MERCUSYS, a lista de Reprodução carrega e o vídeo reproduz.
+- **Confirmado por análise estática:** a APK contém comandos/modelos Linkie VideoOnDemand, incluindo `SetDownloadPlayback`.
+- **Ainda não confirmado:** caminho de rede/stream, bytes transferidos, formato, gravação local, relação com o botão oficial de download e acesso remoto fora da rede local.
+- **Não alterado:** baseline funcional MC210 Alert 0.6.0; não foi introduzida qualquer transferência presumida.
+- **Segurança:** não registar nem publicar tokens, IDs de dispositivo/terminal, appId, userId, chaves de stream, URLs temporários ou credenciais.
