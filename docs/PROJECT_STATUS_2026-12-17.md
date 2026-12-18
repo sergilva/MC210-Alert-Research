@@ -196,3 +196,34 @@
 - Run: `50405113750`, job `155517163514`; estado na última consulta: **in_progress**, ainda em checkout.
 - Esta versão corrige a expansão excessiva da auditoria anterior: limita a extracção a classes de transporte, controlo, motor de clip e writer identificadas, sem expandir indiscriminadamente implementadores de interfaces.
 - Objectivo: fechar a leitura dos blocos no cliente TCP, o callback até ao motor de clip e o writer/path específico da exportação SD.
+
+
+## 12.98 — leitura TCP, callback de media e writer MP4 do clip SD (18-12-2026)
+
+### Execução selectiva
+- Workflow: `.github/workflows/mc210-sd-clip-media-reader-writer-audit.yml`.
+- Run `50405113750`, job `155517163514`: **success**.
+- Commit analisado: `618d0a7b7c6d2ff4282890388f48c0b42c9cea63`.
+- Artefacto ID `17274289500`, `mc210-sd-clip-media-reader-writer-audit.zip`.
+- SHA-256: `0702c69bc843cf61e124db4318744bc99aca9600a981d96393a69cbd936b80b0`.
+- Resultado: 17 DEX / 819.073 métodos analisados, 37 classes-alvo, 705 métodos integrais e 8.981 callsites. A lista de classes foi fechada, evitando a expansão excessiva do run anterior.
+
+### Leitura dos bytes no transporte TCP
+- `Leb1/a` é o cliente HTTP sobre socket TCP já identificado. O método `C(int)` lê dados binários através de `DataInputStream.read(byte[], offset, length)`, actualiza buffers e respeita os limites de leitura/conteúdo; `D()` e `l()` lêem linhas/cabeçalhos HTTP, e `E/Q` escrevem pedidos e payloads na saída.
+- A classe mantém socket, InputStream, OutputStream, buffers de entrada/saída e fila de mensagens. Isto fecha a leitura de bytes no cliente TCP, para além da mera existência do socket.
+- `Lrc1/b.h0()` é o `Callable` da sessão de download; constrói e executa a sessão de media com o cliente `Leb1/a`, usando os parâmetros de ligação e autenticação local negociados pelo broker `Lcb1/t1`.
+- O caminho continua separado da API CloudVideo/HLS. A modalidade P2P/relay/UPnP é determinada pelos parâmetros de ligação recebidos; não foi possível provar estaticamente qual a modalidade seleccionada no caso concreto da MC210 Hall.
+
+### Motor, sink e writer
+- O motor `Lpc1/f0` encaminha os blocos recebidos para o demultiplexador TS e entrega os objectos `StreamMediaData` ao sink `Lwc1/b` (implementador de `Lad1/b`).
+- `Lwc1/b` instancia `Lzc1/e` e encaminha-lhe os blocos de áudio/vídeo através de `b/c(StreamMediaData...)`; o sink gere início, drenagem, flush e destruição do pipeline.
+- `Lzc1/e` processa as faixas de media e a classe `Lt71/a` usa `android.media.MediaMuxer`, `addTrack`, `writeSampleData`, `stop` e `release`. A saída é MP4 muxado, não concatenação directa de pacotes TS.
+- O método de finalização `Lzc1/e.w()` cria o ficheiro MP4 em `getExternalFilesDir(null)/memory/tmp/<timestamp>.mp4`, reporta progresso e comunica o resultado ao callback do sink.
+- A associação do sink `Lwc1/b` ao motor `Lpc1/f0` foi observada no construtor do motor nas auditorias anteriores. Assim, a cadeia de exportação SD chega a um writer MP4 real.
+- O caminho em `memory/tmp` é armazenamento específico da aplicação, não uma localização pública duradoura. Ainda falta seguir a promoção/movimentação feita pelo gestor `Lwn/s` e confirmar se o ficheiro temporário é preservado, renomeado ou copiado para a pasta final indicada ao utilizador.
+
+### Estado da prova e próximo passo
+- **Confirmado por análise estática:** negociação `GetDownload` → sessão por câmara → socket TCP/HTTP `/stream` → leitura de bytes → callback do motor → demultiplexação TS → sink → MP4 via `MediaMuxer`.
+- **Ainda não confirmado:** modalidade de ligação efectivamente usada pela MC210, integridade/duração integral do clip, promoção do MP4 temporário para destino final, persistência após limpeza da aplicação e funcionamento end-to-end no Pixel.
+- Próxima auditoria: seguir os métodos de finalização do sink e do gestor `Lwn/s`, incluindo o helper de path, cópia/rename, MediaStore, permissões e limpeza de temporários; identificar também o selector de motor aplicável ao modelo MC210 sem expor identificadores.
+- Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
