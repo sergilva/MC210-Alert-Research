@@ -1654,3 +1654,24 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 ### Ponto ainda em aberto
 - A execução actual não incluiu o código de `se1/a` nem o callsite que define a preferência de ambiente. Portanto, ainda não fica provado por esta auditoria qual ramo de `k0.j()` é escolhido em runtime, nem que o provider CloudVideo herda exactamente o mesmo perfil que o signer AccountV2.
 - Próximo passo: incluir `se1/a`, `se1/a$a`, o provider `k0` e os respectivos callsites de inicialização/preferência numa auditoria dedicada. Só depois ajustar o transporte IoT.
+
+
+## 12.64 — selecção efectiva do ambiente MERCUSYS AccountV2 (18-12-2026)
+
+- Run GitHub Actions: `50295147473`, commit `c6447e32145c2ab81147b5bcb611985b219b5786`, conclusão `success`.
+- Artefacto ID `17226058015`, 9 337 588 bytes; SHA-256 ZIP `c1c80f15c39430f18de699fd2f0aa8e7b2a4ac90f660d769e66bb2e22f7963b2`; ZIP validado com `testzip=None`.
+- O relatório inclui o código integral de `Lse1/a;`, `Lse1/a$a;`, o provider `k0` e os callsites de leitura/escrita da preferência.
+
+### Resultado decisivo
+- `se1/a$a.a()` lê a preferência `MERCUSYS_TEST_ENVIRONMENT`, com valor por omissão vazio.
+- Contudo, `se1/a$a.c()`, que é o método chamado por `se1/a.a()`, devolve directamente `true` nesta versão do APK. Assim, a decisão efectiva não depende do valor guardado na preferência.
+- `k0.j()` chama `se1/a.a()` e, quando recebe `true`, escolhe o gateway de produção MERCUSYS e o respectivo perfil de configuração. O ramo beta só seria seguido se o resultado fosse falso.
+- O método `se1/a$a.b()` devolve `false`; não altera esta decisão.
+- A preferência é também apresentada/alterada pela área de diagnóstico `MercusysDebugActivity`; o método de alteração escreve o valor e reinicia a aplicação. Porém, no percurso de selecção analisado, o resultado booleano continua fixo em `true`.
+- Não são transcritos neste documento os valores de AccessKey/SecretKey nem outras constantes sensíveis do provider.
+
+### Conclusão e limite
+- **Confirmado por análise estática do APK 2.4.931:** o caminho de inicialização AccountV2 de `k0.j()` selecciona produção, não beta, independentemente do valor da preferência `MERCUSYS_TEST_ENVIRONMENT` nesta versão.
+- Isto fecha a incerteza de ambiente do transporte AccountV2 usado no login. Não demonstra, por si só, que o cliente CloudVideo autónomo já reproduza integralmente o provider IoT, nem que a conta tenha entitlement CloudVideo.
+- O login MERCUSYS e a validação da sessão cifrada já foram confirmados em execução real no Pixel 10 Pro; o catálogo REST também devolveu a MC210 quando filtrado por `MER.IPCAMERA`.
+- Próximo passo: rever o transporte actual do POC face aos valores dinâmicos do provider oficial e implementar separadamente o cliente CloudVideo read-only, começando pela resolução de `/v1/service/url/secondary`. Não executar operações de trial, subscrição, associação ou eliminação.
