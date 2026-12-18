@@ -1787,3 +1787,26 @@ A inicialização `k0.u(Context)` e o adaptador `h90/b` confirmam:
 - A build automática foi iniciada no run `50300278685` (commit `d96ebcca`); à data desta actualização ainda estava em execução.
 - A implementação não foi testada no Pixel. A forma exacta do payload de resposta e a aceitação real dos cabeçalhos/identidade continuam por validar em runtime.
 - Não afirmar que a URL CloudVideo foi resolvida até o botão ser executado no Pixel e devolver host/região.
+
+
+## 12.68 — build CloudVideo bootstrap pronta para teste no Pixel (18-12-2026)
+
+- Build run: `50300480386`, workflow `Build MC210 Alert APKs`, commit `b5970456d0e29ee0e9304f867ae30378d2d644ed`; conclusão `success`.
+- Todas as etapas passaram: build debug, preparação da chave, build release assinado e upload do artefacto release.
+- Artefacto release: ID `17228288231`, nome `mc210-alert-release-signed`, digest publicado `sha256:9368d983a959ce3a570d148c0b75691c71be08b55bdbe917f4d89fd1575d9463`.
+- ZIP descarregado e validado: `testzip=None), SHA-256 local igual ao digest GitHub.
+- APK extraído: 40 932 bytes; SHA-256 `00f37ddedec213efab5ea7906a9d0758c148c94c84657f8f97e0f6c2e778c626`; integridade ZIP interna `testzip=None).
+- A etapa `Build signed release APK` terminou success; não foi possível fazer verificação independente local com `apksigner`, que não está instalado no ambiente de análise.
+- A versão contém o botão `Resolver serviço CloudVideo (só leitura)`, a chamada GET para `/v2/service/url/secondary?clientTypes=app_mercusys%2Cweb_mercusys`, os cabeçalhos CloudVideo, CA MERCUSYS, hostname verification, pins oficiais aplicáveis e validação HTTPS/porta 443 dos URLs.
+- O transporte AccountV2 e a sessão cifrada existente foram preservados; não foi alterado o mecanismo de notificações da baseline 0.6.0.
+- **Estado funcional:** compilação concluída; a resolução CloudVideo ainda não foi executada no Pixel. Não há confirmação runtime do URL secundário, entitlement, vídeos cloud ou download.
+
+### Teste runtime pendente
+
+1. Instalar a APK release desta build, que mantém package ID e chave de assinatura da linha 0.11.0.
+2. Abrir a MC210 Alert e usar a sessão cifrada que já foi validada.
+3. Tocar em `Resolver serviço CloudVideo (só leitura)`.
+4. O resultado deve apresentar apenas `bootstrapHost`, `appMercusysHost`, `webMercusysRegion) e `entriesReturned`. Não partilhar passwords, tokens, URLs integrais, MAC ou IDs internos.
+5. Se ocorrer erro, recolher o texto integral da mensagem. Não executar operações de trial, subscrição ou associação de dispositivos.
+
+Só depois de a resolução ser aceite na conta real se deve avançar para a consulta read-only dos dispositivos CloudVideo e das actividades/datas.
