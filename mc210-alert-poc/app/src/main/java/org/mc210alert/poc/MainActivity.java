@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -20,6 +22,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.util.Arrays;
+import java.net.InetAddress;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,6 +38,7 @@ public final class MainActivity extends Activity {
     private Button sessionButton;
     private Button devicesButton;
     private Button cloudVideoButton;
+    private Button dnsButton;
     private Button clearButton;
 
     @Override public void onCreate(Bundle state) {
@@ -100,6 +104,11 @@ public final class MainActivity extends Activity {
         cloudVideoButton.setText("Resolver serviço CloudVideo (só leitura)");
         cloudVideoButton.setOnClickListener(v -> resolveCloudVideoService());
         root.addView(cloudVideoButton);
+
+        dnsButton = new Button(this);
+        dnsButton.setText("Diagnosticar DNS CloudVideo (sem pedidos HTTP)");
+        dnsButton.setOnClickListener(v -> diagnoseCloudVideoDns());
+        root.addView(dnsButton);
 
         clearButton = new Button(this);
         clearButton.setText("Terminar sessão e apagar token local");
@@ -247,6 +256,61 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void diagnoseCloudVideoDns() {
+        setBusy(true, "A testar a resolução DNS do Android para os hosts CloudVideo e um host MERCUSYS de controlo…");
+        network.execute(() -> {
+            try {
+                JSONObject result = new JSONObject();
+                ConnectivityManager manager = (ConnectivityManager)
+                        getSystemService(CONNECTIVITY_SERVICE);
+                Network active = manager == null ? null : manager.getActiveNetwork();
+                result.put("activeNetworkPresent", active != null);
+                org.json.JSONArray hosts = new org.json.JSONArray();
+                addDnsProbe(hosts, "tapocare.app.nbu", active);
+                addDnsProbe(hosts, "camera-storage.app.mercusys", active);
+                addDnsProbe(hosts, "n-wap-gw.i.mercusyscloud.com", active);
+                result.put("hosts", hosts);
+                String output = "DIAGNÓSTICO DNS CONCLUÍDO (sem pedidos HTTP).\n\n"
+                        + safeJsonForDisplay(result).toString(2)
+                        + "\n\nA consulta compara o resolvedor DNS normal do Android com o resolvedor da rede activa. "
+                        + "O host MERCUSYS é apenas um controlo de conectividade DNS; não é usado como substituto do bootstrap.";
+                runOnUiThread(() -> setBusy(false, output));
+            } catch (Exception e) {
+                showFailure("Falha no diagnóstico DNS: " + safeError(e));
+            }
+        });
+    }
+
+    private static void addDnsProbe(org.json.JSONArray output, String host, Network active) {
+        JSONObject item = new JSONObject();
+        try {
+            item.put("host", host);
+            try {
+                InetAddress[] addresses = InetAddress.getAllByName(host);
+                item.put("systemDns", "resolved");
+                item.put("systemAddressCount", addresses.length);
+            } catch (Exception e) {
+                item.put("systemDns", "failed");
+                item.put("systemError", e.getClass().getSimpleName() + ": " + safeText(e.getMessage()));
+            }
+            if (active == null) {
+                item.put("activeNetworkDns", "unavailable_no_active_network");
+            } else {
+                try {
+                    InetAddress[] addresses = active.getAllByName(host);
+                    item.put("activeNetworkDns", "resolved");
+                    item.put("activeNetworkAddressCount", addresses.length);
+                } catch (Exception e) {
+                    item.put("activeNetworkDns", "failed");
+                    item.put("activeNetworkError", e.getClass().getSimpleName() + ": " + safeText(e.getMessage()));
+                }
+            }
+        } catch (Exception ignored) {
+            try { item.put("diagnostic", "could_not_record_result"); } catch (Exception ignoredAgain) {}
+        }
+        output.put(item);
+    }
+
     private static org.json.JSONObject safeJsonForDisplay(org.json.JSONObject source)
             throws org.json.JSONException {
         org.json.JSONObject clean = new org.json.JSONObject();
@@ -311,6 +375,7 @@ public final class MainActivity extends Activity {
             clearButton.setEnabled(!busy);
             devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             cloudVideoButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
+            dnsButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             statusView.setText(message);
         });
     }
@@ -321,6 +386,7 @@ public final class MainActivity extends Activity {
         clearButton.setEnabled(hasSession);
         devicesButton.setEnabled(hasSession);
         if (cloudVideoButton != null) cloudVideoButton.setEnabled(hasSession);
+        if (dnsButton != null) dnsButton.setEnabled(hasSession);
         if (!hasSession && statusView != null && statusView.getText().length() == 0) {
             statusView.setText("Não existe sessão cloud guardada.");
         }
