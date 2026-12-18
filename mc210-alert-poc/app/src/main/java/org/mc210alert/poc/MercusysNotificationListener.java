@@ -14,9 +14,11 @@ import java.time.ZoneId;
 import java.util.Locale;
 
 /**
- * Notification-only bridge retained from the 0.6.0 validated baseline.
- * It mirrors the MERCUSYS event and reuses its original click action. It no
- * longer launches the MERCUSYS UI or attempts Accessibility automation.
+ * Notification bridge retained from the 0.6.0 validated baseline.
+ * It mirrors the MERCUSYS event and, only when the user has enabled the
+ * Accessibility service, attempts the original notification action so the
+ * official event player can export the clip. Android retains final control
+ * over background Activity launches.
  */
 public final class MercusysNotificationListener extends NotificationListenerService {
     private static final String TAG = "MC210Alert";
