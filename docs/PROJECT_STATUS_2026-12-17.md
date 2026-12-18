@@ -2242,3 +2242,29 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 - Objectivo imediato: identificar o destino dos bytes gravados pela função oficial de gravação do stream VOD e perceber se a operação pode ser usada para preservar automaticamente um evento SD.
 - A execução é estática e não efectua pedidos à câmara/cloud. Não altera a app nem a baseline 0.6.0.
 - Próximo passo: consultar o run `50393384636` até terminar; se success, descarregar e analisar `mc210-vod-record-writer-audit`; se failure, inspeccionar o passo e corrigir antes de repetir.
+
+
+## 12.82 — resultados da primeira auditoria do writer VOD (18-12-2026)
+
+### Execução
+- Workflow `mc210-vod-record-writer-audit.yml`, run `50393384636`: **success**.
+- Artefacto `17268787640`, `mc210-vod-record-writer-audit.zip`, descarregado e analisado.
+- Verificação SHA-256 do APKM concluída; 17 DEX e 819.073 métodos analisados; 1.298 métodos seleccionados e 1.525 callsites relacionados com os termos de pesquisa.
+
+### Evidência encontrada
+- `VodMediaRepository.startRecord()` chama `VodMediaBaseRepository.getClientImpl()` e encaminha para `Lsd1/m0.S1()`; `stopRecord()` encaminha para `Lsd1/m0.U1()`.
+- A implementação concreta de stream VOD `Lsd1/m0` recebe blocos binários no método `b1([B)`. Esse método entrega os bytes ao demux TS (`Lcom/tplink/libtpdemux/tsdemux/b;->H([B,I)`).
+- O mesmo método contém um caminho de diagnóstico opcional, condicionado pela flag estática `Ly31/o.b`: cria um ficheiro `dump_vod_<timestamp>.ts` no directório devolvido por `k31/c.d()`, escreve os bytes recebidos e fecha o ficheiro. Este caminho está condicionado por uma flag de diagnóstico; **não é prova de exportação normal nem de ficheiro MP4 para o utilizador**.
+- O método de finalização `c1()` observa o fim do stream e, quando o buffer está vazio e existe timestamp final, chama `U1()`. Outros métodos de ciclo de vida também terminam a gravação.
+- A biblioteca nativa `libmediautil.so`, `libmeta-rtc-lib.so` e outras bibliotecas de media estão presentes no APK. A análise DEX não identificou métodos declarados nativos nas classes seleccionadas; isso não exclui implementação JNI noutras classes ou dentro das bibliotecas.
+
+### Limitação crítica da primeira auditoria
+- O relatório inicial não capturou os corpos dos métodos `S1()` e `U1()` de forma fiável: o filtro seleccionou alguns métodos por referências textuais indirectas, mas não exportou sistematicamente todas as declarações da classe e superclasses.
+- Por isso, ainda não está demonstrado que o caminho de gravação normal escreva ficheiro, nem qual o seu destino, codec/contentor ou política de finalização. O único writer de ficheiro directamente confirmado é o dump TS condicionado por flag de diagnóstico.
+- Não se deve confundir o demux de dados recebidos com a gravação persistente do clip.
+
+### Auditoria de seguimento
+- O workflow foi reforçado para exportar todos os métodos das classes concretas VOD `Lsd1/m0` e `Ljd1/l0`, todas as declarações `S1/U1` e todos os respectivos callsites, evitando o filtro textual anterior.
+- Commit da correcção: `54a286390322ef061032d04f0c904af3bd703e0b`.
+- A próxima execução deverá resolver se `S1/U1` controlam um writer normal, um buffer de captura ou apenas uma flag/estado de gravação.
+- A baseline 0.6.0 e o código funcional da app não foram alterados.
