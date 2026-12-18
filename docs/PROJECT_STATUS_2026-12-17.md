@@ -1946,3 +1946,47 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - **Ainda não confirmado:** caminho de rede/stream, bytes transferidos, formato, gravação local, relação com o botão oficial de download e acesso remoto fora da rede local.
 - **Não alterado:** baseline funcional MC210 Alert 0.6.0; não foi introduzida qualquer transferência presumida.
 - **Segurança:** não registar nem publicar tokens, IDs de dispositivo/terminal, appId, userId, chaves de stream, URLs temporários ou credenciais.
+
+## 12.72 — auditoria Linkie concluída e pista de transporte P2P para VOD (18-12-2026)
+
+### Execuções anteriores — ambas concluídas com sucesso
+- Run 50324162134 (commit f840e1a1ef1848fdcf1261e82afd382b4857a46c): conclusão success; job audit e os sete passos principais concluídos.
+- Run 50324794412 (commit 68531da0f0708b70c46e3e65954acbe43f7568fb): conclusão success; job audit e os sete passos principais concluídos.
+- Artefacto expandido do segundo run: ID 17239367463; descarregado e extraído. Relatório DEX com cerca de 102,7 MB e índice JSON com cerca de 21 MB.
+- A conclusão success significa que a análise estática foi executada e os artefactos publicados; não significa que o protocolo tenha sido testado contra a câmara.
+
+### Corpos Linkie VideoOnDemand — o que ficou demonstrado
+- VideoOnDemandCameraImpl.setDownloadPlayback(IOTRequest) cria o comando Linkie VideoOnDemand.SetDownloadPlayback, copia userId, appId (mapeado para player_id) e startTime (convertido de milissegundos para segundos), obtém um DeviceClient por LinkieCameraUtils.getClient(...) e executa DeviceClient.send().
+- getPlaybackInfo também constrói um comando Linkie e envia-o pelo mesmo tipo de cliente.
+- O dispatcher AbstractVideoOnDemandCamera.invoke() encaminha setDownloadPlayback para a implementação correspondente.
+- Isto confirma que SetDownloadPlayback é um comando de controlo enviado ao dispositivo. O corpo observado não contém leitura de bytes, stream de vídeo, escrita de ficheiro ou conversão MP4. Não é correcto tratar este comando isolado como downloader.
+
+### Pista separada: transporte P2P/relay com tipo DOWNLOAD_VOD
+- CameraRelayHelper.buildHttpRequestParamV2(...) distingue STREAM_TYPE_PLAYBACK, STREAM_TYPE_DOWNLOAD e STREAM_TYPE_DOWNLOAD_VOD.
+- Para STREAM_TYPE_DOWNLOAD_VOD, constrói parâmetros com subtipo video, define o tipo de stream correspondente através de Lj31/a.a(...) e transporta parâmetros adicionais da ligação, incluindo parâmetros customizados e dados de relay.
+- RequestUrlParam recebe também identidade do dispositivo, tipo de dispositivo/cloud, player ID e versão da Root CA; os valores concretos são dados sensíveis e não são registados aqui.
+- Isto é evidência estática de uma via de transporte VOD por relay/P2P distinta da API REST CloudVideo/HLS. Ainda não foi identificado o chamador concreto que selecciona STREAM_TYPE_DOWNLOAD_VOD, nem a sequência de obtenção da URL, ligação e leitura integral do vídeo.
+
+### Falsa pista eliminada: SnapshotDownloader
+- Foi inspeccionada a classe com.tplink.hellotp.domain.cvr.snapshot.snapshotdownloader.SnapshotDownloader.
+- O contexto usa explicitamente StreamType.DOWNLOAD_SNAPSHOT; a implementação selecciona clientes de imagem e devolve MediaStreamResponse.
+- Esta classe serve o fluxo de snapshot/imagem e não demonstra o download de clips de vídeo. Não a reutilizar como prova de download VOD.
+- VideoDownloadHelper.convert(tsFile, mp4File, ...) confirma uma rotina de conversão TS→MP4 na biblioteca de media, mas não prova que seja chamada pelo caminho de reprodução SD da MC210 nem identifica a origem do TS.
+
+### Próxima auditoria já submetida
+- O workflow foi alargado para incluir classes libtpp2prelay e libtpp2pcommon, playback SD, ViewModels de playback, widgets de vídeo e helpers de media.
+- Novas strings-alvo incluem STREAM_TYPE_DOWNLOAD_VOD, buildHttpRequestParamV2, RequestUrlParam, TPStreamingClient, TPHttpStreamingClient, MediaStreamResponse, VideoDownloadHelper, downloadVideoForShare e recordStart/recordSuccess.
+- Commit: ec68b3dbf9fd2a5f1e169adf39deb06674e5bfee. O push ao workflow inicia automaticamente uma nova execução; o run e o artefacto serão verificados no passo seguinte.
+
+### Próximo passo técnico
+1. Localizar todos os métodos que constroem ou consomem ConnectionParam com STREAM_TYPE_DOWNLOAD_VOD, incluindo o chamador que solicita o URL de relay e a resposta que fornece os parâmetros de ligação.
+2. Seguir o cliente de stream até à leitura dos bytes e identificar se os dados são TS, outro contentor ou frames proprietários.
+3. Identificar a UI/ação oficial que inicia a transferência de uma gravação SD e a pipeline de escrita local; distinguir essa acção da gravação manual do que está actualmente a ser reproduzido.
+4. Só então implementar o downloader em branch isolado e testar com a MC210 real, sem alterar a baseline 0.6.0.
+
+### Estado
+- Confirmado por análise estática: SetDownloadPlayback é enviado como controlo ao dispositivo; o seu método não transfere bytes directamente.
+- Confirmado por análise estática: existe um tipo de stream P2P/relay STREAM_TYPE_DOWNLOAD_VOD com subtipo video.
+- Confirmado por análise estática: SnapshotDownloader usa DOWNLOAD_SNAPSHOT, não sendo o downloader de clips.
+- Ainda não confirmado: chamador de DOWNLOAD_VOD, protocolo e payload de vídeo, download integral, escrita MP4 e funcionamento remoto em dados móveis.
+- Não alterado: autenticação já validada, notificações e baseline MC210 Alert 0.6.0.
