@@ -138,6 +138,11 @@ final class TPLinkCloudAuth {
         return LoginAttempt.success();
     }
 
+    JSONObject resolveCloudVideoService() throws Exception {
+        requireSession();
+        return MercusysCloudVideoBootstrap.resolve(context, token, terminalUuid);
+    }
+
     JSONObject verifyAccountSession() throws Exception {
         requireSession();
         JSONObject body = new JSONObject();
