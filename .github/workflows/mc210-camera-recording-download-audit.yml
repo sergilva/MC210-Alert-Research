@@ -84,6 +84,7 @@ jobs:
               "Lu32/o;",
               "Lcom/tplink/iot/cloud/bean/common/IoTWebServiceIdParams;",
               "Llt/a;",
+              "Lyw0/a;",
               "Lfx0/a;",
               "Lcom/tplink/cloud/context/TCAccountBean;",
               "Lcom/tplink/libcloud/datapartition/PartitionIsolationGetManager;",
