@@ -1,0 +1,101 @@
+name: MC210 VOD download call-graph audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-vod-download-callgraph-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f com.mercusys.halo.apkm
+          if grep -aq "version https://git-lfs.github.com/spec/v1" com.mercusys.halo.apkm; then
+            echo "::error::Git LFS pointer, not APKM binary"
+            exit 1
+          fi
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              bad=z.testzip()
+              if bad: raise SystemExit(f"APKM ZIP integrity error: {bad}")
+              base=next((n for n in z.namelist() if Path(n).name.lower()=="base.apk"),None)
+              if not base: raise SystemExit("base.apk missing")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              bad=z.testzip()
+              if bad: raise SystemExit(f"base.apk ZIP integrity error: {bad}")
+              names=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              if not names: raise SystemExit("No DEX files")
+              for n in names: Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(names))
+          PY
+      - name: Install pinned DEX analysis dependency
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Scan complete DEX callsites and media writers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          needles = [
+            "Lha1/f0;->p(", "Lha1/f0;->", "Lcom/tplinkra/camera/linkie/VideoOnDemandCameraImpl;",
+            "SetDownloadPlayback", "SetStartPlayback", "GetPlaybackInfo",
+            "STREAM_TYPE_DOWNLOAD_VOD", "STREAM_TYPE_DOWNLOAD", "VIDEO_ON_DEMAND",
+            "setStreamType", "VideoOnDemandClip", "GetRecordZoneListRequest",
+            "GetDetectZoneListRequest", "VideoDownloadHelper", "MediaMuxer",
+            "FileOutputStream", "FileChannel", "RandomAccessFile", "openFileOutput",
+            "MediaCollector", "TPHttpStreamingClient", "getData", "getRawData",
+            "convert(", "MediaCodec", "TS", "MP4", "saveVideo", "downloadVideo"
+          ]
+          records=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; off=0
+                for x in code.get_bc().get_instructions():
+                  out=x.get_output()
+                  ins.append({"offset":off,"op":x.get_name(),"out":out})
+                  off+=x.get_length()
+                body=" ".join(x["out"] for x in ins)
+                hits=[n for n in needles if n.lower() in (cn+" "+m.get_name()+" "+body).lower()]
+                if hits:
+                  records.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"hits":hits,"instructions":ins})
+          Path("output/vod-callgraph-index.json").write_text(json.dumps(records,indent=2),encoding="utf-8")
+          lines=["MC210 VOD DOWNLOAD CALL-GRAPH AUDIT","Static DEX evidence only; no camera/network request was performed.",
+                 f"METHODS WITH MATCHES: {len(records)}",""]
+          for r in records:
+            lines += [f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}',
+                      "HITS: "+", ".join(r["hits"])]
+            lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in r["instructions"]]
+            lines.append("")
+          Path("output/vod-callgraph-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:500]))
+          print("Total matching methods:",len(records))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-vod-download-callgraph-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
