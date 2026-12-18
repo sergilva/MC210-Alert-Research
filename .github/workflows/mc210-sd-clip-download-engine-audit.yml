@@ -1,0 +1,147 @@
+name: MC210 SD clip download engine audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-download-engine-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for apk_name in [n for n in z.namelist() if n.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(apk_name))) as apk:
+                      for n in apk.namelist():
+                          if n.endswith(".dex"):
+                              Path("work",Path(n).name).write_bytes(apk.read(n))
+          print("DEX:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+
+      - name: Trace VideoDownloadManager to transport and writer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          invoke_ops={"invoke-virtual","invoke-virtual/range","invoke-static","invoke-static/range",
+                      "invoke-interface","invoke-interface/range","invoke-direct","invoke-direct/range",
+                      "invoke-super","invoke-super/range"}
+          seeds={
+            "Lwn/s;","Liy0/a;","Liy0/b;","Lpc1/i0;","Lpc1/j0;","Lpc1/a;",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;",
+            "Lcom/tplink/camera/tmp/playback/sdvideo/view/SdPlaybackPlayerBabyCamFragment;",
+            "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;"
+          }
+          tokens=["Lpc1/j0;->","Lpc1/a;->","Lpc1/i0;->","VideoDownloadManager",
+                  "getVodDownloadConnectType","setDownloadPlayback","GetPlaybackInfo",
+                  "TPHttpStreamingClient","MediaStream","MediaCollector","MediaMuxer",
+                  "FileOutputStream","RandomAccessFile","MediaStore","ContentResolver",
+                  "FileProvider","DownloadManager","startDownload","onFinish","recordFile"]
+          all_methods=[]; class_meta=[]; classes={}
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for cls in dex.get_classes():
+                  cn=cls.get_name()
+                  try: interfaces=list(cls.get_interfaces())
+                  except Exception: interfaces=[]
+                  fields=[]
+                  try:
+                      for f in cls.get_fields():
+                          fields.append({"name":f.get_name(),"descriptor":f.get_descriptor()})
+                  except Exception: pass
+                  class_meta.append({"dex":dp.name,"class":cn,"interfaces":interfaces,"fields":fields})
+                  methods=[]
+                  for m in cls.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()})
+                          off+=x.get_length()
+                      methods.append({"dex":dp.name,"class":cn,"name":m.get_name(),
+                                      "descriptor":m.get_descriptor(),"instructions":ins})
+                  classes[cn]=methods
+                  all_methods.extend(methods)
+          implementors_j0=[x["class"] for x in class_meta if "Lpc1/j0;" in x["interfaces"]]
+          implementors_a=[x["class"] for x in class_meta if "Lpc1/a;" in x["interfaces"]]
+          field_users=[x["class"] for x in class_meta if any(f["descriptor"]=="Lpc1/j0;" for f in x["fields"])]
+          targets=set(seeds)|set(implementors_j0)|set(implementors_a)|set(field_users)
+          exact=[]
+          for cn in sorted(targets):
+              for m in classes.get(cn,[]):
+                  exact.append(m)
+          selected=[]
+          callsites=[]
+          for m in all_methods:
+              sig=m["class"]+"->"+m["name"]+m["descriptor"]
+              outs=" ".join(x["out"] for x in m["instructions"])
+              hits=[t for t in tokens if t.lower() in (sig+" "+outs).lower()]
+              if hits:
+                  selected.append({**m,"hits":hits})
+              for x in m["instructions"]:
+                  if x["op"] in invoke_ops and any(t.lower() in x["out"].lower() for t in tokens):
+                      callsites.append({"dex":m["dex"],"caller_class":m["class"],
+                        "caller_method":m["name"],"caller_descriptor":m["descriptor"],
+                        "offset":x["offset"],"invoke":x["out"]})
+          out=Path("output")
+          (out/"download-engine-target-classes.json").write_text(json.dumps(sorted(targets),indent=2))
+          (out/"download-engine-implementors.json").write_text(json.dumps({
+            "pc1_j0_implementors":implementors_j0,"pc1_a_implementors":implementors_a,
+            "pc1_j0_field_users":field_users},indent=2))
+          (out/"download-engine-exact-methods.json").write_text(json.dumps(exact,indent=2))
+          (out/"download-engine-selected-methods.json").write_text(json.dumps(selected,indent=2))
+          (out/"download-engine-callsites.json").write_text(json.dumps(callsites,indent=2))
+          summary={"dex_files":len(list(Path("work").glob("classes*.dex")),
+            "methods_scanned":len(all_methods),"target_classes":len(targets),
+            "exact_methods":len(exact),"selected_methods":len(selected),
+            "callsites":len(callsites),"pc1_j0_implementors":len(implementors_j0),
+            "pc1_a_implementors":len(implementors_a),"pc1_j0_field_users":len(field_users)}
+          (out/"download-engine-summary.json").write_text(json.dumps(summary,indent=2))
+          lines=["MC210 SD CLIP DOWNLOAD ENGINE AUDIT",
+            "Static DEX analysis only; no device/cloud requests.",json.dumps(summary,indent=2),
+            "","=== INTERFACE IMPLEMENTORS ===",json.dumps({
+              "pc1_j0":implementors_j0,"pc1_a":implementors_a,
+              "pc1_j0_field_users":field_users},indent=2),
+            "","=== CALLSITES ==="]
+          for x in callsites:
+              lines.append(f'{x["dex"]} {x["caller_class"]}->{x["caller_method"]}{x["caller_descriptor"]} @{x["offset"]:04x}: {x["invoke"]}')
+          lines += ["","=== SELECTED METHOD BODIES ==="]
+          for m in selected:
+              lines += [f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}',
+                        "HITS: "+", ".join(m["hits"])]
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
+              lines.append("")
+          (out/"download-engine-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:3200]))
+          print(json.dumps(summary,indent=2))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-download-engine-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
