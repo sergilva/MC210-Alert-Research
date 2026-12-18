@@ -148,22 +148,46 @@ final class TPLinkCloudAuth {
         return requireCloudResult(response, "validação da sessão da conta");
     }
 
-    JSONObject listMercusysCameras() throws Exception {
+    JSONObject inspectMercusysDeviceCatalog() throws Exception {
         requireSession();
-        JSONObject body = new JSONObject();
-        body.put("index", 0);
-        body.put("limit", 20);
+        JSONObject diagnostic = new JSONObject();
+
+        // Probe A: no type filter. This distinguishes an empty account catalogue
+        // from a catalogue hidden by an overly narrow deviceTypeList.
+        JSONObject unfilteredBody = new JSONObject();
+        unfilteredBody.put("index", 0);
+        unfilteredBody.put("limit", 50);
+        diagnostic.put("unfiltered", executeDeviceCatalogProbe(unfilteredBody));
+
+        // Probe B: the official MERCUSYS camera-related enum family found in
+        // the APK. The production repository can request more than one type.
+        JSONObject typedBody = new JSONObject();
+        typedBody.put("index", 0);
+        typedBody.put("limit", 50);
         org.json.JSONArray types = new org.json.JSONArray();
         types.put("MER_CAMERA");
-        body.put("deviceTypeList", types);
+        types.put("MER_DOORBELL");
+        types.put("MER_CHIME");
+        typedBody.put("deviceTypeList", types);
+        diagnostic.put("cameraFamily", executeDeviceCatalogProbe(typedBody));
+        return diagnostic;
+    }
 
-        // Official DeviceV2Api route used by TCDeviceRepository.P().
-        // lt/b.l() selects appServerUrlV2 when available, otherwise appServerUrl;
-        // this client has the resolved V2 server stored in appServer.
-        JSONObject response = TPLinkCloudTransport.postAccount(
-                context, appServer, "/api/v2/common/getDeviceListByPage",
-                body, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, true, token);
-        return requireCloudResult(response, "consulta do catálogo de câmaras MERCUSYS");
+    private JSONObject executeDeviceCatalogProbe(JSONObject body) throws Exception {
+        JSONObject probe = new JSONObject();
+        probe.put("requestFields", body);
+        try {
+            JSONObject response = TPLinkCloudTransport.postAccount(
+                    context, appServer, "/api/v2/common/getDeviceListByPage",
+                    body, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, true, token);
+            JSONObject result = requireCloudResult(response, "consulta do catálogo de dispositivos");
+            probe.put("accepted", true);
+            probe.put("result", result);
+        } catch (Exception error) {
+            probe.put("accepted", false);
+            probe.put("error", safeError(error.getMessage()));
+        }
+        return probe;
     }
 
     JSONObject sessionForStorage() throws Exception {
