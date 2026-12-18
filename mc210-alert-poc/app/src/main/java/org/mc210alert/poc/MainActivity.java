@@ -91,7 +91,7 @@ public final class MainActivity extends Activity {
         root.addView(sessionButton);
 
         devicesButton = new Button(this);
-        devicesButton.setText("Diagnosticar catálogo MERCUSYS (2 consultas)");
+        devicesButton.setText("Diagnosticar catálogo MERCUSYS (3 consultas)");
         devicesButton.setOnClickListener(v -> listCloudCameras());
         root.addView(devicesButton);
 
@@ -190,7 +190,7 @@ public final class MainActivity extends Activity {
     }
 
     private void listCloudCameras() {
-        setBusy(true, "A testar o catálogo cloud sem filtro e com a família oficial de câmaras…");
+        setBusy(true, "A testar o catálogo cloud sem filtro, família SDK e tipo real MER.IPCAMERA…");
         network.execute(() -> {
             try {
                 JSONObject stored = TPLinkSessionStore.load(getApplicationContext());
@@ -202,7 +202,7 @@ public final class MainActivity extends Activity {
                         getApplicationContext(), stored);
                 JSONObject diagnostic = client.inspectMercusysDeviceCatalog();
                 String output = "DIAGNÓSTICO DO CATÁLOGO CONCLUÍDO.\n"
-                        + "São feitas duas consultas: sem filtro e com MER_CAMERA/MER_DOORBELL/MER_CHIME.\n"
+                        + "São feitas três consultas: sem filtro, família SDK MER_CAMERA/MER_DOORBELL/MER_CHIME e tipo REST MER.IPCAMERA.\n"
                         + "Os identificadores internos e dados de autenticação são ocultados.\n\n"
                         + safeJsonForDisplay(diagnostic).toString(2)
                         + "\n\nEste teste não descarrega gravações.";
