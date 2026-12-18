@@ -1253,3 +1253,25 @@ Build GitHub Actions:
 - SHA-256 do APK: `0d0951d5213fb85c5074eed27336d2e0c2a42ff63f559bb8c0a2b23a77a645fe`.
 
 **Estado:** build concluída e artefacto íntegro. A terceira sondagem ainda não foi executada no Pixel. O seu resultado dirá se `deviceTypeList=["MER.IPCAMERA"]` devolve a MC210, ou se o endpoint ignora/transforma esse filtro. Não confundir sucesso de compilação com sucesso da consulta.
+
+
+## 12.50 — resultado real das três sondagens do catálogo (2026-12-18)
+
+O utilizador executou a build de três sondagens no Pixel 10 Pro e forneceu a saída integral.
+
+Resultados observados:
+- **Sem filtro:** pedido aceite; `totalNum=1`; `deviceList` contém a MC210 1.0, modelo `MC210`, alias `Hall`, tipo `MER.IPCAMERA`, região `eu-west-1`.
+- **Família SDK:** pedido aceite; `totalNum=0`; lista vazia para `MER_CAMERA/MER_DOORBELL/MER_CHIME`.
+- **Tipo REST concreto:** pedido aceite; `totalNum=1`; a mesma MC210 é devolvida quando `deviceTypeList=["MER.IPCAMERA"]`.
+
+Conclusões confirmadas em execução real:
+1. A sessão MERCUSYS autenticada e persistida é aceite no pedido de catálogo.
+2. A conta tem uma MC210 visível no catálogo REST.
+3. O valor correcto para filtrar esta câmara neste endpoint é `MER.IPCAMERA`; os nomes da família SDK anterior não são intercambiáveis com este valor REST.
+4. As sondagens sem filtro e com `MER.IPCAMERA` devolvem o mesmo dispositivo.
+
+Os valores de MAC, OEM ID, identificadores internos e outros campos de identificação presentes na captura não são reproduzidos nesta documentação. Em futuras partilhas, ocultar também MAC e OEM ID, para além do deviceId e dos dados de autenticação.
+
+Limites: isto não demonstra ainda entitlement CloudVideo, existência de gravações acessíveis, associação entre payload FCM e UUID de actividade, nem download de bytes HLS.
+
+Próximo passo técnico: antes de adicionar endpoints de vídeo à app, fechar por análise estática os DTOs e parâmetros exactos dos métodos oficiais `getCloudVideoDevices`, `getAllHasCloudProductDevices`, `getVideoDateListNew`, `getActivityCenterListV2` e `getCloudListByDateStringV2`, bem como os critérios de elegibilidade/entitlement. Depois implementar uma sondagem de diagnóstico read-only, sem expor IDs ou tokens, para determinar se a MC210 tem serviço de vídeo cloud e se há datas/actividades listáveis. Não iniciar download até existir uma actividade real e uma referência HLS obtida da API oficial.
