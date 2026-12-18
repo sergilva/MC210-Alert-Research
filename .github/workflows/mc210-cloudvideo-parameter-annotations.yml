@@ -1,0 +1,158 @@
+name: MC210 CloudVideo parameter annotation audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-cloudvideo-parameter-annotations.yml"
+      - "com.mercusys.halo.apkm"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Extract APKM DEX files
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              if z.testzip(): raise SystemExit("APKM ZIP integrity failure")
+              base = next(n for n in z.namelist() if Path(n).name.lower() == "base.apk")
+              Path("base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("base.apk") as z:
+              if z.testzip(): raise SystemExit("base.apk ZIP integrity failure")
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path(n).write_bytes(z.read(n))
+          PY
+      - name: Install Androguard
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Inspect Retrofit parameter annotations and annotation definitions
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          python3 - <<'PY'
+          from androguard.core.dex import DEX, TypeMapItem
+          from pathlib import Path
+          import json
+
+          targets = {
+              "Lcom/tplink/iot/cloud/api/CloudVideoApi;",
+              "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;",
+          }
+
+          def safe_call(obj, name):
+              try:
+                  value = getattr(obj, name)
+                  return value() if callable(value) else value
+              except Exception as exc:
+                  return {"error": type(exc).__name__ + ": " + str(exc)}
+
+          def decode_value(v, depth=0):
+              if depth > 10: return "<depth-limit>"
+              if v is None or isinstance(v, (str, int, float, bool)): return v
+              if isinstance(v, (list, tuple)): return [decode_value(x, depth+1) for x in v]
+              if hasattr(v, "get_values"):
+                  try: return [decode_value(x, depth+1) for x in v.get_values()]
+                  except Exception: pass
+              if hasattr(v, "get_value"):
+                  try: return decode_value(v.get_value(), depth+1)
+                  except Exception: pass
+              return {"type": type(v).__name__, "repr": repr(v)[:500]}
+
+          output = {
+              "androguard": "4.1.3",
+              "target_classes": {},
+              "annotation_type_classes": {},
+              "parameter_directory_api": [],
+          }
+
+          for dex_path in sorted(Path(".").glob("classes*.dex")):
+              dex = DEX(dex_path.read_bytes())
+              directories = dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM)
+              for directory in directories:
+                  api = {
+                      "type": type(directory).__name__,
+                      "methods": [n for n in dir(directory) if not n.startswith("_")],
+                      "parameter_annotations": safe_call(directory, "get_parameter_annotations"),
+                  }
+                  if len(output["parameter_directory_api"]) < 8:
+                      output["parameter_directory_api"].append(api)
+
+                  for cls in dex.get_classes():
+                      name = cls.get_name()
+                      if name.startswith("Lu32/") and name.endswith(";"):
+                          output["annotation_type_classes"][name] = {
+                              "methods": [n for n in dir(cls) if not n.startswith("_")],
+                              "source": "DEX class descriptor",
+                          }
+
+                  for cls in dex.get_classes():
+                      cn = cls.get_name()
+                      if cn not in targets: continue
+                      methods_out = []
+                      for method in cls.get_methods():
+                          method_idx = method.get_method_idx()
+                          item = {
+                              "name": method.get_name(),
+                              "descriptor": method.get_descriptor(),
+                              "method_idx": method_idx,
+                              "annotations": [],
+                              "parameter_annotations": [],
+                          }
+                          try:
+                              for ma in directory.get_method_annotations():
+                                  if ma.get_method_idx() != method_idx: continue
+                                  aset = dex.CM.get_obj_by_offset(ma.get_annotations_off())
+                                  for off_item in aset.get_annotation_off_item():
+                                      ann = off_item.get_annotation_item().get_annotation()
+                                      ann_type = dex.get_cm_type(ann.get_type_idx())
+                                      elements = {}
+                                      for element in ann.get_elements():
+                                          elements[dex.get_cm_string(element.name_idx)] = decode_value(element.get_value())
+                                      item["annotations"].append({"type": ann_type, "elements": elements})
+                          except Exception as exc:
+                              item["method_annotation_error"] = repr(exc)
+
+                          # Parameter annotations live in annotation_set_ref_list entries.
+                          # Preserve raw API/objects as well as decoded structures for diagnosis.
+                          try:
+                              for pa in directory.get_parameter_annotations():
+                                  pidx = safe_call(pa, "get_method_idx")
+                                  if pidx != method_idx: continue
+                                  raw = safe_call(pa, "get_annotations_off")
+                                  item["parameter_annotations"].append({
+                                      "method_idx": pidx,
+                                      "annotations_off": raw,
+                                      "object_type": type(pa).__name__,
+                                      "object_methods": [n for n in dir(pa) if not n.startswith("_")],
+                                      "raw": repr(pa)[:2000],
+                                  })
+                          except Exception as exc:
+                              item["parameter_annotation_error"] = repr(exc)
+                          if item["annotations"] or item["parameter_annotations"]:
+                              methods_out.append(item)
+                      output["target_classes"][cn] = output["target_classes"].get(cn, []) + methods_out
+
+          Path("output/cloudvideo-parameter-annotations.json").write_text(
+              json.dumps(output, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+          print("Target classes:", {k: len(v) for k, v in output["target_classes"].items()})
+          print("Annotation classes:", sorted(output["annotation_type_classes"]))
+          print("Parameter annotation API samples:", len(output["parameter_directory_api"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-cloudvideo-parameter-annotations
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
