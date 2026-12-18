@@ -435,3 +435,33 @@
 - **Não fechado:** origem da lista de DTOs; valor runtime da capacidade para a MC210; semântica dos helpers `jt0/a.e` e `x81/a.o/n`; origem do mapa de eventos e ligação funcional ao selector.
 - Próximo passo: auditar os callers de `MediaDeviceAPI.refreshDeviceList/loadDeviceIntoSDK`, o produtor da lista de `MediaDevice`, os corpos de `jt0/a.e` e `x81/a.o/n`, e os callers de `SnapshotBean.z/constructors` que recebem eventos de playback SD. Em paralelo, procurar um método seguro de observar os flags reais da MC210 sem expor identificadores nem alterar a configuração.
 - Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados. Nenhuma operação mutável CloudVideo foi executada.
+
+
+## 13.06 — proveniência efectiva dos flags de capacidade e eventos (18-12-2026)
+
+### Execução
+- Workflow: `.github/workflows/mc210-sd-clip-capability-event-provenance-audit.yml`.
+- Runs duplicados por dois commits consecutivos: `50410879886` e `50410850820`; ambos **success**.
+- Run analisado: `50410879886`, job `155536720908`.
+- Artefacto ID `17277855035`, `mc210-sd-clip-capability-event-provenance-audit.zip`.
+- Análise estática dos 17 DEX; sem pedidos à câmara/cloud.
+
+### Proveniência do DTO MediaDevice — nova ligação fechada
+- `TPIoTClientManager.w1(ALCameraDevice)` constrói o DTO `MediaDevice) a partir do bean `ALCameraDevice`.
+- O método copia explicitamente `ALCameraDevice.isDualShotCamera()` para `MediaDevice.setDualShotCamera()`.
+- `MediaDeviceAPI.realRefreshDeviceList()` converte depois esse DTO em `TPMediaDevice`; o selector consulta o bean registado via provider `Lcb1/v1$a`.
+- O método `TPIoTClientManager.F4()` constrói a lista de dispositivos e chama `MediaDeviceAPI.refreshDeviceList()`; a auditoria mostra também `l4()` a chamar `loadDeviceIntoSDK()`.
+- Assim, a proveniência estática está fechada até ao campo `ALCameraDevice.isDualShotCamera()`. **Ainda não está identificado o endpoint/mapper que popula esse campo nem o seu valor runtime para a MC210 Hall.** Não inferir que é true ou false.
+
+### Mapa de eventos no clip
+- `PlayBackControlViewModel.b7()` recebe `SnapshotPlaybackItem.getChnEvents()` e passa o mapa ao construtor completo de `SnapshotBean`.
+- `PlayBackBaseRepository.n2(Map, timestamp)` constrói objectos `ChnEvent` a partir de entradas de mapa, e os métodos de validação/consulta de `SnapshotPlaybackItem` também consomem `getChnEvents()`.
+- Isto identifica o produtor imediato do mapa usado no `SnapshotBean): dados de eventos associados ao item de playback, não uma flag de capacidade DualShot.
+- `SnapshotBean.w()` continua a testar apenas se o mapa é não nulo. O seu uso como argumento de `WifiCameraParam.setIsDualShotCamera()` no pedido de exportação é, portanto, um selector estrutural que não pode ser equiparado ao registo real de capacidade.
+- O valor de `PlayBackControlViewModel.w5` continua separado: os helpers `jt0/a.e` e `x81/a.o/n` ainda precisam de ser interpretados.
+
+### Próximo passo
+- Seguir a origem de `ALCameraDevice.isDualShotCamera()`: parsing/DTO da resposta de dispositivos e atribuição do campo.
+- Seguir os helpers de `w5` e a forma como `F4/l4` são alimentados, sem assumir valores para a MC210.
+- Em paralelo, passar da auditoria estática do motor de exportação para um plano de teste runtime controlado do botão `tool_clip` na app oficial, com recolha apenas de metadados não sensíveis (estado, duração, tamanho, MIME/codec e destino), sem capturar credenciais ou identificadores.
+- Não alterar a app baseline nem efectuar operações mutáveis cloud.
