@@ -310,3 +310,19 @@
 - Workflow: `.github/workflows/mc210-sd-clip-runtime-capability-audit.yml`.
 - Objectivo: seguir a origem dos dois indicadores DualShot, os setters/populadores de `WifiCameraParam` e `TPMediaDevice`, e eventuais tabelas de capacidades associadas ao modelo MC210.
 - Análise estática apenas; sem pedidos à câmara/cloud. Nenhuma alteração à APK, credenciais, baseline 0.6.0, autenticação ou FCM.
+
+
+## 13.02 — origem dos indicadores DualShot e limites da auditoria estática (18-12-2026)
+
+### Run 50408602436
+- Workflow: `.github/workflows/mc210-sd-clip-runtime-capability-audit.yml`.
+- Conclusão: **success**; artefacto ID `17276930318`, SHA-256 `5b64487ec0f982a98ae9dd4b92c451d7bf99001adfab8af5f070c959357b95e5`.
+- A factory `Lpc1/g0.h()` foi confirmada: se `WifiCameraParam.isDualShotCamera()` for true, escolhe `Lpc1/f0`; se for false, consulta `Lh31/c.G(deviceId)`; se G for true escolhe `Lpc1/j`, caso contrário `Lpc1/f0`.
+- `Lh31/c.G(deviceId)` consulta `Lh31/c.p(deviceId)`, obtém `TPMediaDevice` do provider `Lt31/b.b` e lê `isDualShotCamera()`. Não é uma classificação estática por nome/modelo no selector.
+- O construtor de `Lpc1/f0` também usa `Lh31/c.X(...)`, mas essa chamada é para configurar o demux/writer e não deve ser confundida com a decisão de factory.
+- A auditoria exportou o getter/setter do campo, mas não fechou os callsites que populam `TPMediaDevice` nem a origem do `WifiCameraParam` entregue ao motor. Não existe ainda evidência runtime dos flags da MC210 Hall.
+- Conclusão: o motor efectivo continua indeterminado; não assumir que MC210 é ou não DualShot com base no nome comercial.
+
+### Próximo passo
+- Workflow `.github/workflows/mc210-sd-clip-dualshot-registry-audit.yml`, criado para seguir `Lh31/c.p`, o provider `Lt31/a`, e todos os callsites de `setDualShotCamera`/ `setIsDualShotCamera`.
+- Análise estática apenas, sem tráfego à câmara/cloud. Baseline 0.6.0, autenticação e FCM preservadas.
