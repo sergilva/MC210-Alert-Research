@@ -1514,3 +1514,28 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 ### Próximo passo
 - Auditar o cliente HTTP da interface antiga `CloudVideoApi` e a construção dos seus headers, porque é esse cliente que resolve o URL secundário.
 - Em seguida, implementar uma consulta read-only que obtenha o URL CloudVideo e apresente apenas host/região sanitizados. Só depois testar `getCloudVideoDevices` e listagem de actividades; não executar operações de subscrição ou mutação.
+
+
+## 12.58 — transporte HTTP oficial da interface CloudVideoApi (2026-12-18)
+
+### Construção do cliente
+- `AppUrlRepository` obtém a interface antiga `CloudVideoApi` a partir de `h90/a.u() → f90/a`.
+- `f90/a` constrói Retrofit com a base URL e OkHttp client fornecidos por `h90/b.j() → Li90/s`.
+- `h90/b` é criado com contexto de conta `lt/a`, configuração do serviço, `IoTWebServiceIdParams` e provider adicional `ww0/b`. Não é um cliente HTTP anónimo.
+- O cliente `Li90/s` configura timeouts de ligação/leitura/escrita de 30 segundos, CA raiz MERCUSYS embutida, hostname verifier e DNS próprios, certificate pinning para domínios TP-Link/MERCUSYS, interceptors `Li90/a` e `Li90/t`, conversor Gson e adapter RxJava.
+- Não reproduzir nem enfraquecer a validação TLS; os valores concretos de pins/certificados não são necessários no relatório.
+
+### Interceptor de autorização e headers
+- `Li90/a` respeita o marcador interno `Authorization-Required`. Se a autorização for necessária, obtém o header `Authorization` do provider `h90/b`; quando o pedido é marcado como edge, usa o token disponibilizado pelo provider adicional `ww0/b`.
+- Se o token necessário estiver ausente, o interceptor sintetiza uma resposta HTTP 401; não envia silenciosamente um pedido sem autenticação.
+- O interceptor acrescenta, quando ainda não existem, headers de marca, app client ID, nome/tipo da app, versão, terminal ID, versão Android, tipo de rede, indicador strict, marca de dados MERCUSYS, locale e User-Agent.
+- Se o pedido incluir `appTimeZone-Required=true`, acrescenta o timezone local em `appTimeZone`.
+- Pedidos com corpo recebem `Content-Type: application/json;charset=UTF-8` quando não exista já esse header.
+- `Li90/t` verifica respostas 422 e pode transformar o resultado num erro interno de isolamento de partição que pede refresh; não é um mecanismo de download.
+- A presença de `x-cipher-suite:2` em determinados métodos V2 é uma annotation Retrofit adicional; não substitui a autenticação nem o cliente TLS.
+
+### Consequências
+- A resolução de `/v2/service/url/secondary` requer a sessão/contexto CloudVideo completo, não apenas a string do token guardado pela autenticação AccountV2.
+- A integração directa com HTTP genérico no POC não reproduz actualmente este contrato. A via mais fiel é inicializar/reutilizar as classes oficiais de contexto e Retrofit, ou portar explicitamente os headers e a política TLS sem expor tokens.
+- A autorização, os headers e a política TLS estão agora descritos estaticamente; continua por validar no Pixel a chamada `getTapoCareUrlSecondary` e o URL de serviço devolvido.
+- Próximo passo: seguir a construção de `h90/a` e a origem exacta dos campos de `h90/b`/provider `ww0/b`, para determinar se o POC pode reutilizar o contexto oficial sem duplicar credenciais. Depois testar apenas a resolução do URL e uma consulta read-only.
