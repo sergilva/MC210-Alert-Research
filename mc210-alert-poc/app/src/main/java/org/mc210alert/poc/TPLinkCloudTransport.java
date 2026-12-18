@@ -228,7 +228,7 @@ final class TPLinkCloudTransport {
         return json;
     }
 
-    private static SSLContext getSslContext(Context context) throws Exception {
+    static SSLContext getSslContext(Context context) throws Exception {
         SSLContext cached = cachedSslContext;
         if (cached != null) return cached;
         synchronized (TPLinkCloudTransport.class) {
