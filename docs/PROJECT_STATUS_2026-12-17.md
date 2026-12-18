@@ -188,3 +188,11 @@
 - Criar uma extracção selectiva com lista fechada de classes: `Lrc1/b`, `Leb1/a`, `Lrc1/c`, `Lrc1/a`, `Lrc1/d`, `Lcb1/t1`, `Lk41/i0`, `Lpc1/f0`, `Lpc1/j`, `Lwc1/b`, `Lzc1/e`, `Lt71/a`, `Lwn/s` e `Liy0/b`.
 - Seguir leitura de bytes/frames e callbacks, confirmar o writer usado pelo motor de clip SD e descobrir path final/renomeação/MediaStore.
 - Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+### Seguimento selectivo lançado
+- Workflow: `.github/workflows/mc210-sd-clip-media-reader-writer-audit.yml`.
+- Commit: `618d0a7b7c6d2ff4282890388f48c0b42c9cea63`.
+- Run: `50405113750`, job `155517163514`; estado na última consulta: **in_progress**, ainda em checkout.
+- Esta versão corrige a expansão excessiva da auditoria anterior: limita a extracção a classes de transporte, controlo, motor de clip e writer identificadas, sem expandir indiscriminadamente implementadores de interfaces.
+- Objectivo: fechar a leitura dos blocos no cliente TCP, o callback até ao motor de clip e o writer/path específico da exportação SD.
