@@ -1275,3 +1275,39 @@ Os valores de MAC, OEM ID, identificadores internos e outros campos de identific
 Limites: isto não demonstra ainda entitlement CloudVideo, existência de gravações acessíveis, associação entre payload FCM e UUID de actividade, nem download de bytes HLS.
 
 Próximo passo técnico: antes de adicionar endpoints de vídeo à app, fechar por análise estática os DTOs e parâmetros exactos dos métodos oficiais `getCloudVideoDevices`, `getAllHasCloudProductDevices`, `getVideoDateListNew`, `getActivityCenterListV2` e `getCloudListByDateStringV2`, bem como os critérios de elegibilidade/entitlement. Depois implementar uma sondagem de diagnóstico read-only, sem expor IDs ou tokens, para determinar se a MC210 tem serviço de vídeo cloud e se há datas/actividades listáveis. Não iniciar download até existir uma actividade real e uma referência HLS obtida da API oficial.
+
+
+## 12.51 — análise da camada CloudVideo após confirmação da MC210 no catálogo (2026-12-18)
+
+Foi reaberto e inspeccionado o artefacto estático mais recente da auditoria do APKM oficial MERCUSYS 2.4.931 (run `50178563852`, artefacto `17174990359`). ZIP íntegro; relatório Smali e índice JSON extraídos localmente.
+
+### Contratos e fluxo oficial confirmados
+- `CloudVideoRepository` obtém a instância `CloudVideoApiV2` do contentor de serviços `h90/a.u()`, através de `Lf90/a.j(CloudVideoApiV2.class)`. Não é o cliente `AccountV2Api` usado no login/catalogue REST.
+- `CloudVideoRepository.p1(ListActivitiesParams)` primeiro chama `AppUrlRepository.z()` e só depois executa o pedido através de callback; não deve ser substituído por um POST inventado ao gateway de conta.
+- `CloudVideoRepository.Q2(accountUrl)` chama `CloudVideoApiV2.getCloudVideoDevices(accountUrl)`, trata a resposta `CloudVideoDevicesResultV2` e extrai `deviceList`.
+- Existe também overload `getCloudVideoDevices(String, String)`, invocado por `CloudVideoRepository.V2(String,String)`; a semântica do segundo argumento ainda precisa de ser confirmada antes de o usar.
+- `CloudVideoRepository.U2(Long, Long, String, String, DevicesFilter, String)` constrói `ListTimestampsRequest(start, end, ... , DevicesFilter)` e chama `getVideoDateListNew` em `/v1/activities/listTimestamps`.
+- Endpoints declarados na interface:
+  - `GET/declaração Retrofit` de `getCloudVideoDevices`: `/v2/videos/devices` (duas assinaturas; parâmetros exactos ainda a fechar).
+  - `getAllHasCloudProductDevices`: `/v2/device/packages/byAccount`.
+  - `getActivityCenterListV2`: `/v2/activities/listActivities`.
+  - `getCloudListByDateStringV2`: `/v2/activities/listActivitiesByDate`.
+  - `getVideoDateListNew`: `/v1/activities/listTimestamps`.
+  - `getCloudVideoByUUID`: `/v2/videos/id`.
+- `ListActivitiesParams` tem `startTime`, `endTime`, `filter`, `from`, `pageSize`, `timestampOrder`. O fluxo de paginação conhecido usa `from="0-0"` e página de 20.
+
+### Elegibilidade — lógica oficial observada
+- `CloudVideoRepository.q2(product)` considera elegível se `g1(product)` OU `f1(product)`.
+- `g1`: exige `orderId` não nulo e `status="active"`.
+- `f1`: reconhece `subscriptionCloudType` igual a `kasacare-v2` ou `kasacare-v3`; rejeita `status="canceled"`; no caminho restante exige `trial.status="active"`.
+- Existe ainda `h1`, que verifica `orderId`, `status="active"` e `productCategory="PREMIUM"`; não é o predicado chamado por `q2` nesta cadeia.
+- Estes predicados não provam, isoladamente, que uma câmara MERCUSYS sem subscrição tenha acesso a clips. É necessário obter a resposta real da cloud e aplicar a semântica ao produto da MC210.
+
+### Decisão de implementação
+Não foi ainda acrescentado código de chamada CloudVideo à app. O transporte de conta já validado assina pedidos AccountV2, mas não está provado que replique a configuração Retrofit/interceptors do cliente CloudVideo. Também faltam os nomes/tipos exactos dos parâmetros Retrofit de `getCloudVideoDevices` e `getAllHasCloudProductDevices`, e a semântica completa de `AppUrlRepository.z()`.
+
+Para aprofundar esta cadeia, foi alargado o workflow `.github/workflows/mc210-camera-recording-download-audit.yml` para incluir `AppUrlRepository`, o contentor `h90/a`, o provider `Lf90/a`, o service locator `Lmt/b` e `TrialResult`.
+- Commit da alteração: `12efdcb475d7373a62c63c9fb61c2cd677a9da4a`.
+- A alteração não originou automaticamente um run observável; o workflow deve ser iniciado manualmente em Actions > MC210 camera recording and remote-download audit > Run workflow.
+
+**Próximo passo:** executar esta auditoria expandida, fechar parâmetros HTTP/annotations, base URL e autenticação do cliente CloudVideo. Só depois criar no Android uma acção de diagnóstico read-only que consulte dispositivos CloudVideo/produtos/datas, apresente contagens e estados sanitizados e não faça qualquer operação de compra, activação de trial, alteração ou eliminação.
