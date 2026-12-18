@@ -65,6 +65,10 @@ public final class MercusysNotificationListener extends NotificationListenerServ
                 || (parsed > 0 && MercusysEventStore.hasPersonEvent(this, parsed));
         String label = person ? "Pessoa detetada" : "Movimento detetado";
         PendingIntent originalAction = source.contentIntent;
+        // Opt-in automation: reuse only the official MERCUSYS action; Android may
+        // still reject a background activity launch, in which case no click is faked.
+        MercusysDownloadAutomation.launchPlaybackIfEnabled(
+                this, originalAction, eventSeconds);
         postMirroredNotification(label, body, eventSeconds * 1000L, eventSeconds, originalAction);
     }
 
