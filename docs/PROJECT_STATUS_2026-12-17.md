@@ -356,3 +356,11 @@
 - Enumerar implementadores de `Lh31/a` e a origem de `Lt31/a`/provider, incluindo eventuais conversores Gson/Moshi/Room/JSON que possam preencher `isDualShotCamera` sem invocar o setter em bytecode.
 - Objectivo: determinar se os dois flags são derivados de capabilities remotas/modelo ou de estado da sessão e, se possível, identificar o motor efectivo da MC210 sem divulgar identificadores.
 - Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados.
+
+
+### Seguimento lançado — proveniência dos flags DualShot
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-provenance-audit.yml`.
+- Commit: `7c51ba0992d3c602be5296f838f6cdab179a11d9`.
+- Run: `50409809327`, estado **queued** na última consulta.
+- A auditoria segue `PlayBackControlViewModel.A6()`, `SnapshotBean.w()`, implementadores do provider `Lh31/a`, acesso directo ao campo `isDualShotCamera` e potenciais mecanismos de serialização/reflexão.
+- O objectivo é fechar a proveniência dos dois flags sem assumir a classificação DualShot da MC210. Análise estática apenas; sem pedidos à câmara/cloud.
