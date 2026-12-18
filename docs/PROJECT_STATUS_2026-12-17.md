@@ -2456,3 +2456,21 @@ A execução é estática e não envia pedidos à câmara/cloud. Baseline 0.6.0,
 - **Confirmado:** a pipeline MP4 está ligada à gravação manual do stream VOD no playback SD.
 - **Confirmado:** a acção UI `tool_clip` é um fluxo diferente e ainda não auditado por completo.
 - **Não confirmado:** download automático do clip original, correlação do timestamp FCM com o identificador/intervalo de clip, publicação do ficheiro em DCIM.
+
+## 12.90 — início da auditoria independente do fluxo «tool_clip» (18-12-2026)
+
+- A leitura do método `SdPlaybackPlayerBabyCamFragment.Jf(View)` confirmou que o ramo `tool_clip` é independente do ramo `tool_video`:
+  - `tool_video` chama `PlaybackVodViewModel.L()`, que inicia/termina gravação local do stream VOD via `VodMediaAPI.startRecord/stopRecord`.
+  - `tool_clip` chama `PlayBackControlViewModel.h8()` e, após validações, `SdPlaybackPlayerBabyCamFragment.Fg()`; não chama o writer VOD `Lzc1/e` nem `startRecord/stopRecord`.
+  - Se a validação do dispositivo falhar, o UI apresenta a mensagem `play_back_download_video_only_local`, indicando que a função é restrita a uso local neste caminho.
+- Esta separação impede usar o MP4 da gravação manual como prova de exportação do clip original da câmara. A via prioritária para download integral deve agora ser o callgraph de `tool_clip`.
+- Workflow criado: `.github/workflows/mc210-sd-clip-export-callgraph-audit.yml`.
+- Commit: `3e3efb07bccc0ec4dbf41db266291939b3b1c130`.
+- Run: `50399850926`, **queued** na última consulta.
+- A auditoria percorre 17 DEX, extrai integralmente classes Playback/Clip/Download e callsites relacionados com `tool_clip`, `h8()`, `Fg()`, API VOD, `DOWNLOAD_VOD`, transferência de ficheiros, MediaStore e FileProvider.
+- [Acompanhar a execução](https://github.com/sergilva/MC210-Alert-Research/actions/runs/50399850926).
+
+### Próximo passo
+- Ler o resultado do callgraph; seguir `h8()` e `Fg()` até à implementação que recebe ou transfere o clip, incluindo protocolo de câmara, timestamps, formato e publicação.
+- Distinguir se o caminho é uma exportação local condicionada a Wi-Fi/LAN, uma transferência P2P/relay ou um fluxo de gravação do player.
+- Não activar comandos mutáveis, não assumir disponibilidade remota e não alterar baseline 0.6.0.
