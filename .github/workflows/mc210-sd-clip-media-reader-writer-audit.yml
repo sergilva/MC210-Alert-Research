@@ -1,0 +1,92 @@
+name: MC210 SD clip media reader and writer audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - .github/workflows/mc210-sd-clip-media-reader-writer-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in [x for x in z.namelist() if x.lower().endswith(".apk")]:
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as apk:
+                      for x in apk.namelist():
+                          if x.endswith(".dex"): Path("work",Path(x).name).write_bytes(apk.read(x))
+          print("DEX:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Extract exact media transport and writer classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          classes={}; allm=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              dex=DEX(dp.read_bytes())
+              for c in dex.get_classes():
+                  cn=c.get_name(); ms=[]
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      z={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      ms.append(z); allm.append(z)
+                  classes[cn]=ms
+          roots={"Lrc1/b;","Lrc1/c;","Lrc1/a;","Lrc1/d;","Leb1/a;","Ldb1/f;","Lcb1/t1;","Lk41/i0;","Lpc1/f0;","Lpc1/j;","Lwc1/b;","Lzc1/e;","Lt71/a;","Lwn/s;","Liy0/b;"}
+          targets=set(roots)
+          for cn in list(roots):
+              targets.update(x for x in classes if x.startswith(cn[:-1]+"$"))
+          # Explicitly add narrow transport helpers referenced by the socket client.
+          targets.update({"Lw31/a;","Lv31/d;","Ldb1/a;","Ldb1/c;","Ldb1/g;"})
+          exact=[m for cn in sorted(targets) for m in classes.get(cn,[])]
+          target_prefixes=("Lrc1/","Leb1/","Ldb1/","Lcb1/","Lk41/","Lpc1/","Lwc1/","Lzc1/","Lt71/","Lwn/","Liy0/","Lcom/tplink/libtpcommonstream/stream/control/")
+          calls=[]
+          for m in allm:
+              for x in m["instructions"]:
+                  if not x["op"].startswith("invoke-"): continue
+                  if m["class"] in targets or any(p in x["out"] for p in target_prefixes):
+                      calls.append({"dex":m["dex"],"caller":m["class"]+"->"+m["name"]+m["descriptor"],"offset":x["offset"],"invoke":x["out"]})
+          summary={"dex_files":len(list(Path("work").glob("classes*.dex"))),"methods_scanned":len(allm),"root_classes":len(roots),"target_classes":len(targets),"exact_methods":len(exact),"callsites":len(calls)}
+          out=Path("output")
+          (out/"media-summary.json").write_text(json.dumps(summary,indent=2))
+          (out/"media-target-classes.json").write_text(json.dumps(sorted(targets),indent=2))
+          (out/"media-exact-methods.json").write_text(json.dumps(exact,indent=2))
+          (out/"media-callsites.json").write_text(json.dumps(calls,indent=2))
+          lines=["MC210 SD CLIP MEDIA READER / WRITER AUDIT","Static DEX analysis only; no device/cloud requests.",json.dumps(summary,indent=2),"\n=== CALLSITES ==="]
+          for x in calls: lines.append(f'{x["dex"]} {x["caller"]} @{x["offset"]:04x}: {x["invoke"]}')
+          lines += ["\n=== SELECTED CLASS METHODS ==="]
+          for m in exact:
+              lines += [f'### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}']
+              lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
+          (out/"media-reader-writer-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:5000])); print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-clip-media-reader-writer-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
