@@ -1675,3 +1675,22 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - Isto fecha a incerteza de ambiente do transporte AccountV2 usado no login. Não demonstra, por si só, que o cliente CloudVideo autónomo já reproduza integralmente o provider IoT, nem que a conta tenha entitlement CloudVideo.
 - O login MERCUSYS e a validação da sessão cifrada já foram confirmados em execução real no Pixel 10 Pro; o catálogo REST também devolveu a MC210 quando filtrado por `MER.IPCAMERA`.
 - Próximo passo: rever o transporte actual do POC face aos valores dinâmicos do provider oficial e implementar separadamente o cliente CloudVideo read-only, começando pela resolução de `/v1/service/url/secondary`. Não executar operações de trial, subscrição, associação ou eliminação.
+
+
+## 12.65 — repetição independente da auditoria do ambiente e integridade do artefacto (18-12-2026)
+
+- Run GitHub Actions: `50297127550`, commit `1cbd757d6102147f6ca81b8734fed28b893fa6d6`, conclusão `success`; job `155141581386`.
+- Todas as sete etapas do job terminaram com sucesso, incluindo verificação do APKM, extracção dos DEX, auditoria dos callsites e inventário de bibliotecas nativas.
+- Artefacto ID `17227605929`, nome `mc210-camera-recording-download-audit`, 10 031 496 bytes; SHA-256 ZIP `0d4a27ca25ec712a7add157d832a9f357a7ab9282a800e596665dd29f637d4ed`; `zipfile.testzip() = None`.
+- O relatório inclui novamente `se1/a$a`, `se1/a`, `k0.j()` e os callsites da área de diagnóstico. A leitura confirma, sem alteração face à secção 12.64:
+  - `se1/a$a.a()` lê a preferência `MERCUSYS_TEST_ENVIRONMENT`, mas não é o método usado para decidir o booleano do gateway;
+  - `se1/a$a.c()` devolve `true`, e `se1/a.a()` encaminha para esse método;
+  - `k0.j()` chama `se1/a.a()` e selecciona o ramo de produção;
+  - a área `MercusysDebugActivity` pode escrever a preferência e reiniciar a aplicação, mas isso não altera o resultado booleano fixo no código analisado.
+- Os valores de AccessKey/SecretKey e outras constantes sensíveis foram deliberadamente excluídos deste registo.
+
+### Decisão técnica
+
+A selecção do gateway AccountV2 está suficientemente fechada; repetir esta auditoria não acrescentou uma nova variável. Não é necessário continuar a investigar a preferência de ambiente antes de avançar.
+
+O próximo trabalho deve concentrar-se no cliente IoT/CloudVideo, que é distinto do cliente AccountV2: rever o provider `lt/a` e a inicialização `AppContext$CloudEnvironmentInitTask`, reproduzir os headers/TLS oficiais sem expor segredos e implementar primeiro a resolução read-only de `/v1/service/url/secondary`. O teste runtime dessa resolução no Pixel continua por fazer. Não executar operações de trial, subscrição, associação ou eliminação; não declarar entitlement nem download até obter resultados reais.
