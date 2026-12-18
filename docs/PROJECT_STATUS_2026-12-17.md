@@ -364,3 +364,31 @@
 - Run: `50409809327`, estado **queued** na última consulta.
 - A auditoria segue `PlayBackControlViewModel.A6()`, `SnapshotBean.w()`, implementadores do provider `Lh31/a`, acesso directo ao campo `isDualShotCamera` e potenciais mecanismos de serialização/reflexão.
 - O objectivo é fechar a proveniência dos dois flags sem assumir a classificação DualShot da MC210. Análise estática apenas; sem pedidos à câmara/cloud.
+
+
+## 13.04 — proveniência efectiva do registo DualShot (18-12-2026)
+
+### Run 50409809327
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-provenance-audit.yml`.
+- Conclusão: **success**; job `155533091844`.
+- Artefacto ID `17275788134`, SHA-256 `94d8ca526185f682c7dec9656e16d82983f117a701be6671c32a1fa167b36850`.
+- APKM verificado pelo SHA-256 conhecido; análise estática dos 17 DEX, sem pedidos à câmara/cloud.
+
+### Descoberta importante: o setter existe num caminho normal de conversão
+- A auditoria anterior não encontrou o setter porque a classe chamadora não estava na lista de métodos exportados. O caller efectivo é `MediaDeviceAPI.createTpMediaDevice(MediaDevice)`.
+- Este método cria um `TPMediaDevice` e copia sucessivamente os campos do DTO `MediaDevice` para o bean interno. Para DualShot, chama `MediaDevice.isDualShotCamera()` e passa o booleano a `TPMediaDevice.setDualShotCamera()`.
+- Logo, não é necessário invocar o setter por reflexão: o indicador do registo é copiado explicitamente de um DTO `MediaDevice`.
+- O provider `Lh31/a` tem um implementador concreto identificado: `Lcb1/v1$a`. O método `Lh31/c.p(deviceId)` consulta esse provider para obter o `TPMediaDevice`.
+- Isto fecha a transformação DTO → bean e o provider usado pelo selector, mas ainda não fecha a origem do DTO `MediaDevice` nem prova o valor recebido para a MC210 Hall.
+
+### Indicador passado no pedido de exportação
+- `SnapshotBean.w()` não lê uma flag booleana dedicada: devolve verdadeiro quando o mapa interno `SnapshotBean.s` não é nulo.
+- `PlayBackClipViewModel.y2(SnapshotBean,...)` passa esse resultado a `WifiCameraParam.setIsDualShotCamera()`.
+- Portanto, neste callsite o valor é um indicador da presença do mapa de eventos/canais no SnapshotBean, não uma leitura directa do campo `TPMediaDevice.isDualShotCamera`. Não assumir que os dois valores são equivalentes.
+- No playback, `PlayBackControlViewModel.A6()` devolve directamente o campo interno `w5`; a origem e a semântica de `w5` ainda não estão fechadas.
+
+### Próximo passo
+- Auditar o corpo do implementador `Lcb1/v1$a`, a criação/carregamento do DTO `MediaDevice` e os seus campos DualShot.
+- Seguir todas as escritas de `PlayBackControlViewModel.w5` e a construção/população do mapa `SnapshotBean.s`.
+- Determinar se o indicador do pedido de clip é realmente um selector de motor compatível com DualShot ou apenas uma proxy para a estrutura do clip. Até essa prova, não escolher uma implementação de motor para a MC210 com base apenas neste booleano.
+- Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados.
