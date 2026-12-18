@@ -1374,3 +1374,54 @@ Para aprofundar esta cadeia, foi alargado o workflow `.github/workflows/mc210-ca
 - Commit `0bb73e994ac63db87d595eaed7169df67017f621`: inclusão dos pacotes `Li90/*`, `Lww0/*` e `IoTWebServiceIdParams` para analisar interceptors, provider e parâmetros do serviço; execução automática ainda a aguardar registo na API Actions.
 
 **Decisão:** ainda não implementar chamadas CloudVideo próprias. A CA embutida, hostname verifier, DNS, pins e interceptors são diferenças materiais face ao transporte AccountV2. A próxima implementação deve reproduzir o transporte CloudVideo com segurança ou, preferencialmente, reutilizar as bibliotecas oficiais no APK, sem enfraquecer validação TLS. Não executar métodos mutáveis como `enableTrial`, `cancelTrial`, `addDeviceToOrder` ou `deleteCloudVideos`.
+
+
+## 12.54 — annotations Retrofit descodificadas e distinção entre CloudVideoApi e CloudVideoApiV2 (2026-12-18)
+
+### Run 50281651163 / artefacto 17219073614
+- Execução concluída com sucesso; job `audit` passou em todos os passos.
+- Artefacto ZIP: 8 659 470 bytes; digest GitHub SHA-256 `3263ff1c66fb12d63f79f15ba3a5f1f6682f33350ba81ed2b5f202920199c05c`.
+- ZIP extraído localmente; relatório Smali 81 MB, índice JSON 17 MB e inventário de bibliotecas nativas.
+- Correcção do extrator: os valores DEX `EncodedArray` passam agora por descodificação recursiva (`get_values`, `get_value`, `get_value_type`) em vez de serem reduzidos a `repr`.
+- A classe antiga `com.tplink.iot.cloud.api.CloudVideoApi` foi incluída no inventário de métodos abstractos/annotations, além de `com.tplink.libiotcloud.api.CloudVideoApiV2`.
+
+### Contratos estáticos confirmados
+
+**CloudVideoApi (interface antiga, pacote `com.tplink.iot.cloud.api`)**
+- `getCloudVideoDevices(String, int, int)`: GET `/v2/videos/devices`; devolve `CloudVideoDevicesResult`.
+- `getAllHasCloudProductDevices(String, String, int, int)`: GET `/v2/device/packages/byAccount`; devolve `DeviceOrderListResult<DeviceCloudProduct>`.
+- `getCloudProduct(String, String, String)`: GET `/v2/device/packages`.
+- `getCloudVideos(String, String, int, int, String, String, String, String)`: GET `/v1/videos`.
+- `getHasVideoDateList(String, String, String, String)`: GET `/v1/videos/timestamps`.
+- `getOrders(String, String, int, int)`: GET `/v1/orders/app`.
+- `getCareServiceCountryList(String)`: GET `/v1/service/country`.
+- `getCareServiceModelList(String)`: GET `/v1/service/model`.
+- `getTapoCareUrlSecondary(String, String)`: GET `/v2/service/url/secondary`.
+- `getSupportedDeviceIdList(String, DeviceTypeParams)`: POST `/v2/service/tapocare`.
+- A interface inclui também operações mutáveis (por exemplo enable/cancel trial, delete vídeos e unbind); não as usar.
+
+**CloudVideoApiV2 (pacote `com.tplink.libiotcloud.api`)**
+- `getCloudVideoDevices(String)` e overload `getCloudVideoDevices(String, String)`: GET `/v2/videos/devices`.
+- `getAllHasCloudProductDevices` não consta nesta interface V2; está na interface antiga.
+- `getActivityCenterListV2(String, ListActivitiesParams)`: POST `/v2/activities/listActivities`, header `x-cipher-suite:2`.
+- `getCloudListByDateStringV2(String, ListActivitiesParamsByDate)`: POST `/v2/activities/listActivitiesByDate`, header `x-cipher-suite:2`.
+- `getVideoDateListNew(String, ListTimestampsRequest)`: POST `/v1/activities/listTimestamps`.
+- `retrieveOneActivityV2(String, ActivitiesDeleteRequest.Activity)`: POST `/v2/activities/retrieveActivity`, header `x-cipher-suite:2`.
+- `getCloudVideos(String, String, int, int, String, String, String, String, String)`: GET `/v2/videos/list`.
+- `getCloudVideoByUUID(String, String, String)`: GET `/v2/videos/id`, header `x-cipher-suite:2`.
+- `getRecentCloudVideo(String, String, int, String)`: GET `/v2/videos/recent`, header `x-cipher-suite:2`.
+- `getCloudProduct(String, String, String)`: GET `/v2/device/packages`.
+- `getDeviceListByOrderId(String, String)`: GET `/v2/device/packages/{orderId}`.
+- `getProductList(String, String, String, String)`: GET `/v2/product/iap`.
+- `getSubscriptions(String, String, int, int)`: GET `/v2/subscriptions`.
+- A interface inclui ainda operações de escrita/eliminação/partilha/trial; não as usar na sondagem.
+
+### Limitações ainda abertas
+- As annotations de método revelam path, verbo e alguns headers, mas não incluem por si só os nomes dos parâmetros Retrofit (`@Query`, `@Body`, `@Path`). O extrator actual ainda não recolhe as parameter annotations.
+- As assinaturas Java/Dalvik permitem saber tipos e ordem dos argumentos, mas não permitem inferir com segurança os nomes nem se cada string é query, path ou body.
+- O método `AppUrlRepository.K()` obtém a URL por uma sequência RxJava/subject e delega parte do fluxo em lambdas auxiliares; é necessário seguir integralmente essas classes e o método de resolução final antes de fixar a base URL.
+- Não houve qualquer chamada CloudVideo real no Pixel nem prova de entitlement ou vídeos acessíveis.
+
+### Decisão / próximo passo
+- A próxima auditoria deve recolher parameter annotations do DEX para os métodos das duas interfaces, seguir as lambdas `AppUrlRepository$a` e `AppUrlRepository$b`, e identificar como `IoTWebServiceIdParams` é preenchido.
+- Depois, implementar apenas uma acção Android read-only que consulte catálogo CloudVideo/produtos/datas e apresente contagens e estados sanitizados. Preservar login validado e baseline funcional 0.6.0; não chamar trial, compra, cancelamento, eliminação ou alteração de dispositivos.
