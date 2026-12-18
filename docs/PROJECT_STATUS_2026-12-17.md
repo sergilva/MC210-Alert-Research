@@ -2333,3 +2333,32 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 4. Só depois seguir o chamador UI e confirmar se este caminho é o botão de exportação SD e se pode preservar o intervalo completo de um evento.
 
 A análise permanece estática; não foram feitos pedidos à câmara/cloud nem alterações à app. A baseline funcional MC210 Alert 0.6.0 e o fluxo de autenticação/notificações permanecem intactos.
+
+
+## 12.86 — descoberta do pipeline de produção MP4 no sink VOD (18-12-2026)
+
+### Execução e artefacto
+- Run `50397438152`: **success**; artefacto `17271526504`, `mc210-vod-record-writer-audit.zip`, descarregado e analisado.
+- A auditoria exportou as classes dependentes do sink `Lwc1/b`, incluindo `Lzc1/e`, e confirmou a cadeia de chamadas.
+
+### Cadeia de media identificada
+- `Lwc1/b.q()` instancia `Lzc1/e` em modos de gravação aplicáveis.
+- `Lwc1/b.b(StreamMediaData)` encaminha blocos para `Lzc1/e.y(StreamMediaData)` (além dos ramos auxiliares de processamento).
+- `Lzc1/e` gere fila de media, timestamps, buffers e o ciclo de codificação/muxing. O método de execução prepara um nome de ficheiro com extensão `.mp4`, instancia `Lt71/a` com esse caminho e, na finalização, chama o método de fecho do muxer.
+- O caminho de output é construído com helpers `Lk31/c` e inclui a raiz de armazenamento externo obtida através de `Environment.getExternalStorageDirectory()`. A análise do método de path e do wrapper `Lt71/a` ainda precisa de confirmar o subdirectório, o nome exacto e a API de muxing usada na versão concreta.
+- `Lzc1/e` comunica progresso por `Lyc1/a.recordProgress(...)` e sucesso/erro por callbacks `Lyc1/a.c(...)` / `Lyc1/a.d(...)`. A semântica integral desses parâmetros e a persistência/URI final ainda carecem de extracção focada.
+- Esta evidência demonstra um pipeline de gravação MP4 ligado ao sink VOD; não demonstra ainda que seja a exportação manual do botão «Download», nem que o fluxo produza automaticamente o intervalo integral do evento sem playback em tempo real.
+
+### Auditoria de confirmação
+- O workflow foi actualizado para incluir explicitamente `Lt71/a`, `Lk31/c`, `Lyc1/a`, `La41/a`, `Lxc1/a` e helpers relacionados, para confirmar muxer, path e callbacks.
+- Commit: `004f1ace31c12504c4f13bc57700f5eae8be8cd9`.
+- Run: `50398214563`, **in_progress** no momento deste registo.
+- [Acompanhar a execução](https://github.com/sergilva/MC210-Alert-Research/actions/runs/50398214563).
+
+### Próximos passos
+1. Confirmar se `Lt71/a` usa `MediaMuxer` e como inicia tracks, escreve amostras e finaliza o MP4.
+2. Extrair o path completo e o nome final, bem como eventual cópia/publicação em MediaStore ou ContentResolver.
+3. Seguir os callbacks de sucesso e erro até à UI e verificar se correspondem ao gesto manual de gravação/exportação.
+4. Correlacionar o controlo de gravação com o início/fim do VOD e determinar se o clip pode ser capturado integralmente a partir do timestamp da notificação.
+
+Análise estática apenas; sem pedidos à câmara/cloud e sem alterações à baseline funcional 0.6.0.
