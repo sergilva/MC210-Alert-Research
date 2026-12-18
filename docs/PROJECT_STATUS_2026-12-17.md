@@ -2030,3 +2030,36 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - Confirmado por análise estática: há um tipo de transporte STREAM_TYPE_DOWNLOAD_VOD, separado de playback e download genérico.
 - Ainda não confirmado: a UI da Reprodução da MC210 usa DOWNLOAD_VOD; identidade do collector final; persistência de bytes; MP4 integral; acesso remoto efectivo.
 - Baseline MC210 Alert 0.6.0 e autenticação/notificações permanecem sem alterações.
+
+
+## 12.74 — playback SD confirmado na camada IoT; distinção entre reprodução e exportação (18-12-2026)
+
+### Run e artefacto
+- Run 50329970999, commit 7275251b6af647294b6c42687b08942aaa0606b: conclusão success; os passos de extracção DEX, auditoria e publicação do artefacto terminaram com sucesso.
+- Artefacto 17240969747, mc210-camera-recording-download-audit; descarregado e extraído localmente. Relatório DEX de aproximadamente 120 MB e índice de aproximadamente 25 MB.
+
+### Evidência adicional: lista de gravações SD e reprodução VOD
+- A classe fv/c consulta a câmara através de GetRecordZoneListRequest, com startTime/endTime, e extrai GetRecordZoneListResponse.getVideoOnDemandClips(). Também consulta GetDetectZoneListRequest/GetDetectZoneListResponse.getVideoOnDemandClips(). Os resultados são convertidos em intervalos de gravação/eventos com startTime, endTime e EventTriggerType.
+- Este caminho pertence à API IoT da câmara (IOTRequest/SmartDevice.invoke), não à API REST CloudVideo/TapoCare. É uma evidência forte de que a lista de gravações/eventos de playback pode ser obtida directamente da câmara/serviço IoT e não depende necessariamente do catálogo CloudVideo.
+- A classe de playback CVR t constrói SetStartPlaybackRequest com startTime, userId e appId; envia-o à câmara via SmartDevice.invoke. O fluxo cria TPStreamingContext com StreamType.VIDEO_ON_DEMAND, define cvrStartTime e playerId, instala MediaCollector e inicia o cliente através de mw/h.z(...). A mesma classe envia SendHeartbeatRequest e ResetPlaybackConnectionRequest com ResetType.CVR.
+- O teste do utilizador após force-stop da app oficial (lista carrega e vídeo reproduz) é compatível com este caminho IoT/SD. Contudo, a correspondência exacta entre a UI «Reprodução» testada e estas classes ainda carece de observação dinâmica ou confirmação de callsite da UI.
+
+### Distinção crítica: transferência de clip versus playback e snapshot
+- O enum de stream de playback da camada camera/network é VIDEO_ON_DEMAND. Não é o enum de transporte P2P STREAM_TYPE_DOWNLOAD_VOD.
+- O comando Linkie SetDownloadPlayback observado em VideoOnDemandCameraImpl é apenas um comando de controlo no método analisado; não foi demonstrada nele leitura nem escrita de bytes.
+- A classe SnapshotDownloader usa StreamType.DOWNLOAD_SNAPSHOT, clientes de imagem e devolve MediaData.rawData como resultado de snapshot. Apesar de enviar SetDownloadPlaybackRequest como parte da preparação do snapshot, este fluxo não é prova de exportação de clips de vídeo.
+- VideoDownloadHelper contém conversão TS→MP4, mas a pesquisa do DEX não encontrou um chamador de aplicação que ligue essa conversão ao fluxo de playback SD analisado. Não assumir que esta rotina seja a pipeline de exportação da MC210.
+- O coordenador P2P ha1/f0 recebe um tipo de stream inteiro através de p(device, streamType, resolution), guarda-o em ConnectionParam e g0() constrói customParams. O ramo DOWNLOAD_VOD está previsto no código de parâmetros, mas ainda não foi localizado um chamador da aplicação que passe esse tipo ao coordenador.
+
+### Consequências técnicas
+- A via prioritária para a MC210 passa agora a ser a API IoT GetRecordZoneList/GetDetectZoneList → VideoOnDemandClip → SetStartPlayback/VIDEO_ON_DEMAND, em vez de insistir primeiro no bootstrap CloudVideo DNS.
+- A lista de gravações SD e a reprodução já têm uma cadeia estática identificada; falta a cadeia independente de exportação/download integral.
+- Próxima auditoria: localizar todos os callsites de SetDownloadPlayback, SetStartPlayback, GetPlaybackInfo e ha1/f0.p; identificar a classe que escolhe STREAM_TYPE_DOWNLOAD_VOD, a origem do intervalo/timestamp, o cliente que lê os bytes e o collector/writer que persiste o clip. Inspeccionar também métodos e capabilities de SD card/record download específicos da MC210.
+- Não executar operações CloudVideo mutáveis nem alterar a baseline 0.6.0. Não implementar exportação com base apenas em SetDownloadPlayback ou em VIDEO_ON_DEMAND.
+
+### Estado
+- Confirmado pelo utilizador: após force-stop/reabertura, a lista Reprodução carrega e o vídeo reproduz.
+- Confirmado por análise estática: GetRecordZoneList/GetDetectZoneList devolvem VideoOnDemandClip; CVR playback envia SetStartPlaybackRequest e usa VIDEO_ON_DEMAND com MediaCollector.
+- Confirmado por análise estática: há um ramo separado STREAM_TYPE_DOWNLOAD_VOD no coordenador P2P, mas sem callsite de aplicação identificado.
+- Ainda não confirmado: que a UI testada seja exactamente a classe CVR identificada; transferência integral de bytes; formato de saída; escrita MP4; funcionamento remoto em dados móveis.
+- Baseline MC210 Alert 0.6.0, autenticação e notificações permanecem sem alterações.
