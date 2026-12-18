@@ -1160,3 +1160,26 @@ Builds Actions disparados:
 - Estado dos builds deve ser actualizado após conclusão; ainda não considerar esta versão compilada/instalável até validar o run do commit final.
 
 **Teste seguinte no Pixel:** abrir a versão construída, usar **Consultar câmaras MERCUSYS na cloud** e reportar o texto apresentado. O resultado permitirá confirmar se a MC210 está registada no catálogo REST AccountV2, sem confundir esta descoberta com o serviço CloudVideo.
+
+
+### 12.46 Build final da consulta do catálogo — correcção e validação
+
+A primeira compilação do commit \`17d0be5987e552afeeb05bff6c93f47a4123911c\` falhou por duas sequências literais \`\\n\` introduzidas no código Java ao activar/desactivar o botão do catálogo. O log do run \`50261639725\` identificou exactamente os dois pontos em \`MainActivity.java\`; não era um erro de API nem da implementação da consulta.
+
+A correcção substituiu as sequências literais por quebras de linha reais:
+
+- Commit correctivo: \`946a6c54cc65af5d15e26afc68464a93c1fecb5d\`.
+- Run final: **50261800516**, branch \`feature/mercusys-native-cloud-auth-0.11.0\`.
+- Commit compilado: \`946a6c54cc65af5d15e26afc68464a93c1fecb5d\`.
+- Conclusão global: **success**.
+- \`Build debug APK\`: success.
+- \`Build signed release APK\`: success.
+- Upload de ambos os artefactos: success.
+
+Artefactos:
+- Debug \`17211156178\`, digest ZIP SHA-256 \`d95240ebdf2b0d48ac5aa98f42c0f18738bc83922e4548ab1673f09adf1317b4\`; APK SHA-256 \`00f508f85a6dd941d1e0a3c1b5d859ce8f53669a136de7c1c1e0b4af57125f77\`.
+- Release assinado \`17210852052\`, digest ZIP SHA-256 \`2243595aef862dd5f2223412ca4c909e9823ef59b49878e1fb58687a48184020\`; APK SHA-256 \`d1f563397173a31dbb0fa831b0a7f1d873ada091b337c5ae2610a42c655f7783\`.
+
+O ZIP do artefacto release foi descarregado, o SHA-256 coincidiu com o digest publicado pelo GitHub, \`unzip -t\` passou e o APK extraído também passou a verificação de integridade ZIP. O build assinado está pronto para instalação no Pixel. A validação criptográfica externa da assinatura APK não foi executada localmente nesta sessão; o workflow completou com sucesso o passo \`Build signed release APK\`.
+
+O teste de catálogo ainda não foi executado no dispositivo. O sucesso do build não demonstra resposta positiva do endpoint nem presença da MC210.
