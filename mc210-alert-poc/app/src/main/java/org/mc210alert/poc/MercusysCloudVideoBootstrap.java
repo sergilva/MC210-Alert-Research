@@ -50,7 +50,7 @@ final class MercusysCloudVideoBootstrap {
 
         String query = "clientTypes=" + URLEncoder.encode(CLIENT_TYPES, "UTF-8");
         URL requestUrl = new URL(BOOTSTRAP_BASE + BOOTSTRAP_PATH + "?" + query);
-        validateHost(requestUrl.getHost(), true);
+        validateUrl(requestUrl, true);
 
         HttpsURLConnection connection = (HttpsURLConnection) requestUrl.openConnection();
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -115,7 +115,7 @@ final class MercusysCloudVideoBootstrap {
                 throw new java.io.IOException("Resposta válida, mas sem entrada app_mercusys.");
             }
             URL serviceUrl = new URL(appUrl);
-            validateHost(serviceUrl.getHost(), false);
+            validateUrl(serviceUrl, false);
 
             JSONObject result = new JSONObject();
             result.put("accepted", true);
@@ -143,6 +143,14 @@ final class MercusysCloudVideoBootstrap {
         JSONArray list = response.optJSONArray("data");
         if (list == null) list = response.optJSONArray("list");
         return list == null ? new JSONArray() : list;
+    }
+
+    private static void validateUrl(URL url, boolean bootstrap) throws Exception {
+        if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getUserInfo() != null
+                || (url.getPort() != -1 && url.getPort() != 443)) {
+            throw new SecurityException("CloudVideo service URL must use HTTPS on the standard port.");
+        }
+        validateHost(url.getHost(), bootstrap);
     }
 
     private static void validateHost(String host, boolean bootstrap) throws Exception {
