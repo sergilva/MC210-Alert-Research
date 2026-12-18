@@ -2063,3 +2063,34 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 - Confirmado por análise estática: há um ramo separado STREAM_TYPE_DOWNLOAD_VOD no coordenador P2P, mas sem callsite de aplicação identificado.
 - Ainda não confirmado: que a UI testada seja exactamente a classe CVR identificada; transferência integral de bytes; formato de saída; escrita MP4; funcionamento remoto em dados móveis.
 - Baseline MC210 Alert 0.6.0, autenticação e notificações permanecem sem alterações.
+
+
+## 12.75 — auditoria VOD: coordenação de relay e entrega de blocos (18-12-2026)
+
+### Execuções e artefactos
+- Run 50336377236 (workflow MC210 VOD download call-graph audit): success; artefacto 17245455561, mc210-vod-download-callgraph-audit.
+- Run 50336421647 (workflow principal ampliado): success; artefacto 17245491621, mc210-camera-recording-download-audit.
+- Ambos os artefactos foram descarregados e inspeccionados. A análise estática foi executada sobre o APKM 2.4.931; não foi estabelecida sessão de rede com a câmara.
+
+### Nova evidência: coordenador de relay
+- Lga1/a.a(...) instancia o coordenador Lha1/f0 quando o parâmetro de tipo de cliente recebido tem o valor 1; de seguida configura os callbacks e regista o coordenador numa tabela de sessões.
+- Lha1/f0.p(device, streamType, resolution) é o ponto de entrada que recebe explicitamente o tipo de stream como inteiro e a resolução, prepara ConnectionParam e inicia a coordenação de ligação.
+- Lha1/f0.v0(...) grava o streamType recebido em ConnectionParam.setStreamType(...), define playerId, cloudType, relay time, resolução e parâmetros de relay; chama g0() para compor customParams e inicia a fase de ligação.
+- Lha1/f0.g0() trata metadados específicos de PLAYBACK (vodTime, eventType, faceIds, trajStartTime e playType). Para DOWNLOAD_VOD, o ramo de parâmetros é distinto e não reutiliza esses metadados de playback.
+- CameraRelayHelper.buildHttpRequestParamV2(...) reconhece DOWNLOAD_VOD, configura subtipo video e deriva o tipo de stream do pedido. Assim, o protocolo está ligado a uma cadeia concreta de coordenação e pedido de URL, não é apenas uma enumeração isolada.
+- Ainda falta identificar o chamador de aplicação que fornece o valor DOWNLOAD_VOD a Lha1/f0.p(...). O parâmetro de tipo de cliente que faz Lga1/a escolher Lha1/f0 é um eixo diferente do streamType; não os confundir.
+
+### Entrega de media
+- MediaStream.run() estabelece ligação pelo TPStreamingClient, chama getData() repetidamente e entrega cada MediaData ao callback MediaCollector.c(...); os estados de ligação e erros são entregues por MediaCollector.b/d(...).
+- TPHttpStreamingClient.getData() lê cabeçalhos e payload binário, coloca os bytes em MediaData.rawData e preenche metadados como tipo de stream, timestamps, estado de frame/I-frame e rede. Isto identifica o ponto de entrada dos bytes no cliente.
+- A auditoria ainda não localizou uma implementação concreta de MediaCollector que persista esses blocos em ficheiro, nem a associação desse collector ao fluxo DOWNLOAD_VOD. A interface de callback não é, por si, um writer.
+
+### Próxima auditoria
+- O workflow principal foi novamente alargado para seleccionar integralmente Lga1, Lz91, W91 e procurar callsites de Lga1/a.a, Lha1/f0.p, MediaCollector callbacks e setMediaCollector. Commit 96edd470d3bbcee364f03c270c26bc1c8ef26ce2; aguardar run e artefacto.
+- Objectivos: encontrar quem passa DOWNLOAD_VOD ao coordenador; mapear a classe concreta que implementa MediaCollector; identificar se o callback alimenta renderer, buffer, conversor ou writer; e seguir o fluxo de exportação oficial.
+- A baseline 0.6.0 permanece intocada. Não alterar autenticação, FCM ou fluxo de abertura do vídeo. Não assumir download integral nem escrever um downloader até identificar o writer e validar o protocolo com a MC210.
+
+### Estado
+- Confirmado por análise estática: há um coordenador de relay concreto que recebe streamType e inicia obtenção de ligação; o builder de URL reconhece DOWNLOAD_VOD.
+- Confirmado por análise estática: TPHttpStreamingClient recebe payload binário e MediaStream encaminha blocos MediaData para MediaCollector.
+- Ainda não confirmado: chamador de DOWNLOAD_VOD, collector de exportação, persistência de bytes, contentor MP4 e funcionamento remoto da transferência.
