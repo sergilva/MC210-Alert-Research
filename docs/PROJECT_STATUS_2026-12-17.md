@@ -1343,3 +1343,34 @@ Para aprofundar esta cadeia, foi alargado o workflow `.github/workflows/mc210-ca
 - A segunda execução do workflow expandido (`50272958594`) também terminou com sucesso, mas é redundante em relação ao artefacto principal.
 
 **Estado:** não foi ainda introduzido transporte CloudVideo na app nem executado qualquer pedido de vídeo no Pixel. O próximo passo depende da leitura das classes `h90/b`, `f90/a` e `mt/*` no novo artefacto. Não assumir que o token AccountV2, por si só, autentica os endpoints CloudVideo.
+
+
+## 12.53 — auditoria do transporte CloudVideo (2026-12-18)
+
+### Run 50274239238 / artefacto 17216019040
+- Execução concluída com sucesso.
+- ZIP: 8 588 033 bytes; SHA-256 `baaed5047fc591e59fc2cfbf8944b91650855d16628a3b759e89c4d40856f455`; `unzip -t` sem erros.
+- Relatório Smali: 83 590 813 bytes; índice JSON: 16 993 729 bytes.
+
+### Construção do cliente oficial
+- `CloudVideoRepository.<init>(h90/a)` obtém `CloudVideoApiV2` através de `h90/a.u()` → `f90/a.j(CloudVideoApiV2.class)`.
+- `h90/a` herda o contexto base `lt/b`, recebe `TCAccountBean`, `lt/a`, uma string de servidor/configuração e `IoTWebServiceIdParams`; constrói `h90/b` com o token da conta e o provider, e cria `f90/a` com esse contexto.
+- `f90/a` constrói o cliente Retrofit por `mt/b`, usando `h90/b.j()` como client OkHttp e a string de base URL recebida.
+- `f90/a` cria interfaces Retrofit separadas, incluindo `CloudVideoApi` e `CloudVideoApiV2`.
+- O cliente OkHttp de `Li90/s.create()` configura timeouts de 30 segundos, TLS com uma CA MERCUSYS embutida, hostname verifier e DNS próprios, certificate pinning para domínios TP-Link/MERCUSYS, interceptors `Li90/a` e `Li90/t`, e um network interceptor de logging. O conteúdo destes interceptors ainda requer leitura específica; não inferir que o token seja enviado num header simples.
+- O provider `h90/b` disponibiliza token/contexto, appType, locale, user-agent e outros metadados; a sessão CloudVideo não é apenas um POST AccountV2 assinado.
+
+### Chamadas oficiais e limites
+- O repositório usa a instância `CloudVideoApiV2` criada por este contexto Retrofit.
+- `getCloudVideoDevices(String)` é invocado por `CloudVideoRepository.Q2(String)`.
+- `getAllHasCloudProductDevices(String,String,int,int,String)` é invocado por `N2`, com pageSize fixo 20 e página proveniente de `CloudVideoListParams`.
+- `getVideoDateListNew(String,ListTimestampsRequest)` é invocado por `U2`; o request é construído com start/end, duas strings e `DevicesFilter`.
+- `p1(ListActivitiesParams)` resolve primeiro `AppUrlRepository.z()`, e só depois executa a chamada a `getActivityCenterListV2`.
+- `AppUrlRepository.z()` devolve URL em cache quando disponível; caso contrário chama `K()` para resolver o URL. O corpo de `K()` ainda precisa de ser analisado.
+- As annotations Retrofit da interface V2 confirmam os paths anteriormente registados. A extracção actual ainda não descodifica integralmente arrays de parâmetros/anotações (Query/Body/GET/POST); foi corrigido o workflow para uma nova execução que expõe a estrutura interna desses valores.
+
+### Auditorias automáticas em curso
+- Commit `b44c7478d47b2f1a1a92ed9aebb0b6d01843d746`: descodificação mais detalhada das annotations Retrofit e inclusão das anotações HTTP relevantes; run `50275773671` em execução no momento desta actualização.
+- Commit `0bb73e994ac63db87d595eaed7169df67017f621`: inclusão dos pacotes `Li90/*`, `Lww0/*` e `IoTWebServiceIdParams` para analisar interceptors, provider e parâmetros do serviço; execução automática ainda a aguardar registo na API Actions.
+
+**Decisão:** ainda não implementar chamadas CloudVideo próprias. A CA embutida, hostname verifier, DNS, pins e interceptors são diferenças materiais face ao transporte AccountV2. A próxima implementação deve reproduzir o transporte CloudVideo com segurança ou, preferencialmente, reutilizar as bibliotecas oficiais no APK, sem enfraquecer validação TLS. Não executar métodos mutáveis como `enableTrial`, `cancelTrial`, `addDeviceToOrder` ou `deleteCloudVideos`.
