@@ -2268,3 +2268,24 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 - Commit da correcção: `54a286390322ef061032d04f0c904af3bd703e0b`.
 - A próxima execução deverá resolver se `S1/U1` controlam um writer normal, um buffer de captura ou apenas uma flag/estado de gravação.
 - A baseline 0.6.0 e o código funcional da app não foram alterados.
+
+
+## 12.83 — segunda auditoria do writer VOD: S1/U1 são controlos, não o writer (18-12-2026)
+
+### Execução
+- Workflow `mc210-vod-record-writer-audit.yml`, run `50394934271`: **success**.
+- Artefacto `17269991957`, `mc210-vod-record-writer-audit.zip`, descarregado e analisado.
+- Verificação do APKM concluída; 17 DEX e 819.073 métodos analisados. Foram exportados os corpos completos das classes `Lsd1/m0` e `Ljd1/l0`, bem como as declarações e chamadas `S1()/U1()`.
+
+### Conclusão sobre S1/U1
+- Em `Lsd1/m0`, `S1()` altera o estado observável de gravação para activo e, se o stream estiver pronto, chama `a0()` e `Q1()`; também regista «start record». `U1()` desactiva esse estado, chama `T1()`, remove observadores e regista «stop record».
+- `Ljd1/l0` tem comportamento equivalente no cliente `VodStreamDisplayClient`: `S1()` activa o estado e instala observadores; `U1()` desactiva-o e remove observadores.
+- Portanto, os métodos encaminhados por `VodMediaRepository.startRecord()/stopRecord()` são **controlos do ciclo de gravação**, não contêm directamente a escrita de um ficheiro. A hipótese anterior de que bastaria replicar S1/U1 para obter um MP4 fica rejeitada.
+- Em `Lsd1/m0`, os dados de vídeo passam por uma fila de elementos de stream e pelo demultiplexador TS. O método `b1([B)` continua a conter apenas o dump TS opcional de diagnóstico já descrito na secção 12.82.
+- A classe `Lsd1/m0` instancia e utiliza um helper `Lwc1/a` para encaminhar dados `StreamMediaData`; este helper não foi incluído na extracção integral anterior. É agora o alvo prioritário para localizar a implementação efectiva do writer e os observadores de gravação.
+
+### Seguimento iniciado
+- Commit: `0f285dfa8402189a37a8241aa80a995d733456e5`.
+- O workflow foi alargado para exportar também todos os métodos de `Lwc1/a`, `Lh71/a`, `Lh71/b` e `Lhd1/b`, classes directamente relacionadas com o helper de stream e os observadores instalados por S1/U1.
+- Esta auditoria continua a ser estática: não estabelece ainda se o ficheiro final é MP4, onde é guardado, se corresponde à exportação manual integral nem se pode ser iniciado automaticamente após FCM.
+- Baseline MC210 Alert 0.6.0, autenticação e encaminhamento das notificações permanecem sem alterações.
