@@ -57,6 +57,8 @@ jobs:
             "Lha1/f0;->p(", "Lha1/f0;->v0(", "Lga1/a;->a(",
             "Lga1/e;", "STREAM_TYPE_DOWNLOAD_VOD",
             "TPStreamingContext;->setMediaCollector",
+            "Lha1/f0;->P(", "Lha1/f0;-><init>(",
+            "Lga1/c;->c(", "Lga1/c;->d(", "Lga1/a;->a(",
             "MediaMuxer;", "FileOutputStream;", "RandomAccessFile;",
             "MediaStore", ".mp4", ".ts"
           ]
