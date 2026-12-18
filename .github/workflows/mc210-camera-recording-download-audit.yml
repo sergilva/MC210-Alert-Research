@@ -432,6 +432,55 @@ jobs:
           print("\n".join(lines))
           PY
 
+      - name: Scan complete DEX callsites and media writers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          needles = [
+            "Lha1/f0;->p(", "Lha1/f0;->", "Lcom/tplinkra/camera/linkie/VideoOnDemandCameraImpl;",
+            "SetDownloadPlayback", "SetStartPlayback", "GetPlaybackInfo",
+            "STREAM_TYPE_DOWNLOAD_VOD", "STREAM_TYPE_DOWNLOAD", "VIDEO_ON_DEMAND",
+            "setStreamType", "VideoOnDemandClip", "GetRecordZoneListRequest",
+            "GetDetectZoneListRequest", "VideoDownloadHelper", "MediaMuxer",
+            "FileOutputStream", "FileChannel", "RandomAccessFile", "openFileOutput",
+            "MediaCollector", "TPHttpStreamingClient", "getData", "getRawData",
+            "convert(", "MediaCodec", "saveVideo", "downloadVideo"
+          ]
+          records=[]
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              cn=c.get_name()
+              for m in c.get_methods():
+                code=m.get_code()
+                if code is None: continue
+                ins=[]; off=0
+                for x in code.get_bc().get_instructions():
+                  out=x.get_output()
+                  ins.append({"offset":off,"op":x.get_name(),"out":out})
+                  off+=x.get_length()
+                body=" ".join(x["out"] for x in ins)
+                hits=[n for n in needles if n.lower() in (cn+" "+m.get_name()+" "+body).lower()]
+                if hits:
+                  records.append({"dex":p.name,"class":cn,"method":m.get_name(),
+                    "descriptor":m.get_descriptor(),"hits":hits,"instructions":ins})
+          Path("output/vod-callgraph-index.json").write_text(json.dumps(records,indent=2),encoding="utf-8")
+          lines=["MC210 VOD DOWNLOAD CALL-GRAPH AUDIT","Static DEX evidence only; no camera/network request was performed.",
+                 f"METHODS WITH MATCHES: {len(records)}",""]
+          for r in records:
+            lines += [f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}',
+                      "HITS: "+", ".join(r["hits"])]
+            lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in r["instructions"]]
+            lines.append("")
+          Path("output/vod-callgraph-audit.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("\\n".join(lines[:500]))
+          print("Total matching methods:",len(records))
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-camera-recording-download-audit
