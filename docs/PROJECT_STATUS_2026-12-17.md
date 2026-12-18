@@ -1462,3 +1462,31 @@ A comparação das anotações e dos valores dos parâmetros permite identificar
 - Já temos os nomes e a classificação Path/Query/Body dos parâmetros principais; deixa de ser necessário inferi-los apenas pela ordem dos argumentos.
 - Isto ainda não prova entitlement, existência de clips para a MC210, nem que os vídeos de Reprodução estejam expostos nesta API.
 - O próximo passo read-only é fechar a construção dos DTOs `ListActivitiesParams`, `ListTimestampsRequest` e `DevicesFilter`, bem como a resolução do URL de serviço e os interceptors CloudVideo. Depois disso, preparar uma sondagem real, sanitizada, no Pixel para consultar apenas dispositivos/produtos/datas. Não chamar operações de trial, compra, cancelamento, eliminação ou alteração de dispositivos.
+
+
+## 12.56 — construção dos pedidos oficiais de actividades e timestamps (2026-12-18)
+
+### ListActivitiesParams
+A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`) permite reconstruir um percurso real da interface de actividade:
+- `ListActivitiesParams` tem campos `startTime`, `endTime` (ambos Long), `from` (String), `pageSize` (Long), `filter` (Filter) e `timestampOrder` (String).
+- O construtor usado pela interface define `startTime` e `endTime` a partir de `Date.getTime()` (epoch em milissegundos), `from="0-0"`, `pageSize=20` e um `Filter`.
+- O filtro de actividade define `status=["playable"]` quando não há filtros de pesquisa adicionais e inclui `deviceIds` quando existe um filtro de dispositivo.
+- O pedido é enviado por `CloudVideoRepository.p1(ListActivitiesParams)` para `getActivityCenterListV2`, depois de resolver a URL através de `AppUrlRepository.z()`.
+
+### ListActivitiesParamsByDate
+- Campos observados: `startTime`, `endTime`, `pageSize`, `source`, `deviceId`, `page`, `order`, `eventTypeFilters` e `channelIdFilters`.
+- O percurso da vista de calendário formata datas como `yyyy-MM-dd HH:mm:ss` usando o timezone configurado na própria view model; define `pageSize=10`, `source="1"` e o `deviceId` da câmara.
+- O método de paginação pode actualizar `page`; os filtros de tipo de evento e channel ID são opcionais e definidos separadamente.
+- Este DTO é enviado para `getCloudListByDateStringV2` em `/v2/activities/listActivitiesByDate`.
+
+### ListTimestampsRequest
+- O construtor recebe `startTime` e `endTime` como Long, `source`, `timeZoneId` e `DevicesFilter`.
+- `DevicesFilter` contém `deviceIds`; o repositório constrói-o com o ID da câmara quando o filtro de dispositivo é fornecido.
+- A resposta `ListTimestampsResponse` contém `dateList` (lista de Long).
+- `CloudVideoRepository.U2` constrói o pedido e chama `getVideoDateListNew` em `/v1/activities/listTimestamps`.
+
+### Implicação para a investigação MC210
+- O fluxo oficial de actividades filtra por estado `playable` e por ID do dispositivo, e usa timestamps em milissegundos no DTO `ListActivitiesParams`.
+- O caminho de calendário usa datas formatadas no timezone da view model e `source="1"`; não assumir que esse formato é intercambiável com o DTO de timestamps.
+- Estes parâmetros permitem preparar uma sondagem read-only fiel ao cliente oficial, mas não demonstram que a MC210 tenha entitlement ou clips disponíveis.
+- Próximo passo técnico: recuperar o preenchimento integral do `Filter`, a resolução concreta de `AppUrlRepository.K()` e os headers/interceptors do cliente CloudVideo; depois executar primeiro uma consulta read-only de dispositivos/actividades no Pixel, sem qualquer operação que altere subscrições ou dados.
