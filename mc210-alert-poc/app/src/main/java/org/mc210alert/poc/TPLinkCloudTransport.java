@@ -67,7 +67,7 @@ final class TPLinkCloudTransport {
             String termId,
             boolean includeToken,
             String token) throws Exception {
-        return postSigned(context, baseUrl, path, body, terminalUuid, includeToken, token);
+        return postSigned(context, baseUrl, path, body, termId, includeToken, token);
     }
 
     static JSONObject postSigned(
