@@ -227,3 +227,10 @@
 - **Ainda não confirmado:** modalidade de ligação efectivamente usada pela MC210, integridade/duração integral do clip, promoção do MP4 temporário para destino final, persistência após limpeza da aplicação e funcionamento end-to-end no Pixel.
 - Próxima auditoria: seguir os métodos de finalização do sink e do gestor `Lwn/s`, incluindo o helper de path, cópia/rename, MediaStore, permissões e limpeza de temporários; identificar também o selector de motor aplicável ao modelo MC210 sem expor identificadores.
 - Análise estática apenas; sem pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+### Seguimento da promoção do ficheiro SD lançado
+- Workflow criado: `.github/workflows/mc210-sd-clip-final-path-audit.yml`.
+- Commit: `a86b25ec153149758973bbda8fca534810f4c3f1`.
+- Run: `50405771949`, estado inicial **queued**.
+- A auditoria foca `Lwn/s.E/u`, helpers de path e gestão de ficheiros, referências a MediaStore/ContentResolver, rename/copy, permissões e limpeza de temporários. Não executa pedidos à câmara/cloud.
