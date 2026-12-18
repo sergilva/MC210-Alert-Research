@@ -1023,3 +1023,57 @@ A comparação do código actual `TPLinkCloudTransport.java`/`TPLinkCloudAuth.ja
 **Limitação operacional:** não foi criada uma execução GitHub Actions para esse commit; a consulta de runs por SHA devolveu uma lista vazia. O workflow suporta `workflow_dispatch`, mas não existe uma acção de dispatch disponível nesta integração. É necessária uma execução manual do workflow no separador Actions, ou um mecanismo de dispatch autorizado, para obter o novo artefacto. Não vou inferir o conteúdo de `Utils.x.i()` nem alterar o valor `terminalMeta` por tentativa.
 
 **Decisão:** suspender qualquer teste de login real com a implementação actual até fechar `Utils.x.i()`, o valor efectivo de brand e os restantes valores do provider. Isto evita confundir uma rejeição causada por parâmetros incompletos com um erro no signer ou nas credenciais. A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
+
+
+### 12.42 Fecho da auditoria do provider AccountV2 e correcção das conclusões 12.41
+
+A auditoria expandida foi executada na branch de autenticação e terminou com sucesso:
+
+- Run **50188038333**, workflow \`MC210 MERCUSYS login call-graph audit\`, conclusão \`success\`.
+- Commit analisado: \`a2f2420c0767a5a62f606f0822a75500d0840c4b\`.
+- Artefacto: \`17181919355\`, nome \`mc210-mercusys-login-callgraph-audit\`, 171 273 490 bytes.
+- SHA-256 do ZIP verificado localmente: \`01909e33f4926c9c5fe78e4c9922b35df8874b2215fe91292abe57913dc91c95\`, igual ao digest publicado pelo GitHub.
+- O ZIP passou \`unzip -t\`; contém relatório Smali de 797 711 094 bytes, índice de strings e JSON de métodos seleccionados.
+- A execução verificou e extraiu o APKM real através de Git LFS; todos os passos do job, incluindo validação do APKM, extração dos DEX e análise, terminaram com sucesso.
+
+**Resultados definitivos que corrigem a secção 12.41:**
+
+1. \`com.tplink.libtpnetwork.Utils.x.i()\` contém apenas \`const-string "1"\` seguido de \`return-object\`. Portanto, o \`terminalMeta\` oficial é exactamente **"1"**. O valor que a implementação 0.11.0 já enviava estava correcto; a dúvida anterior fica resolvida por leitura do corpo do método, não por inferência.
+2. \`Utils.x.j()\` lê \`Build.MANUFACTURER\` e \`Build.MODEL\`. Se o modelo começar pelo fabricante, devolve apenas o modelo; caso contrário, devolve fabricante + espaço + modelo. A comparação de prefixo é **case-sensitive**. A implementação própria deve copiar esta regra exacta.
+3. O contexto MERCUSYS \`k0.u(Context)\` configura explicitamente:
+   - appType: \`Mercusys_Halo_Android\`;
+   - appVersion: valor devolvido por \`u0.w(Context)\`;
+   - terminal ID/query \`termID\`: \`Context.getPackageName()\`;
+   - netType: \`wifi\`;
+   - brand: \`MERCUSYS\`;
+   - terminalMeta: \`Utils.x.i()\`, isto é, \`"1"\`;
+   - terminalName: \`Utils.x.j()\`;
+   - model: \`Build.MODEL\`;
+   - \`ospf\`: \`"Android " + Build.VERSION.RELEASE\`.
+4. O interceptor \`Lpt/q\` injecta estes metadados na query string, quando o pedido não desactiva \`query-params-required\`. O token é acrescentado apenas quando aplicável. O brand é obtido do provider; \`TPLINK\` é somente o fallback quando o provider devolve null. No provider MERCUSYS analisado, o valor é explicitamente \`MERCUSYS\`.
+5. O locale vem do provider; quando é null, \`Lpt/q\` usa \`Locale.getDefault().toString()\`.
+6. A cadeia \`Lot/a\` → \`Lpt/u$a\` confirma a correspondência entre os campos do contexto \`lt/a\` e os nomes dos parâmetros usados por \`Lpt/q\`. Assim, não se deve confundir \`netType=wifi\` com \`termID\`: o \`termID\` vem do package name.
+
+**Selecção do ambiente — também esclarecida:**
+
+- \`k0.j()\` chama \`se1/a.a()\` para escolher o gateway e as chaves.
+- \`se1/a.a()\` chama \`se1/a$a.c()\`; o corpo de \`c()\` devolve directamente o booleano \`true\`.
+- Portanto, no APKM MERCUSYS 2.4.931 analisado, o caminho efectivo de \`k0.j()\` selecciona o gateway/perfil de **produção**. O caminho beta existe no método, mas não é escolhido por esta função na build analisada.
+- Existe também um accessor \`se1/a$a.a()\` que lê a preferência \`MERCUSYS_TEST_ENVIRONMENT\`, mas essa leitura não é a função booleana chamada por \`k0.j()\`. Não usar a preferência como prova de que a selecção efectiva de ambiente é configurável nesta build.
+- Os valores das chaves não são reproduzidos aqui. A comparação local anterior continua válida: o par estático de 0.11.0 coincide com o perfil de produção, não com o beta nem com o cliente \`CloudAccessApi\`.
+
+**Estado revisto da implementação 0.11.0:**
+
+- As duas dúvidas mais relevantes da secção 12.41 ficam resolvidas: \`terminalMeta="1"\` e \`brand="MERCUSYS"\` estão correctos para o provider MERCUSYS desta build.
+- A divergência conhecida que permanece no método \`terminalName()\` é a comparação case-insensitive da implementação própria, que deve passar a case-sensitive e seguir a regra exacta de \`Utils.x.j()\`.
+- A query string deve reproduzir o mapeamento completo acima, incluindo \`appName=Mercusys_Halo_Android\`, \`appVer\` vindo do equivalente de \`u0.w(Context)\`, \`netType=wifi\`, \`termID\` igual ao package name, \`ospf\`, brand, locale, model, termName e termMeta. Não substituir \`termID\` por um UUID de terminal.
+- Antes de alterar o código, falta comparar a implementação actual campo a campo com este mapeamento e verificar a construção do corpo \`LoginV2Params\`, os headers e a URL inicial. A localização do código Java/Kotlin no repositório também deve ser confirmada; não assumir caminhos de ficheiro que não existam.
+- A autenticação ainda não foi testada com credenciais reais nem aceite pelo endpoint. Esta auditoria estática não prova login, entitlement CloudVideo ou download de gravações.
+- A baseline funcional **MC210 Alert 0.6.0 permanece intocada**.
+
+**Próximas acções:**
+1. Localizar no repositório os ficheiros reais da implementação 0.11.0 e fazer diff campo a campo com os valores acima.
+2. Corrigir apenas as divergências confirmadas, mantendo a autenticação isolada da baseline 0.6.0.
+3. Fazer build e testes unitários de canonicalização/query/signature sem credenciais.
+4. Só depois preparar teste de login real, com credenciais introduzidas localmente e sem as registar em logs, artefactos ou commits.
+5. Retomar em paralelo a correlação FCM → actividade/UUID e a verificação de elegibilidade CloudVideo da MC210.
