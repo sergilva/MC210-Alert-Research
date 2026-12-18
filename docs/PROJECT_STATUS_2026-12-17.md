@@ -2151,3 +2151,28 @@ Os modelos de pedido de início e download expõem campos `appId`, `userId` e `s
 
 ### Próximo passo
 Consultar o run `50388372488`; se terminar com sucesso, descarregar e analisar o artefacto. Se falhar, inspeccionar o passo exacto e corrigir o workflow antes de repetir. Preservar a baseline MC210 Alert 0.6.0 e não alterar autenticação, FCM ou encaminhamento das notificações.
+
+
+## 12.78 — auditoria adicional dos pontos de entrada VOD (18-12-2026)
+
+### Execuções
+- Run 50391237791, commit 0239cd34091456935ec5261c7f5b8df89102c4ea: success; todos os passos, incluindo análise DEX e publicação do artefacto, concluídos.
+- Run 50391350480, commit f0efe5f9fc061e548530015babf089c2695c3656: success; todos os passos concluídos.
+- Artefactos 17268083430 e 17268337549, ambos mc210-vod-coordinator-writer-audit, descarregados e comparados.
+- Os três ficheiros internos dos artefactos têm SHA-256 idêntico nas duas execuções: coordinator-writer-audit.txt, coordinator-writer-counts.json e coordinator-writer-crossrefs.json. A segunda execução não acrescentou evidência; a alteração entre commits foi apenas o timeout do workflow.
+- Cada relatório selecciona 491 métodos. Contagens relevantes: Lha1/f0.p (1 ocorrência), Lha1/f0.P (1), Lha1/f0.<init> (1), Lga1/a.a (4), Lga1/c.c (1), Lga1/c.d (4), STREAM_TYPE_DOWNLOAD_VOD (5), setMediaCollector (11).
+
+### Resultado da análise
+- Lga1/a.a(...) instancia Lha1/f0 quando o terceiro argumento inteiro (tipo de cliente) é 1. Este parâmetro não é o streamType.
+- Lga1/c.c(...) passa literalmente 2 como tipo de cliente, pelo que esse caminho não instancia Lha1/f0.
+- Lga1/c.d(...) passa à factory um valor recebido como argumento pelo chamador. O artefacto não identifica o chamador que permitiria determinar o valor efectivo; não é possível concluir que este caminho seleccione Lha1/f0.
+- Lha1/f0.p(device, streamType, resolution) encaminha o streamType para a configuração da ligação. O único chamador encontrado no relatório é a ponte sintética Lha1/r.accept(...), que delega em Lha1/f0.P(...). A origem da lambda/callback e o chamador que inicia o coordenador continuam por localizar.
+- Lha1/f0.g0() mantém ramos de parâmetros distintos para PLAYBACK, DOWNLOAD e DOWNLOAD_VOD. O ramo DOWNLOAD_VOD está implementado na preparação de parâmetros, mas não foi encontrado um chamador de aplicação que prove que o selecciona para exportar gravações SD.
+- A enumeração de MediaCollector e os setters de TPStreamingContext continuam sem revelar um collector de download associado ao ramo DOWNLOAD_VOD. Não foi identificado writer que persista os blocos recebidos por TPHttpStreamingClient/MediaStream neste percurso.
+- Os hits genéricos de FileOutputStream, RandomAccessFile, MediaStore e MediaMuxer não constituem prova de escrita do VOD: os métodos correspondentes não foram ligados ao coordenador/collector DOWNLOAD_VOD.
+
+### Conclusão e próximo passo
+- As duas execuções são tecnicamente bem-sucedidas, mas os seus artefactos são duplicados e não fecham a cadeia de exportação.
+- Permanecem por provar: caller real de Lga1/c.d, origem da lambda Lha1/r, passagem efectiva de DOWNLOAD_VOD, collector associado a esse stream e writer/fecho do ficheiro.
+- Próxima auditoria deve partir dos chamadores da UI/câmara para Lga1/c.d e dos métodos de exportação/guardar da Reprodução SD, seguindo a cadeia completa até ao cliente de media e destino dos bytes. Evitar repetir uma pesquisa isolada de referências que apenas devolva os mesmos 491 métodos.
+- Baseline MC210 Alert 0.6.0, autenticação e encaminhamento de notificações permanecem sem alterações. Nenhum download integral de gravação SD foi demonstrado.
