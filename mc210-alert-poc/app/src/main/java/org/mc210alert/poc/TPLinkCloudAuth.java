@@ -38,7 +38,7 @@ final class TPLinkCloudAuth {
         client.refreshToken = stored.optString("refreshToken", "");
         client.terminalUuid = stored.optString("terminalUuid", "");
         client.appServer = stored.optString("appServer", "");
-        if (client.terminalUuid.isEmpty()) {
+        if (!isOfficialTerminalUuid(client.terminalUuid)) {
             client.terminalUuid = getOrCreateTerminalUuid(context);
         }
         return client;
@@ -64,7 +64,7 @@ final class TPLinkCloudAuth {
                 TPLinkCloudTransport.ACCOUNT_GATEWAY,
                 "/api/v2/account/getAccountStatusAndUrl",
                 statusBody,
-                terminalUuid,
+                TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME,
                 false,
                 null);
         JSONObject statusResult = requireCloudResult(statusResponse, "consulta do estado da conta");
@@ -96,11 +96,10 @@ final class TPLinkCloudAuth {
         loginBody.put("terminalUUID", terminalUuid);
         loginBody.put("terminalName", TPLinkCloudTransport.terminalName());
         loginBody.put("terminalMeta", "1");
-        loginBody.put("supportBindAccount", false);
 
         JSONObject loginResponse = TPLinkCloudTransport.postAccount(
                 context, appServer, "/api/v2/account/login",
-                loginBody, terminalUuid, false, null);
+                loginBody, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, false, null);
         JSONObject loginResult = requireCloudResult(loginResponse, "login");
 
         int loginErrorCode = getInt(loginResult, "errorCode", getInt(loginResult, "error_code", Integer.MIN_VALUE));
@@ -112,7 +111,7 @@ final class TPLinkCloudAuth {
             appServer = alternativeServer;
             loginResponse = TPLinkCloudTransport.postAccount(
                     context, appServer, "/api/v2/account/login",
-                    loginBody, terminalUuid, false, null);
+                    loginBody, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, false, null);
             loginResult = requireCloudResult(loginResponse, "login no servidor regional alternativo");
             loginErrorCode = getInt(loginResult, "errorCode",
                     getInt(loginResult, "error_code", Integer.MIN_VALUE));
@@ -143,7 +142,7 @@ final class TPLinkCloudAuth {
         body.put("cloudUserName", email);
         JSONObject response = TPLinkCloudTransport.postAccount(
                 context, appServer, "/api/v2/account/getAccountInfo",
-                body, terminalUuid, true, token);
+                body, TPLinkCloudTransport.OFFICIAL_PACKAGE_NAME, true, token);
         return requireCloudResult(response, "validação da sessão da conta");
     }
 
@@ -172,10 +171,58 @@ final class TPLinkCloudAuth {
     private static String getOrCreateTerminalUuid(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(IDENTITY_PREFS, Context.MODE_PRIVATE);
         String value = prefs.getString(TERMINAL_UUID_KEY, "");
-        if (value != null && !value.isEmpty()) return value;
-        String created = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        if (isOfficialTerminalUuid(value)) return value;
+
+        // MERCUSYS k0.v(): first reuse the persisted terminal ID; otherwise
+        // derive the uppercase MD5 of its Build fingerprint seed + Android ID.
+        String created = buildOfficialTerminalUuid(context);
+        if (created.isEmpty()) created = UUID.randomUUID().toString();
         prefs.edit().putString(TERMINAL_UUID_KEY, created).commit();
         return created;
+    }
+
+    private static boolean isOfficialTerminalUuid(String value) {
+        return value != null && value.matches("[0-9A-F]{32}");
+    }
+
+    private static String buildOfficialTerminalUuid(Context context) {
+        try {
+            StringBuilder seed = new StringBuilder("35");
+            appendBuildLength(seed, android.os.Build.BOARD);
+            appendBuildLength(seed, android.os.Build.BRAND);
+            appendBuildLength(seed, android.os.Build.CPU_ABI);
+            appendBuildLength(seed, android.os.Build.DEVICE);
+            appendBuildLength(seed, android.os.Build.DISPLAY);
+            appendBuildLength(seed, android.os.Build.HOST);
+            appendBuildLength(seed, android.os.Build.ID);
+            appendBuildLength(seed, android.os.Build.MANUFACTURER);
+            appendBuildLength(seed, android.os.Build.MODEL);
+            appendBuildLength(seed, android.os.Build.PRODUCT);
+            appendBuildLength(seed, android.os.Build.TAGS);
+            appendBuildLength(seed, android.os.Build.TYPE);
+            appendBuildLength(seed, android.os.Build.USER);
+
+            String androidId = android.provider.Settings.Secure.getString(
+                    context.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            // StringBuilder.append(String) deliberately renders a null value as "null",
+            // matching the official helper's concatenation semantics.
+            seed.append(androidId);
+
+            byte[] digest = MessageDigest.getInstance("MD5")
+                    .digest(seed.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(Character.forDigit((value >>> 4) & 0x0f, 16));
+                hex.append(Character.forDigit(value & 0x0f, 16));
+            }
+            return hex.toString().toUpperCase(Locale.ENGLISH);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static void appendBuildLength(StringBuilder seed, String value) {
+        seed.append(value == null ? 0 : value.length() % 10);
     }
 
     private static JSONObject requireCloudResult(JSONObject response, String operation) throws IOException {
