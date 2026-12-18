@@ -2308,3 +2308,28 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 - A selecção do workflow foi corrigida para incluir `Lwc1/b`, a interface `Lad1/b` e todas as classes DEX que declaram implementar essa interface.
 - Próximo objectivo: identificar o writer concreto, formato, caminho de saída, callbacks de fecho e se o sink é usado pelo fluxo de exportação SD manual.
 - Não há ainda prova de MP4 integral nem de download automático após FCM. Baseline 0.6.0 e autenticação permanecem intactas.
+
+
+## 12.85 — identificação do sink VOD e expansão para os componentes de codificação (18-12-2026)
+
+### Resultado da auditoria anterior
+- Run `50396468650`: **success**; artefacto `17271255637`, `mc210-vod-record-writer-audit.zip`, descarregado e analisado.
+- A extracção passou a incluir a implementação concreta `Lwc1/b` e as classes que declaram implementar `Lad1/b`.
+- `Lwc1/a` instancia `Lwc1/b`, guarda-o através da interface `Lad1/b` e encaminha para ele os blocos `StreamMediaData` e frames de áudio convertidos para esse tipo.
+- `Lwc1/b.b(StreamMediaData)` encaminha os dados para três componentes: `Lcd1/g.s(...)`, `Lzc1/b.u(...)` e `Lzc1/e.y(...)`. A variante `c(StreamMediaData, boolean)` usa a mesma estrutura, chamando `Lzc1/e.z(...)` no terceiro ramo.
+- `Lwc1/b` também gere ciclo de vida, flush, destruição, estado de codificação e callbacks. Não contém chamadas directas a `FileOutputStream`, `RandomAccessFile`, `MediaStore` ou `MediaMuxer` nos métodos extraídos. Assim, **não é ainda o writer final**; é um coordenador/adaptador de processamento de media.
+- A evidência aponta agora para os componentes internos de codificação/muxing e respectivas dependências. A mera presença de bibliotecas nativas no APK não permite atribuir-lhes a escrita do ficheiro.
+
+### Auditoria de seguimento
+- O workflow foi alargado para percorrer os alvos de invocação directos de todas as classes-semente do sink, exportando todos os métodos das classes dependentes e um índice explícito das dependências.
+- Commit: `c88e71e1a45323d97367043227fa59ed1b7d0c82`.
+- Run: `50397438152`, estado **queued** no momento deste registo.
+- [Acompanhar a execução](https://github.com/sergilva/MC210-Alert-Research/actions/runs/50397438152).
+
+### Próximo critério de prova
+1. Localizar no grafo dependente chamadas concretas a APIs de ficheiro, MediaMuxer, MediaStore, ContentResolver ou JNI.
+2. Seguir os callbacks de início, flush, fim e erro até ao destino persistente.
+3. Distinguir o ficheiro de gravação de eventuais buffers, dumps de diagnóstico e transcodificações temporárias.
+4. Só depois seguir o chamador UI e confirmar se este caminho é o botão de exportação SD e se pode preservar o intervalo completo de um evento.
+
+A análise permanece estática; não foram feitos pedidos à câmara/cloud nem alterações à app. A baseline funcional MC210 Alert 0.6.0 e o fluxo de autenticação/notificações permanecem intactos.
