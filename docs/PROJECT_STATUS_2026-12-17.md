@@ -104,3 +104,19 @@
 - **Ainda por confirmar:** corpo do broker `Lnc1/b`, fonte e protocolo dos bytes, ramo de transporte seleccionado pela MC210, implementação exacta do sink/writer para o clip SD e path físico final.
 - Próxima auditoria: exportar integralmente `Lnc1/b` e as suas dependências de ligação, seguir os callbacks `Lpc1/h0` até à origem dos blocos, e seguir `Lwc1/b`/sink até ao resultado `Liy0/b` e path final. Comparar a selecção de motor com o modelo MC210, sem expor identificadores da câmara.
 - Análise estática apenas; não foram enviados pedidos à câmara/cloud. Baseline 0.6.0, autenticação e FCM permanecem inalterados.
+
+
+## 12.95 — auditoria do broker de ligação dos clips SD (18-12-2026)
+
+- Workflow `.github/workflows/mc210-sd-clip-connection-broker-audit.yml`.
+- Run `50403222817`, job `155510748459`: **success**.
+- Commit analisado: `3e39cc057c62dd7678db249f22e60620524e7d56`.
+- Artefacto ID `17274370746`, `mc210-sd-clip-connection-broker-audit.zip`; SHA-256 `5972bdd099714f0cdec911a1c6f7a435f4f9958a913aef204241d38b1f52138c`.
+- Resultado: 17 DEX / 819.073 métodos analisados, 67 classes-alvo, 1.407 métodos integrais, 30.752 callsites.
+- `Lnc1/b` é um gestor de sessões por identificador de câmara. Mantém um mapa de sessões `Loc1/a`, cria-as sob sincronização e executa cada sessão num `ExecutorService` com thread pool; `g(Lpc1/i0,Lpc1/h0)` cria/reutiliza a sessão e encaminha os parâmetros/callback; `a(Lpc1/i0)` actualiza uma sessão; `e(String)` remove e termina uma sessão.
+- `Lpc1/f0.b(Lpc1/a)` regista o callback do motor e, quando a ligação ainda não está activa, chama `Lnc1/b.g(pedido, callback)`. Assim, o motor de clip delega a fase de ligação numa sessão assíncrona.
+- `Lpc1/f0` recebe blocos binários no callback `Lpc1/f0$a.c(int,[B,boolean,long)`, encaminha-os para o motor e alimenta o demultiplexador TS. Após demultiplexação, `I(StreamMediaData)` encaminha áudio/vídeo para o sink `Lad1/b`.
+- O artefacto identifica `Loc1/a` como dependência directa de `Lnc1/b`, mas não exportou os seus corpos: o filtro de dependências seleccionou apenas cinco classes de media por palavras-chave e omitiu o broker concreto. Também não exportou o corpo de `Lnc1/a` (interface/callback de configuração).
+- Consequentemente, esta execução **não identifica ainda** o protocolo de rede, a obtenção de URL/relay, nem a origem dos bytes. A referência anterior a `STREAM_TYPE_DOWNLOAD_VOD` continua sem ligação demonstrada a este motor.
+- Próximo passo: extrair todos os métodos de `Loc1/a`, `Lnc1/a`, classes de callback e dependências directas de rede/transportes, seguindo a cadeia de `Callable.call()` até ao callback `Lpc1/h0` e à entrega dos blocos `byte[]`.
+- Análise estática; sem pedidos à câmara/cloud. Baseline 0.6.0 e autenticação/FCM não foram alterados.
