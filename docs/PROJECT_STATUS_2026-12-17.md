@@ -1634,3 +1634,23 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - A auditoria fecha a configuração estrutural do bootstrap e os headers/interceptors, mas não prova que o nosso cliente HTTP reproduza todos os valores dinâmicos do provider `lt/a`.
 - Não executar operações de subscrição, trial, associação ou eliminação. O próximo incremento deve ser uma sondagem estritamente read-only para resolver o URL CloudVideo e, após validação, consultar dispositivos/produtos/datas.
 - A presença da MC210 no catálogo REST AccountV2 continua confirmada; não demonstra entitlement CloudVideo. Não está provado que existam clips CloudVideo acessíveis nesta conta, nem a correlação entre FCM e UUID.
+
+
+## 12.63 — auditoria complementar do provider MERCUSYS e metadados de terminal (18-12-2026)
+
+- Run `50293047475`, commit `0d43c170ad36d076186d05ff8f16946c659a8af2`, conclusão `success`.
+- Artefacto ID `17223244895`, 9 335 875 bytes; SHA-256 ZIP `cc98c3bcc243894ad9fafe108514887d86b49f02e440187eb80e603c538578cf`; `testzip=None`.
+- Esta execução **inclui** o código integral das classes adicionais; a impressão inicial de ausência resultou de uma pesquisa demasiado restrita no relatório, não de falha de extracção.
+
+### Valores dinâmicos confirmados
+- `com.tplink.libtpnetwork.Utils.x.i()` devolve literalmente a string `"1"`. Isto fecha a origem de `terminalMeta` no cliente AccountV2; para o cliente IoT/CloudVideo, o provider deve ser seguido separadamente e não se deve inferir que todos os campos são iguais.
+- `Utils.x.j()` constrói `terminalName` a partir de `Build.MANUFACTURER` e `Build.MODEL`: se o modelo já começar pelo fabricante (comparação case-sensitive), devolve apenas o modelo; caso contrário, concatena fabricante, espaço e modelo.
+- `k0` é o provider de ambiente MERCUSYS. O construtor define a versão Android como `"Android " + Build.VERSION.RELEASE`, subscrição de mensagens `halo_new_firmware` e componentes a partir da lista `Ltd1/a.b`.
+- `k0.v(Context)` obtém um terminal ID persistido; se não existir, tenta um identificador do dispositivo e, em último caso, gera UUID e guarda-o. Não gerar nem fixar um terminal UUID no cliente próprio; deve ser persistido de forma estável e não exposto em logs.
+- `k0.r()` obtém o Firebase registration token, podendo iniciar a sua renovação quando o valor guardado está vazio. Esse token é distinto do token de sessão MERCUSYS e não deve ser confundido com Authorization.
+- `AppContext$CloudEnvironmentInitTask.run()` configura TLS pins e o bootstrap IoT. A criação dos pins e dos IDs de serviço padrão fica confirmada no código; a escolha do gateway AccountV2 produção/beta é feita por `k0.j()` e depende de `se1/a.a()`.
+- A classe `k0` contém constantes de configuração sensíveis do transporte. Os seus valores não são transcritos para a documentação nem para logs/artefactos destinados ao utilizador.
+
+### Ponto ainda em aberto
+- A execução actual não incluiu o código de `se1/a` nem o callsite que define a preferência de ambiente. Portanto, ainda não fica provado por esta auditoria qual ramo de `k0.j()` é escolhido em runtime, nem que o provider CloudVideo herda exactamente o mesmo perfil que o signer AccountV2.
+- Próximo passo: incluir `se1/a`, `se1/a$a`, o provider `k0` e os respectivos callsites de inicialização/preferência numa auditoria dedicada. Só depois ajustar o transporte IoT.
