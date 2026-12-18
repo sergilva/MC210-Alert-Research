@@ -2289,3 +2289,22 @@ Consultar o run 50392305489 até terminar. Se tiver sucesso, descarregar e anali
 - O workflow foi alargado para exportar também todos os métodos de `Lwc1/a`, `Lh71/a`, `Lh71/b` e `Lhd1/b`, classes directamente relacionadas com o helper de stream e os observadores instalados por S1/U1.
 - Esta auditoria continua a ser estática: não estabelece ainda se o ficheiro final é MP4, onde é guardado, se corresponde à exportação manual integral nem se pode ser iniciado automaticamente após FCM.
 - Baseline MC210 Alert 0.6.0, autenticação e encaminhamento das notificações permanecem sem alterações.
+
+
+## 12.84 — auditoria do helper de stream VOD e selecção do sink (18-12-2026)
+
+### Execução e evidência
+- Workflow `mc210-vod-record-writer-audit.yml`, run `50395775601`: **success**.
+- Artefacto `17269444640`, descarregado e analisado; 17 DEX e 819.073 métodos.
+- A classe `Lwc1/a` é criada pelo cliente `Ljd1/l0` e recebe o callback `Lyc1/b`.
+- `Lwc1/a.g(StreamMediaData)` encaminha cada bloco para `Lad1/b.b(StreamMediaData)`. O método `f(AudioFrame)` converte o frame para `StreamMediaData` e usa o mesmo sink.
+- `Lwc1/a` cria uma implementação concreta `Lwc1/b` e instala nela os callbacks/progress listener. Assim, `Lwc1/a` é um adaptador/gestor de sink; não é o writer final.
+- `Lh71/a` e `Lh71/b` são apenas adaptadores de callback para `recordStart()` e `recordStop()`, não gravadores.
+- A auditoria anterior exportava `Lwc1/a`, mas não o sink `Lwc1/b` nem as classes que implementam `Lad1/b`; por isso não podia revelar o destino dos bytes.
+
+### Seguimento
+- Commit: `602dc109093760db123f2cb7028b3f0d2c610699`.
+- Run: `50396468650` (em fila no momento do registo).
+- A selecção do workflow foi corrigida para incluir `Lwc1/b`, a interface `Lad1/b` e todas as classes DEX que declaram implementar essa interface.
+- Próximo objectivo: identificar o writer concreto, formato, caminho de saída, callbacks de fecho e se o sink é usado pelo fluxo de exportação SD manual.
+- Não há ainda prova de MP4 integral nem de download automático após FCM. Baseline 0.6.0 e autenticação permanecem intactas.
