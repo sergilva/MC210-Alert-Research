@@ -170,6 +170,17 @@ final class TPLinkCloudAuth {
         types.put("MER_CHIME");
         typedBody.put("deviceTypeList", types);
         diagnostic.put("cameraFamily", executeDeviceCatalogProbe(typedBody));
+
+        // Probe C: the concrete deviceType returned by the unfiltered cloud
+        // catalogue for the user's MC210. This tests the REST enum actually
+        // observed on the account, rather than assuming the SDK enum label.
+        JSONObject actualTypeBody = new JSONObject();
+        actualTypeBody.put("index", 0);
+        actualTypeBody.put("limit", 50);
+        org.json.JSONArray actualTypes = new org.json.JSONArray();
+        actualTypes.put("MER.IPCAMERA");
+        actualTypeBody.put("deviceTypeList", actualTypes);
+        diagnostic.put("actualDeviceType", executeDeviceCatalogProbe(actualTypeBody));
         return diagnostic;
     }
 
