@@ -159,45 +159,158 @@ jobs:
           from pathlib import Path
           import json
 
-          def methods(o):
-              return [x for x in dir(o) if not x.startswith("_")]
+          TARGETS = {
+              "Lcom/tplink/iot/cloud/api/CloudVideoApi;",
+              "Lcom/tplink/libiotcloud/api/CloudVideoApiV2;",
+          }
 
-          def value(v, depth=0):
-              if depth > 8: return "<depth>"
-              if v is None or isinstance(v,(str,int,float,bool)): return v
-              if isinstance(v,(list,tuple)): return [value(x,depth+1) for x in v]
-              for name in ("get_annotations","get_annotation_set_ref_item","get_annotation_set_ref_items","get_annotation_off_item","get_annotations_off","get_annotation_set_off","get_annotation_off"):
-                  if hasattr(v,name):
-                      try:
-                          x=getattr(v,name)()
-                          if x is not v: return {name:value(x,depth+1)}
-                      except Exception: pass
-              if hasattr(v,"get_raw"):
-                  try: return {"type":type(v).__name__,"raw":bytes(v.get_raw()).hex()}
-                  except Exception: pass
-              return {"type":type(v).__name__,"methods":methods(v),"repr":repr(v)[:400]}
+          def public_methods(obj):
+              return [n for n in dir(obj) if not n.startswith("_")]
 
-          targets={"Lcom/tplink/iot/cloud/api/CloudVideoApi;","Lcom/tplink/libiotcloud/api/CloudVideoApiV2;"}
-          out=[]
+          def safe_call(obj, name):
+              try:
+                  member = getattr(obj, name)
+                  return member() if callable(member) else member
+              except Exception as exc:
+                  return {"error": type(exc).__name__ + ": " + str(exc)}
+
+          def decode_annotation(dex, annotation):
+              result = {
+                  "type": dex.get_cm_type(annotation.get_type_idx()),
+                  "elements": {},
+              }
+              for element in annotation.get_elements():
+                  key = dex.get_cm_string(element.name_idx)
+                  encoded = element.get_value()
+                  try:
+                      result["elements"][key] = encoded.get_value()
+                  except Exception:
+                      result["elements"][key] = {
+                          "encoded_type": type(encoded).__name__,
+                          "repr": repr(encoded)[:500],
+                      }
+              return result
+
+          def decode_annotation_set(dex, set_offset):
+              if not set_offset:
+                  return []
+              annotation_set = dex.CM.get_obj_by_offset(set_offset)
+              decoded = []
+              for off_item in annotation_set.get_annotation_off_item():
+                  annotation = off_item.get_annotation_item().get_annotation()
+                  decoded.append(decode_annotation(dex, annotation))
+              return decoded
+
+          output = []
+          errors = []
           for dex_path in sorted(Path(".").glob("classes*.dex")):
-              dex=DEX(dex_path.read_bytes())
-              for directory in dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM):
-                  for pa in directory.get_parameter_annotations():
-                      mid=pa.get_method_idx()
-                      method=dex.get_cm_method(mid)
-                      if method.get_class_name() not in targets: continue
-                      off=pa.get_annotations_off()
-                      obj=dex.CM.get_obj_by_offset(off)
-                      out.append({
-                        "dex":dex_path.name,"class":method.get_class_name(),
-                        "name":method.get_name(),"descriptor":method.get_descriptor(),
-                        "parameter_annotation_offset":off,
-                        "ref_list_type":type(obj).__name__,"ref_list_methods":methods(obj),
-                        "ref_list_value":value(obj),
-                        "raw_parameter_annotation":value(pa)
-                      })
-          Path("output/decoded-parameter-annotation-refs.json").write_text(json.dumps(out,indent=2,default=str),encoding="utf-8")
-          print("Decoded parameter annotation reference lists:",len(out))
+              dex = DEX(dex_path.read_bytes())
+
+              # DEX.get_cm_method(idx) returns a list in Androguard 4.1.3.
+              # Build the index from EncodedMethod objects, which retain their
+              # owning class through the enclosing ClassDefItem.
+              method_by_idx = {}
+              for class_def in dex.get_classes():
+                  class_name = class_def.get_name()
+                  if class_name not in TARGETS:
+                      continue
+                  for encoded_method in class_def.get_methods():
+                      method_by_idx[encoded_method.get_method_idx()] = {
+                          "class": class_name,
+                          "name": encoded_method.get_name(),
+                          "descriptor": encoded_method.get_descriptor(),
+                      }
+
+              directories = dex.map_list.get_item_type(TypeMapItem.ANNOTATIONS_DIRECTORY_ITEM)
+              for directory in directories:
+                  for parameter_entry in directory.get_parameter_annotations():
+                      method_idx = parameter_entry.get_method_idx()
+                      method_info = method_by_idx.get(method_idx)
+                      if method_info is None:
+                          continue
+
+                      offset = parameter_entry.get_annotations_off()
+                      record = {
+                          "dex": dex_path.name,
+                          **method_info,
+                          "method_idx": method_idx,
+                          "parameter_annotation_offset": offset,
+                          "parameters": [],
+                          "ref_list_type": None,
+                          "ref_list_methods": [],
+                          "ref_list_raw_hex": None,
+                      }
+                      try:
+                          ref_list = dex.CM.get_obj_by_offset(offset)
+                          record["ref_list_type"] = type(ref_list).__name__
+                          record["ref_list_methods"] = public_methods(ref_list)
+                          try:
+                              record["ref_list_raw_hex"] = bytes(ref_list.get_raw()).hex()
+                          except Exception:
+                              pass
+
+                          # In DEX, AnnotationSetRefList contains one reference
+                          # per method parameter. Decode each referenced set.
+                          ref_items = None
+                          for accessor in (
+                              "get_list",
+                              "get_annotation_set_ref_item",
+                              "get_annotation_set_ref_items",
+                              "get_items",
+                          ):
+                              if hasattr(ref_list, accessor):
+                                  candidate = safe_call(ref_list, accessor)
+                                  if isinstance(candidate, list):
+                                      ref_items = candidate
+                                      record["ref_list_accessor"] = accessor
+                                      break
+
+                          if ref_items is None:
+                              record["decode_note"] = (
+                                  "Reference-list object inspected, but no known "
+                                  "list accessor returned a Python list."
+                              )
+                          else:
+                              for parameter_index, ref_item in enumerate(ref_items):
+                                  item_record = {
+                                      "parameter_index": parameter_index,
+                                      "item_type": type(ref_item).__name__,
+                                      "item_methods": public_methods(ref_item),
+                                  }
+                                  set_offset = None
+                                  for accessor in (
+                                      "get_annotations_off",
+                                      "get_annotation_set_off",
+                                      "get_annotations_offset",
+                                  ):
+                                      if hasattr(ref_item, accessor):
+                                          candidate = safe_call(ref_item, accessor)
+                                          if isinstance(candidate, int):
+                                              set_offset = candidate
+                                              item_record["set_offset_accessor"] = accessor
+                                              break
+                                  item_record["annotation_set_offset"] = set_offset
+                                  if set_offset:
+                                      item_record["annotations"] = decode_annotation_set(dex, set_offset)
+                                  else:
+                                      item_record["annotations"] = []
+                                  record["parameters"].append(item_record)
+                      except Exception as exc:
+                          record["decode_error"] = type(exc).__name__ + ": " + str(exc)
+                          errors.append({
+                              "dex": dex_path.name,
+                              "method": method_info,
+                              "error": record["decode_error"],
+                          })
+                      output.append(record)
+
+          Path("output/decoded-parameter-annotation-refs.json").write_text(
+              json.dumps({"entries": output, "errors": errors}, indent=2, ensure_ascii=False, default=str),
+              encoding="utf-8",
+          )
+          print("Decoded parameter annotation entries:", len(output))
+          print("Entries with decoding errors:", len(errors))
+          print("Entries with parameter slots:", sum(len(x.get("parameters", [])) for x in output))
           PY
       - uses: actions/upload-artifact@v4
         with:
