@@ -1490,3 +1490,27 @@ A auditoria Smali do APKM (artefacto da auditoria CloudVideo, run `50281651163`)
 - O caminho de calendário usa datas formatadas no timezone da view model e `source="1"`; não assumir que esse formato é intercambiável com o DTO de timestamps.
 - Estes parâmetros permitem preparar uma sondagem read-only fiel ao cliente oficial, mas não demonstram que a MC210 tenha entitlement ou clips disponíveis.
 - Próximo passo técnico: recuperar o preenchimento integral do `Filter`, a resolução concreta de `AppUrlRepository.K()` e os headers/interceptors do cliente CloudVideo; depois executar primeiro uma consulta read-only de dispositivos/actividades no Pixel, sem qualquer operação que altere subscrições ou dados.
+
+
+## 12.57 — resolução autónoma do URL CloudVideo MERCUSYS (2026-12-18)
+
+### Cadeia observada em AppUrlRepository
+- `AppUrlRepository.z()` usa o URL CloudVideo em cache quando existe; caso contrário chama `K()`.
+- `K()` aguarda uma emissão do subject interno e, se necessário, executa a sequência `C()`.
+- `C()` verifica se o URL está vazio; quando está, chama `D()`.
+- `D()` invoca a interface antiga `CloudVideoApi.getTapoCareUrlSecondary(url, clientType)` com `clientType="app_mercusys,web_mercusys"`.
+- O endpoint é GET `/v2/service/url/secondary`.
+- A resposta é percorrida por `I(List<TapoCareUrlResult>)`:
+  - quando `clientType="app_mercusys"`, guarda `getUrl()` no campo de URL CloudVideo e na preferência local;
+  - quando `clientType="web_mercusys"`, guarda `getRegion()` no campo de região.
+- O método `A()` usa o URL em cache/preferência quando disponível; caso contrário desencadeia a resolução. `z()` garante que o URL foi resolvido antes de devolver o resultado.
+
+### Consequência técnica
+- A base URL CloudVideo é obtida por uma resolução de serviço própria, distinta do `appServerUrlV2` da sessão AccountV2.
+- A implementação autónoma terá de reproduzir esta resolução read-only, incluindo o contexto HTTP/headers da interface `CloudVideoApi`, antes de chamar `CloudVideoApiV2`.
+- O parâmetro `clientType` é uma lista de dois valores separada por vírgula; a resposta contém entradas distintas para aplicação e web. Não assumir que a região `eu-west-1` devolvida pelo catálogo de dispositivos seja o host CloudVideo.
+- Não foi ainda executada esta chamada no Pixel. O endpoint e o fluxo estão confirmados estaticamente; a aceitação pela conta e o URL efectivamente devolvido permanecem por validar.
+
+### Próximo passo
+- Auditar o cliente HTTP da interface antiga `CloudVideoApi` e a construção dos seus headers, porque é esse cliente que resolve o URL secundário.
+- Em seguida, implementar uma consulta read-only que obtenha o URL CloudVideo e apresente apenas host/região sanitizados. Só depois testar `getCloudVideoDevices` e listagem de actividades; não executar operações de subscrição ou mutação.
