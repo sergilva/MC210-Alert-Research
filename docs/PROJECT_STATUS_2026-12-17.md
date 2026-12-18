@@ -400,3 +400,38 @@
 - Run: `50410296587`, estado **queued**.
 - A auditoria exportará os métodos do implementador concreto `Lcb1/v1$a`, o conversor `MediaDeviceAPI.createTpMediaDevice`, o DTO `MediaDevice`, as escritas do campo `PlayBackControlViewModel.w5` e a construção do mapa `SnapshotBean.s`.
 - Objectivo: fechar a proveniência do indicador de capacidade e determinar a semântica real do indicador do clip. Análise estática apenas; sem pedidos à câmara/cloud.
+
+
+## 13.05 — proveniência do DTO, flags de playback e mapa de eventos (18-12-2026)
+
+### Execução e artefacto
+- Workflow: `.github/workflows/mc210-sd-clip-dualshot-source-audit.yml`.
+- Run `50410296587`: **success**; job `155534744203`.
+- Commit analisado: `f55cf5d04a608a7b1709dd8a216fe0271837234e`.
+- Artefacto ID `17275928304`, `mc210-sd-clip-dualshot-source-audit.zip`; SHA-256 `8149ecefa02bf30130cb721fc941244248e16a0857e2146f78eda76313d4ca61`.
+- Análise estática dos 17 DEX; sem pedidos à câmara/cloud.
+
+### Proveniência do registo DualShot
+- `Lcb1/v1$a.d(deviceId)` consulta directamente `TPStreamConnectionManager.a(deviceId)` e devolve o `TPMediaDevice` registado.
+- `MediaDeviceAPI.realRefreshDeviceList(List, callback)` recebe uma lista de DTOs `MediaDevice`, converte cada elemento através de `createTpMediaDevice(MediaDevice)` e entrega os beans convertidos a `MediaDeviceListRepository.refreshDeviceList(...)`.
+- `createTpMediaDevice` copia explicitamente `MediaDevice.isDualShotCamera()` para `TPMediaDevice.setDualShotCamera(...)`, juntamente com as restantes capacidades do DTO.
+- A cadeia de conversão e consulta do selector está fechada. **Continua por identificar quem fornece a lista original de DTOs e qual o valor concreto do campo para a MC210 Hall.** Não inferir o motor a partir do modelo comercial.
+
+### Semântica de PlayBackControlViewModel.w5
+- O construtor inicializa `w5` através de `jt0/a.e(context)`; o método `A6()` limita-se a devolver o campo.
+- Existe um setter `W8(boolean)`. Os únicos callers encontrados nesta auditoria são `TapoPadPlaybackAndDownloadActivity.dc()` e `PlaybackBabyCamActivity.kd()`.
+- Ambos calculam o valor a partir de duas verificações sobre strings de identificação/modelo, através de `x81/a.o(...)` e `x81/a.n(...)`; a lógica interna desses helpers ainda não foi exportada. Logo, o valor não pode ser interpretado como uma leitura directa do registo `TPMediaDevice.isDualShotCamera()`.
+- O construtor inicial e os dois callers do setter constituem fontes distintas de atribuição; a semântica de `jt0/a.e` e dos helpers `x81/a` permanece por fechar.
+
+### Semântica e população de SnapshotBean.s
+- O construtor completo de `SnapshotBean` recebe o mapa como argumento e atribui-o ao campo `s`.
+- `SnapshotBean.z(Map)` normaliza os valores de `ChnEvent` em entradas `ChnEventBean`, guardando hora de início, informação de eventos e identificador do ficheiro.
+- `SnapshotBean.D(channel,eventValue)` actualiza uma entrada do mapa; `E(Map)` substitui directamente o mapa; `w()` apenas testa se o mapa é não nulo.
+- A auditoria confirma que `SnapshotBean.w()` é um indicador estrutural de existência de dados de eventos/canais. Não é equivalente, por definição, ao campo DualShot do dispositivo.
+- A origem dos dados que chegam ao construtor/`z(Map)`, e a razão funcional para o mapa ser usado como flag no `WifiCameraParam` do pedido de clip, ainda carecem de seguimento.
+
+### Conclusão e próxima auditoria
+- **Fechado:** DTO `MediaDevice` → `TPMediaDevice` → provider `Lcb1/v1$a` → consulta de capacidade pelo selector.
+- **Não fechado:** origem da lista de DTOs; valor runtime da capacidade para a MC210; semântica dos helpers `jt0/a.e` e `x81/a.o/n`; origem do mapa de eventos e ligação funcional ao selector.
+- Próximo passo: auditar os callers de `MediaDeviceAPI.refreshDeviceList/loadDeviceIntoSDK`, o produtor da lista de `MediaDevice`, os corpos de `jt0/a.e` e `x81/a.o/n`, e os callers de `SnapshotBean.z/constructors` que recebem eventos de playback SD. Em paralelo, procurar um método seguro de observar os flags reais da MC210 sem expor identificadores nem alterar a configuração.
+- Baseline 0.6.0, autenticação, token cifrado e FCM permanecem inalterados. Nenhuma operação mutável CloudVideo foi executada.
