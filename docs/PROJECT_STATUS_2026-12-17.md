@@ -668,3 +668,36 @@
 - Seguir o destino real do PendingIntent e os respectivos consumidores até ao pedido de lista/consulta de eventos SD.
 - Se o PendingIntent oficial só abrir o feed, implementar a navegação através de APIs internas suportadas pela app apenas após identificar os parâmetros e o contrato; não fabricar extras nem escolher a gravação apenas por proximidade temporal sem validar dispositivo e evento.
 - Manter o gate de segurança de `tool_clip` limitado ao leitor de evento. Registar o ecrã activo e o resultado de cada etapa, sem recolher credenciais ou identificadores sensíveis.
+
+
+## 13.16 — primeira descoberta da rota interna de notificação para reprodução SD (20-12-2026)
+
+### Auditoria concluída
+- Workflow: `.github/workflows/mc210-notification-to-playback-entry-audit.yml`.
+- Run `50691715326`: **success**; job `156420318055`.
+- Artefacto ID `17392856938`, `mc210-notification-to-playback-entry-audit.zip`; SHA-256 `767dba1c0786834fb0987f61a2b82fdc2d178ca41fd645b81b6e1b701f1134f7`.
+- Foram extraídos os contextos smali do APKM oficial 2.4.931 e a declaração de Activities do manifesto.
+
+### Descobertas confirmadas
+- O código FCM em `TapoFirebaseMessagingService` constrói um Intent para a notificação de evento com extras provenientes de `CloudMessageBean`, incluindo `time`, `deviceId`, `uuid` e `hasCloudVideo`; também surgem `msgId` e outros campos noutros ramos de notificação.
+- O Intent é encapsulado num `PendingIntent.getActivity(...)` e associado à notificação com `setContentIntent(...)`. A implementação actual da MC210 Alert recebe este PendingIntent, mas não lê nem reutiliza os extras.
+- O manifesto declara `com.tplink.iot.view.notification.NotificationClickHandleEventActivity` como Activity.
+- Em `NotificationUtils` foi localizada uma via de tratamento de clique de notificação que:
+  - distingue câmaras que não suportam reprodução SD e as encaminha para live view;
+  - reconhece `DetectEventState`;
+  - usa `NotificationMsgAttachmentBean.getChnId()`;
+  - contém os extras `EXTRA_KEY_IS_SD_PLAYBACK`, `EXTRA_KEY_DEVICE_ID` e `record_time`;
+  - regista explicitamente o fluxo de tratamento em `NotificationClickHandleEventActivity`.
+- Esta é a primeira evidência estática directa de que a MERCUSYS possui um caminho de navegação de notificação para playback SD, em vez de depender sempre do feed live.
+
+### Limites da evidência
+- Os contextos exportados não fecham ainda a Activity exacta que recebe o PendingIntent FCM de deteção, nem a transformação entre `CloudMessageBean`, `NotificationMsgAttachmentBean`, `DetectEventState` e os argumentos da navegação.
+- A presença de `uuid` no Intent FCM não prova que seja o identificador do clip SD; pode pertencer a outro subsistema.
+- Não se deve fabricar um Intent nem copiar extras por tentativa. É necessário identificar o contrato completo e a origem dos dados de evento/attachment.
+- Nenhuma alteração da app foi feita com base nesta pista; nenhum pedido à câmara/cloud foi executado.
+
+### Auditoria de seguimento
+- Criado workflow `.github/workflows/mc210-notification-playback-route-deep-audit.yml`.
+- Commit do workflow: `b54442f61272d05f7e710212c717793c2978f397`.
+- O workflow extrai os métodos integrais relevantes de `TapoFirebaseMessagingService`, `NotificationUtils` e `NotificationClickHandleEventActivity`, incluindo classes internas, e a declaração da Activity no manifesto.
+- Próximo passo: analisar o artefacto desta execução, reconstruir o encadeamento FCM → Intent → Activity → lookup de evento SD → abertura do leitor. Só depois implementar a rota exacta na MC210 Alert, mantendo o gate de `tool_clip` e a observação read-only de `DCIM/Halo/`.
