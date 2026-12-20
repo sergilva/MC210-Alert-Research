@@ -707,3 +707,32 @@
 - A leitura do contexto smali de `TapoFirebaseMessagingService` confirma que o PendingIntent de notificação FCM de evento é construído explicitamente para `com.tplink.iot.view.notification.NotificationClickActivity`, não directamente para `NotificationClickHandleEventActivity`.
 - A Activity `NotificationClickHandleEventActivity` aparece como parte do encaminhamento interno especializado em notificações de câmara, mas ainda não está provado se é iniciada directamente por `NotificationClickActivity`, por um router intermédio ou apenas em determinados tipos de evento.
 - Assim, o destino inicial real do PendingIntent é agora conhecido; falta seguir o consumidor dos extras na `NotificationClickActivity` até à navegação SD. A auditoria focada deve incluir também essa classe e o modelo `CloudMessageBean`.
+
+
+## 13.17 — auditoria aprofundada do construtor de Intent de notificação (20-12-2026)
+
+### Auditoria concluída
+- Workflow: `.github/workflows/mc210-notification-playback-route-deep-audit.yml`.
+- Run `50693078210`: **success**; job `156424575858`.
+- Artefacto ID `17393117668`, `mc210-notification-playback-route-deep-audit.zip`.
+- SHA-256 do artefacto: `32e0b8a6fa409e81089b1df5d3d7a256bc62596f8d206274c51dd9e957de9b98`.
+- O artefacto contém os métodos integrais relevantes de `TapoFirebaseMessagingService`, `NotificationUtils` e `NotificationClickHandleEventActivity`, incluindo classes internas.
+
+### Nova ligação encontrada
+- No caminho em que a app está em primeiro plano, o callback de clique de notificação em `TapoFirebaseMessagingService` chama `com.tplink.iot.view.notification.a2.b(Activity, CloudMessageBean)` para obter o Intent de destino.
+- Se o método devolver Intent, a app inicia-o com `Activity.startActivity(intent)`; se devolver null, não inicia navegação.
+- Isto identifica o construtor central do Intent, ainda não exportado na auditoria anterior.
+- O método recebe o DTO integral `CloudMessageBean`; portanto, a navegação não depende apenas do texto/título da notificação, mas de dados estruturados da mensagem.
+- A classe `NotificationClickHandleEventActivity` continua a conter a lógica de encaminhamento especializado de notificações de câmara, incluindo o caminho SD identificado na secção 13.16.
+
+### Limitações
+- O artefacto não contém o ficheiro smali de `a2` nem a classe `NotificationClickActivity`; a tentativa de exportação por nomes directos não as capturou.
+- Ainda não está fechado o conteúdo de `a2.b`, o ramo de notificação em background, nem o encadeamento entre `NotificationClickActivity` e `NotificationClickHandleEventActivity`.
+- Não implementar navegação por tentativa nem assumir que os campos FCM `time`, `deviceId`, `uuid` são suficientes para reproduzir o contrato de navegação SD.
+
+### Auditoria seguinte
+- Criado workflow `.github/workflows/mc210-notification-intent-builder-audit.yml`.
+- Commit `28f40f4c238f6f1a112f9657db8d2405060aa6d6`.
+- Run `50693905738` foi criado e estava `queued` na última consulta.
+- Objectivo: localizar por referência de classe e callsites o construtor `a2.b`, a Activity `NotificationClickActivity`, o DTO `CloudMessageBean` e as ligações a `NotificationClickHandleEventActivity`; extrair métodos integrais e a declaração relevante do manifesto.
+- Próximo passo: analisar esse artefacto; reconstruir separadamente os ramos app foreground/background e só então alterar o PendingIntent ou a navegação da MC210 Alert.
