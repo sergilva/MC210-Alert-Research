@@ -1,0 +1,88 @@
+name: MC210 notification intent builder and click router audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-intent-builder-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Decode verified MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Extract builder, click router and payload contract
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          needles=[
+            "Lcom/tplink/iot/view/notification/a2;->b(",
+            "Lcom/tplink/iot/view/notification/NotificationClickActivity;",
+            "Lcom/tplink/libtpnetwork_tapo/firebase/model/CloudMessageBean;",
+            "NotificationClickHandleEventActivity",
+            "EXTRA_KEY_IS_SD_PLAYBACK","EXTRA_KEY_DEVICE_ID","record_time",
+            "DetectEventState","NotificationMsgAttachmentBean","getChnId",
+            "getTimestamp","getUuid","getDeviceId","getMessageId"
+          ]
+          hits=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            found=[n for n in needles if n in s]
+            if found:
+              hits.append({"file":str(p.relative_to(root)),"needles":found,"text":s})
+          # Exact files for the obfuscated intent builder and payload model.
+          wanted=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            if ".class " not in s: continue
+            if ("Lcom/tplink/iot/view/notification/a2;" in s.splitlines()[0] or
+                ".class " in s.splitlines()[0] and "NotificationClickActivity" in s.splitlines()[0] or
+                ".class " in s.splitlines()[0] and "CloudMessageBean" in s.splitlines()[0]):
+              wanted.append(p)
+          # Export all classes with exact references plus full method bodies around builder/click calls.
+          report=[]
+          for p in hits:
+            lines=p["text"].splitlines(); methods=[]
+            for i,line in enumerate(lines):
+              if line.startswith(".method "):
+                j=i+1
+                while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+                body="\n".join(lines[i:min(j+1,len(lines))])
+                if any(n in body for n in needles):
+                  methods.append({"start_line":i+1,"end_line":min(j+1,len(lines)),"signature":line,"body":body})
+            report.append({"file":p["file"],"needles":p["needles"],"methods":methods})
+            (out/Path(p["file"]).name).write_text(p["text"])
+          for p in wanted:
+            if p.name not in [Path(x["file"]).name for x in hits]:
+              s=p.read_text(errors="replace")
+              (out/p.name).write_text(s)
+          (out/"intent-builder-callgraph.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          manifest=(root/"AndroidManifest.xml").read_text(errors="replace")
+          (out/"manifest-notification-activities.txt").write_text("\n".join(
+            x for x in manifest.splitlines() if "NotificationClick" in x or "notification" in x.lower()))
+          print("Classes containing relevant references:",len(hits))
+          for x in report: print(x["file"],"methods",len(x["methods"]),"refs",",".join(x["needles"]))
+          print("Exact target classes:",[str(p.relative_to(root)) for p in wanted])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-intent-builder-audit
+          path: audit-out/
+          if-no-files-found: error
+          retention-days: 14
