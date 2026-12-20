@@ -1,4 +1,5 @@
 name: MC210 notification SD playback timing and fallback audit
+# Follow-up: include the per-device threshold and SD-status callback route.
 on:
   push:
     paths:
