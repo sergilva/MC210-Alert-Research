@@ -820,3 +820,10 @@
 - Commit: `6d7b7bcbebcc630087ddb0e5737353f47289d8d5`.
 - Objectivo: determinar o valor/origem de `sdCardPlaybackLimitTime`, a condição `NotificationUtils.a3` e o comportamento dos callbacks da consulta SD, incluindo o destino final.
 - Na última consulta ainda não existia uma execução GitHub Actions associada ao commit; o workflow está presente na branch, mas não há resultados desta auditoria.
+
+
+
+### Precisão sobre as duas Activities de clique
+- A Activity `com.tplink.mercusys.component.notification.view.NotificationClickActivity` existe no APK e tem um parser próprio de `NotificationMessageBean`; a auditoria não encontrou referência directa a esta classe nos callsites FCM `setContentIntent` analisados.
+- O construtor de notificações FCM de eventos de câmara exportado em `TapoFirebaseMessagingService` cria explicitamente o PendingIntent para `com.tplink.iot.view.notification.NotificationClickActivity`, com extras `msgType`, `msgId`, `time`, `deviceId`, `uuid` e `hasCloudVideo`.
+- Para o fluxo de deteção MC210, a rota que está efectivamente sustentada pela evidência estática é, portanto: FCM PendingIntent → `com.tplink.iot.view.notification.NotificationClickActivity` → `a2.b` → `NotificationClickHandleEventActivity` → política `Md/qe`. A Activity do componente MERCUSYS não deve ser escolhida como destino alternativo sem nova evidência.
