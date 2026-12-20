@@ -1,0 +1,85 @@
+name: MC210 notification SD playback timing and fallback audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-sd-playback-timing-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Decode verified MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Extract timing policy, SD status callbacks and official launch route
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          targets=[
+            "Lll/a0;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$x;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$y;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$z;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$u;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$v;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$o;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$p;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$q;",
+            "Lcom/tplink/iot/Utils/NotificationUtils;",
+            "Lcom/tplink/iot/view/notification/a2;",
+            "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;"
+          ]
+          terms=[
+            "l0(Ljava/lang/String;)I","sdCardPlaybackLimitTime",
+            "qe(Lcom/tplink/libbasenetwork/base/BaseALIoTDevice;",
+            "Md(Lcom/tplink/libbasenetwork/base/BaseALIoTDevice;",
+            "CAMERA_MOTION","CAMERA_PERSON_DETECTED","PERSON_DETECTED",
+            "EXTRA_KEY_IS_SD_PLAYBACK","record_time","CamRouterUtil",
+            "getSdCardStatus","getSDCardStatus","fcm_event_time",
+            "fcm_has_cloud_video","NotificationClickHandleEventActivity",
+            "startActivity","bf(Ljava/lang/String;)V"
+          ]
+          files=[]; methods=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            first=s.splitlines()[0] if s.splitlines() else ""
+            exact=any(t in first for t in targets)
+            hits=[t for t in terms if t in s]
+            if not exact and not hits: continue
+            rel=str(p.relative_to(root)); files.append({"file":rel,"exact_target":exact,"hits":hits})
+            (out/(p.stem+"-"+str(len(files))+".smali")).write_text(s)
+            lines=s.splitlines()
+            for i,line in enumerate(lines):
+              if not line.startswith(".method "): continue
+              j=i+1
+              while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+              body="\n".join(lines[i:min(j+1,len(lines))])
+              if any(t in body for t in terms):
+                methods.append({"file":rel,"start_line":i+1,"end_line":min(j+1,len(lines)),"signature":line,"body":body})
+          (out/"sd-playback-timing-callgraph.json").write_text(json.dumps({"files":files,"methods":methods},ensure_ascii=False,indent=2))
+          print("Exported files:",len(files),"methods:",len(methods))
+          for x in files: print(x["file"],"exact=",x["exact_target"],"hits=",",".join(x["hits"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-sd-playback-timing-audit
+          path: audit-out/
+          if-no-files-found: error
+          retention-days: 14
