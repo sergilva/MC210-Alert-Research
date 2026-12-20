@@ -600,3 +600,24 @@
 - A sequência actual só procura `tool_clip` depois de receber eventos de Acessibilidade da MERCUSYS e enquanto existe um evento pendente. Se o Android bloquear o PendingIntent ou se o leitor não expuser os IDs esperados, o clique não acontece.
 - A próxima validação deve distinguir, através de logs, a tentativa de lançamento, a recepção de eventos de janela MERCUSYS, a detecção do leitor de evento, a localização do botão e o resultado de `ACTION_CLICK`.
 - Não declarar exportação bem-sucedida sem novo ficheiro observado em `DCIM/Halo/` e validação independente do vídeo.
+
+
+## 13.13 — build e artefacto Release 0.11.2 (20-12-2026)
+
+### Correcções de compilação
+- Os três builds iniciais da alteração 0.11.2 falharam em compilação Java (assembleDebug): primeiro por referência a initialScan não estática a partir de contexto estático; depois por inicialização de scanRunnable antes da atribuição do contexto app.
+- Correcções: initialScan passou a static volatile; scanRunnable passou a ser inicializado no construtor depois de app = context.getApplicationContext().
+- Runs de validação: 50683618013 (commit bd00859fe9a48a76ce5887d01c29218843cf03f1) e 50683634273 (commit 20e64ece13bb2f9d0ed28ba657df9d21360759c0), ambos success. O segundo é o build mais recente da branch.
+
+### Artefactos e validação
+- Run final: 50683634273; job 156394652574, todas as etapas concluídas com sucesso, incluindo Build debug APK, Prepare release signing key, Build signed release APK e upload.
+- Artefactos: Debug ID 17388863798; Release assinado ID 17388877639 (não expirados; expiração indicada pelo GitHub: 20-03-2027).
+- APK Release: app-release.apk, 42.100 bytes; SHA-256 735ad3aa0189666b20dd057965aae5d49a403571f22d45fd6aa7dbb7a32b2c3a.
+- O ZIP do artefacto foi descarregado e extraído; o APK contém DEX com as classes MercusysDownloadAutomationService, MercusysMediaImporter e MercusysNotificationListener, a identificação com.mercusys.halo:id/tool_clip e a lógica de observação de DCIM/Halo/.
+- O Gradle da branch confirma versionCode=13 e versionName=0.11.2. O manifesto fonte mantém o serviço de Acessibilidade, o listener de notificações e as permissões de leitura de vídeo.
+- Revisão do código fonte de MercusysMediaImporter: observação exclusivamente de leitura; não cria, copia, move, renomeia, elimina nem republica ficheiros. Não existe destino de escrita DCIM/MC210/ no fluxo actual.
+
+### Estado
+- 0.11.2 compilada e artefacto Release assinado produzido pelo workflow. A validação estática do artefacto e do código fonte foi concluída; não substitui verificação de instalação/assinatura no Pixel nem o teste end-to-end.
+- O utilizador deve instalar por cima da versão existente, sem desinstalar nem limpar dados, para preservar sessão e preferências. Se o Android indicar conflito de assinatura, parar e reportar a mensagem exacta.
+- Teste seguinte no Pixel: confirmar que a versão apresentada é 0.11.2; confirmar Acessibilidade activa e acesso a vídeos autorizado; gerar uma detecção e observar separadamente abertura da MERCUSYS, eventos de Acessibilidade, detecção e clique em tool_clip, e novo MP4 em DCIM/Halo/. A app apenas observa a exportação oficial; não cria cópias.
