@@ -864,3 +864,10 @@
 - Auditar `z81/f.b()` e os respectivos dados de entrada para fechar a condição `a3`, sem expor identificadores da câmara.
 - Depois, decidir se a estratégia mais segura é aguardar além do limite máximo conhecido e deixar a MERCUSYS aplicar a sua própria lógica, ou se existe uma rota oficial que consulta directamente o estado do evento.
 - Qualquer alteração deve manter o gate de leitor SD, o clique exclusivo em `tool_clip` e a confirmação de novo MP4 em `DCIM/Halo/`.
+
+
+### Auditoria complementar da condição de hub
+- Workflow criado: `.github/workflows/mc210-notification-hub-gate-audit.yml`.
+- Commit: `d4965552f2624f874cee72156174def2e5875ddf`.
+- Run `50697330071`, job `156438056406`: **in_progress** na etapa de checkout, sem resultados técnicos ainda.
+- Objectivo: exportar `z81/f`, os seus chamadores e a lógica que determina se `agentHubId` activa a excepção de live view; confirmar também a origem dos campos de hub/extData no caminho FCM.
