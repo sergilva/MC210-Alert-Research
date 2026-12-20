@@ -1,0 +1,72 @@
+name: MC210 notification to playback entry audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-to-playback-entry-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install tools and verify APKM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          test -n "$APKM"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Trace notification construction, PendingIntent and playback destinations
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          needles=(
+            "setContentIntent(","addAction(","PendingIntent;->getActivity(",
+            "PendingIntent;->getBroadcast(","PendingIntent;->getActivities(",
+            "setClass(","setClassName(","setComponent(","setAction(",
+            "putExtra(","putExtras(","NotificationClickActivity",
+            "NotificationClickHandleEventActivity","PlaybackBabyCamActivity",
+            "TapoPlaybackAndDownloadActivity","VideoPlayV3Activity",
+            "CAMERA_MOTION","CAMERA_PERSON_DETECTED","fcm_event_time",
+            "fcm_device_id","relatedEventId","recordIndex","fileId"
+          )
+          selected=[]; summaries=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            if not any(n in s for n in needles): continue
+            rel=str(p.relative_to(root))
+            lines=s.splitlines()
+            relevant=[]
+            for i,line in enumerate(lines):
+              if any(n in line for n in needles):
+                relevant.append({"line":i+1,"context":"\\n".join(lines[max(0,i-24):min(len(lines),i+48)])})
+            if relevant:
+              selected.append({"file":rel,"hits":len(relevant),"contexts":relevant})
+              summaries.append(f"{rel}: {len(relevant)}")
+          (out/"notification-entry-contexts.json").write_text(json.dumps(selected,ensure_ascii=False,indent=2))
+          (out/"notification-entry-summary.txt").write_text(
+            "Smali files with relevant references: "+str(len(selected))+"\\n"+"\\n".join(summaries)+"\\n")
+          # Extract manifest activities and intent filters for navigation candidates.
+          manifest=(root/"AndroidManifest.xml").read_text(errors="replace")
+          (out/"manifest-activities.xml").write_text(manifest)
+          print("Files with relevant refs:",len(selected))
+          print("\\n".join(summaries[:300]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-to-playback-entry-audit
+          path: audit-out/
+          if-no-files-found: error
+          retention-days: 14
