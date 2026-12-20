@@ -795,7 +795,7 @@
   - `fcm_has_cloud_video`;
   - `msg_id`;
   - metadados opcionais como `chn_id`, `ext_data`, identificadores de hub/NVR.
-- `NotificationClickHandleEventActivity.onCreate()` lê estes extras, converte `fcm_device_id` para MD5, interpreta `fcm_event_time` como epoch milliseconds e chama o processamento do evento.
+- `NotificationClickHandleEventActivity.onCreate()` lê estes extras, converte `fcm_device_id` para MD5, interpreta `fcm_event_time` como epoch seconds (a comparação posterior divide `System.currentTimeMillis()` por 1000) e chama o processamento do evento.
 - Para câmaras, `handleNotificationEvent` chega a `cf(device, msgType)`; quando não se trata de uma excepção de bateria, chama `Md(device, msgType)`.
 
 ### Política temporal que explica o teste 0.11.2
