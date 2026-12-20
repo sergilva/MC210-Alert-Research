@@ -32,11 +32,13 @@ public final class MercusysMediaImporter {
     private final Context app;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ContentObserver observer;
+    private final Runnable scanRunnable;
     private boolean registered;
     private static volatile boolean initialScan = true;
 
     public MercusysMediaImporter(Context context) {
         app = context.getApplicationContext();
+        scanRunnable = () -> scanNow(app);
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean selfChange, Uri uri) {
                 handler.removeCallbacks(scanRunnable);
@@ -45,7 +47,6 @@ public final class MercusysMediaImporter {
         };
     }
 
-    private final Runnable scanRunnable = () -> scanNow(app);
 
     public static boolean hasPermission(Context context) {
         String permission = Build.VERSION.SDK_INT >= 33
