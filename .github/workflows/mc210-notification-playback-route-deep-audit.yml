@@ -1,0 +1,83 @@
+name: MC210 notification playback route deep audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-notification-playback-route-deep-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Decode and verify official MERCUSYS APK
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          test -n "$APKM"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Extract exact notification and playback route methods
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          targets=[
+            "com/tplink/iot/firebase/TapoFirebaseMessagingService.smali",
+            "com/tplink/iot/Utils/NotificationUtils.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$a.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$b.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$c.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$d.smali",
+            "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$e.smali"
+          ]
+          report=[]
+          for suffix in targets:
+            matches=list(root.rglob(Path(suffix).name))
+            matches=[p for p in matches if str(p).endswith(suffix)]
+            if not matches:
+              report.append({"file":suffix,"missing":True}); continue
+            p=matches[0]; lines=p.read_text(errors="replace").splitlines()
+            rel=str(p.relative_to(root))
+            (out/p.name).write_text("\n".join(lines)+"\n")
+            methods=[]
+            for i,line in enumerate(lines):
+              if line.startswith(".method "):
+                j=i+1
+                while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+                body="\n".join(lines[i:min(j+1,len(lines))])
+                needles=("NotificationClickHandleEventActivity","EXTRA_KEY_IS_SD_PLAYBACK",
+                         "EXTRA_KEY_DEVICE_ID","record_time","getUuid","getTimestamp",
+                         "getDeviceId","getMessageId","DetectEventState","C1(","E1(",
+                         "PlaybackBabyCamActivity","startActivity","getIntent","getStringExtra",
+                         "getLongExtra","getBooleanExtra","getParcelableExtra","getSerializableExtra",
+                         "getChnId","getStartTime","getEndTime","tool_clip")
+                if any(n in body for n in needles):
+                  methods.append({"start_line":i+1,"end_line":min(j+1,len(lines)),
+                                  "signature":line,"body":body})
+            report.append({"file":rel,"total_lines":len(lines),"relevant_methods":methods})
+          (out/"notification-playback-route-methods.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          manifest=(root/"AndroidManifest.xml").read_text(errors="replace")
+          act="com.tplink.iot.view.notification.NotificationClickHandleEventActivity"
+          m=re.search(r'<activity\b[^>]*android:name="'+re.escape(act)+r'"[^>]*>.*?</activity>|<activity\b[^>]*android:name="'+re.escape(act)+r'"[^>]*/>',manifest,re.S)
+          (out/"notification-playback-activity-manifest.txt").write_text(m.group(0) if m else "Activity declaration not isolated; see full manifest.")
+          print("Targeted classes:",len(report))
+          for x in report: print(x["file"],"methods",len(x.get("relevant_methods",[])),"missing",x.get("missing",False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-notification-playback-route-deep-audit
+          path: audit-out/
+          if-no-files-found: error
+          retention-days: 14
