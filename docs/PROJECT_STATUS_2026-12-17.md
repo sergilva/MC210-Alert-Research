@@ -827,3 +827,40 @@
 - A Activity `com.tplink.mercusys.component.notification.view.NotificationClickActivity` existe no APK e tem um parser próprio de `NotificationMessageBean`; a auditoria não encontrou referência directa a esta classe nos callsites FCM `setContentIntent` analisados.
 - O construtor de notificações FCM de eventos de câmara exportado em `TapoFirebaseMessagingService` cria explicitamente o PendingIntent para `com.tplink.iot.view.notification.NotificationClickActivity`, com extras `msgType`, `msgId`, `time`, `deviceId`, `uuid` e `hasCloudVideo`.
 - Para o fluxo de deteção MC210, a rota que está efectivamente sustentada pela evidência estática é, portanto: FCM PendingIntent → `com.tplink.iot.view.notification.NotificationClickActivity` → `a2.b` → `NotificationClickHandleEventActivity` → política `Md/qe`. A Activity do componente MERCUSYS não deve ser escolhida como destino alternativo sem nova evidência.
+
+
+## 13.21 — valor efectivo do limite SD e callbacks da rota FCM (20-12-2026)
+
+### Auditoria concluída
+- Workflow: `.github/workflows/mc210-notification-sd-playback-timing-audit.yml`.
+- Run `50696137120`, job `156434232564`: **success**; todas as etapas concluídas.
+- Commit analisado: `6d7b7bcbebcc630087ddb0e5737353f47289d8d5`.
+- Artefacto ID `17393763474`, `mc210-notification-sd-playback-timing-audit.zip`.
+- SHA-256: `3bc6518543fddeed1c4c3326e286de80ab8eba9b1bfdc0ee5cff131e8af8d3bd`.
+- O artefacto foi descarregado e inspeccionado em `/mnt/data/mc210-notification-sd-playback-timing-audit/`.
+
+### Limite secundário resolvido
+- A classe `ll/a0`, método `l0(deviceIdMD5)`, devolve um limite em segundos:
+  - **15 segundos** quando `b1(deviceIdMD5)` ou `R1(deviceIdMD5)` é verdadeiro;
+  - **60 segundos** nos restantes casos.
+- `b1` consulta o `CameraComponent` da câmara e devolve verdadeiro quando existe o componente `BATTERY`.
+- `R1` consulta o mesmo `CameraComponent` e devolve verdadeiro quando `isSupportPlaybackV6()` é verdadeiro.
+- Assim, o segundo limite é **15 s para câmaras com componente BATTERY ou com Playback V6; 60 s para as restantes**. Não é uma preferência configurável nem um valor arbitrário.
+- `NotificationClickHandleEventActivity.Fd(deviceIdMD5)` compara a idade do evento, em segundos, com esse limite e devolve verdadeiro apenas quando a idade é estritamente superior ao limite.
+- O método que consulta o estado SD usa esta condição para decidir se pode prosseguir para playback; a resposta de estado SD e as restantes condições continuam a determinar o destino final.
+
+### Condição adicional de hub
+- `NotificationUtils.a3(agentHubId, extData)` devolve verdadeiro quando `extData` está vazio e `a2.d(agentHubId)` também é verdadeiro.
+- `a2.d` cria `z81/f(agentHubId)` e devolve a negação de `z81/f.b()`. A semântica interna de `z81/f.b()` não foi exportada nesta auditoria; por isso, ainda não se pode afirmar quando esta condição adicional se aplica à MC210 autónoma.
+- Quando a condição `a3` se verifica, a rota pode continuar a preferir live view mesmo depois de ultrapassado o limite temporal. Não remover nem contornar esta salvaguarda por tentativa.
+
+### Implicações para a MC210 Alert
+- Um atraso fixo de 15 segundos não é suficiente. Um atraso superior a 60 segundos ultrapassaria ambos os limites temporais conhecidos, mas **não garante** playback SD: continuam a existir a condição `a3`, o estado real do cartão SD, a disponibilidade do evento e o ramo CloudVideo quando `uuid`/ `hasCloudVideo` o determinam.
+- A MC210 Alert deve preservar o PendingIntent e todos os dados oficiais da mensagem; não deve construir um Intent incompleto nem forçar flags de capacidade.
+- Não avançar para `tool_clip` sem confirmar que a MERCUSYS abriu o leitor SD correspondente ao evento e à câmara. O observador de `DCIM/Halo/` continua estritamente read-only.
+- **Não foi alterado código nem produzida APK nesta auditoria.** Não existe ainda prova end-to-end de exportação automática.
+
+### Seguimento necessário
+- Auditar `z81/f.b()` e os respectivos dados de entrada para fechar a condição `a3`, sem expor identificadores da câmara.
+- Depois, decidir se a estratégia mais segura é aguardar além do limite máximo conhecido e deixar a MERCUSYS aplicar a sua própria lógica, ou se existe uma rota oficial que consulta directamente o estado do evento.
+- Qualquer alteração deve manter o gate de leitor SD, o clique exclusivo em `tool_clip` e a confirmação de novo MP4 em `DCIM/Halo/`.
