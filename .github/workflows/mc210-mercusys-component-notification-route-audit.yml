@@ -1,0 +1,77 @@
+name: MC210 MERCUSYS component notification route audit
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-mercusys-component-notification-route-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Decode verified MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip python3
+          APKM="$(find . -type f -iname '*.apkm' | head -1)"
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  $APKM" | sha256sum -c -
+          mkdir -p work
+          unzip -p "$APKM" base.apk > work/base.apk
+          apktool d -f work/base.apk -o work/decoded
+      - name: Trace MERCUSYS component click Activity and FCM routing
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
+          targets=[
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;",
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/iot/view/notification/NotificationClickActivity;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/iot/view/notification/a2;",
+            "Lcom/tplink/libtpnetwork_tapo/firebase/model/CloudMessageBean;",
+            "Lcom/tplink/libiotcloud/enumerate/EnumMsgSubscribeType;"
+          ]
+          terms=targets+[
+            "PendingIntent;->getActivity","setContentIntent","setClass",
+            "EXTRA_KEY_IS_SD_PLAYBACK","EXTRA_KEY_DEVICE_ID","record_time",
+            "DetectEventState","NotificationMsgAttachmentBean","getChnId",
+            "fcm_device_id","fcm_event_time","msgType","NotificationClickActivity"
+          ]
+          exported=[]; methods_report=[]
+          for p in root.rglob("*.smali"):
+            s=p.read_text(errors="replace")
+            first=s.splitlines()[0] if s.splitlines() else ""
+            exact=any(t in first for t in targets)
+            hits=[t for t in terms if t in s]
+            if not exact and not hits: continue
+            dest=out/(p.stem+"-"+str(len(exported))+".smali")
+            dest.write_text(s); exported.append(str(p.relative_to(root)))
+            lines=s.splitlines()
+            for i,line in enumerate(lines):
+              if not line.startswith(".method "): continue
+              j=i+1
+              while j<len(lines) and not lines[j].startswith(".end method"): j+=1
+              body="\n".join(lines[i:min(j+1,len(lines))])
+              if any(t in body for t in terms):
+                methods_report.append({"file":str(p.relative_to(root)),"start_line":i+1,"end_line":min(j+1,len(lines)),"signature":line,"body":body})
+          manifest=(root/"AndroidManifest.xml").read_text(errors="replace")
+          (out/"notification-activities-manifest.txt").write_text("\n".join(x for x in manifest.splitlines() if "NotificationClick" in x or "notification" in x.lower()))
+          (out/"component-notification-callgraph.json").write_text(json.dumps({"exported_files":exported,"methods":methods_report},ensure_ascii=False,indent=2))
+          print("Exported files:",len(exported),"methods:",len(methods_report))
+          for x in exported: print(x)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-mercusys-component-notification-route-audit
+          path: audit-out/
+          if-no-files-found: error
+          retention-days: 14
