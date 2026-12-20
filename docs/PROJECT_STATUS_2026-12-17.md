@@ -781,3 +781,42 @@
 - Objectivo: inspeccionar especificamente `com.tplink.mercusys.component.notification.view.NotificationClickActivity`, as classes do mesmo componente, o router Tapo `NotificationClickActivity`, o modelo `CloudMessageBean`, `EnumMsgSubscribeType` e os callsites de PendingIntent/FCM.
 - Estado na última consulta: **in_progress**; job `156431055176`, ainda no checkout. Não há artefacto nem resultado técnico desta auditoria até à conclusão do job.
 - Próximo passo: analisar o artefacto; identificar a Activity que o PendingIntent de evento abre realmente no ramo MERCUSYS, mapear os valores concretos de `msgType` para o selector `a2.b` e seguir o ramo de arranque a frio. Só depois determinar se é possível construir, a partir dos campos recebidos pela MC210 Alert, uma navegação oficial e determinística para playback SD.
+
+
+
+## 13.20 — causa temporal do encaminhamento FCM para live view (20-12-2026)
+
+### Rota oficial reconstruída
+- O PendingIntent de notificações de câmara é encaminhado para a Activity de clique de notificação. No ramo de eventos de câmara, a lógica genérica converte a mensagem para `CloudMessageBean` e encaminha para `NotificationClickHandleEventActivity`.
+- Para `CAMERA_MOTION` e `CAMERA_PERSON_DETECTED`, o selector `a2.b(Activity, CloudMessageBean)` escolhe `NotificationClickHandleEventActivity` e o helper `a2.g(Intent, CloudMessageBean)` acrescenta:
+  - `fcm_device_id`;
+  - `fcm_event_time`;
+  - `fcm_uuid`;
+  - `fcm_has_cloud_video`;
+  - `msg_id`;
+  - metadados opcionais como `chn_id`, `ext_data`, identificadores de hub/NVR.
+- `NotificationClickHandleEventActivity.onCreate()` lê estes extras, converte `fcm_device_id` para MD5, interpreta `fcm_event_time` como epoch milliseconds e chama o processamento do evento.
+- Para câmaras, `handleNotificationEvent` chega a `cf(device, msgType)`; quando não se trata de uma excepção de bateria, chama `Md(device, msgType)`.
+
+### Política temporal que explica o teste 0.11.2
+- `Md(device, msgType)` reconhece explicitamente `MOTION`, `PERSON_DETECTED` e vários outros tipos de evento.
+- Antes de consultar gravação, calcula a diferença entre a hora actual e o timestamp FCM. Se a diferença absoluta for inferior a **15 segundos**, abre a vista live através de `bf(deviceIdMD5)` e termina o processamento.
+- Se o evento tiver mais de 15 segundos:
+  - quando `uuid` é válido e `fcm_has_cloud_video=true`, segue o caminho CloudVideo;
+  - caso contrário, chama `qe(device, msgType, true)` para consultar o estado SD.
+- `qe` obtém um segundo limite, `sdCardPlaybackLimitTime`, através de `Lll/a0.l0(deviceIdMD5)`. Para os tipos de evento de movimento/pessoa, se a idade do evento ainda for inferior a esse limite, ou se a condição adicional `NotificationUtils.a3(agentHubId, extData)` se verificar, volta a abrir live view.
+- Só fora dessas condições prossegue a consulta de `CommonCameraRepository`/estado do cartão SD e respectivos callbacks.
+- A causa do resultado observado na 0.11.2 é, portanto, compatível com a própria política oficial: a automatização lançou a notificação imediatamente e a MERCUSYS encaminhou intencionalmente um evento muito recente para live view. O botão `tool_clip` não foi alcançado.
+
+### Consequências de engenharia
+- Não basta atrasar 15 segundos: há um segundo limite por dispositivo, ainda por resolver estaticamente, e uma condição adicional relacionada com hub/extData.
+- Não se deve fixar um atraso arbitrário nem assumir que o ramo posterior à consulta SD abre sempre o leitor correcto.
+- O caminho mais seguro é reproduzir a política temporal oficial, preservar todos os campos da mensagem FCM e só prosseguir para `tool_clip` quando a Activity mostrar efectivamente o leitor SD e a gravação corresponder à câmara e ao timestamp do evento.
+- A rota `NotificationUtils.P1(...DetectEventState...)` identificada em auditoria anterior é uma via distinta de navegação a partir de mensagens/attachments do centro de notificações; não é prova de que o PendingIntent FCM a invoque.
+- Não houve alteração de código da MC210 Alert nem build nesta fase.
+
+### Auditoria de seguimento
+- Criado workflow `.github/workflows/mc210-notification-sd-playback-timing-audit.yml`.
+- Commit: `6d7b7bcbebcc630087ddb0e5737353f47289d8d5`.
+- Objectivo: determinar o valor/origem de `sdCardPlaybackLimitTime`, a condição `NotificationUtils.a3` e o comportamento dos callbacks da consulta SD, incluindo o destino final.
+- Na última consulta ainda não existia uma execução GitHub Actions associada ao commit; o workflow está presente na branch, mas não há resultados desta auditoria.
