@@ -701,3 +701,9 @@
 - Commit do workflow: `b54442f61272d05f7e710212c717793c2978f397`.
 - O workflow extrai os métodos integrais relevantes de `TapoFirebaseMessagingService`, `NotificationUtils` e `NotificationClickHandleEventActivity`, incluindo classes internas, e a declaração da Activity no manifesto.
 - Próximo passo: analisar o artefacto desta execução, reconstruir o encadeamento FCM → Intent → Activity → lookup de evento SD → abertura do leitor. Só depois implementar a rota exacta na MC210 Alert, mantendo o gate de `tool_clip` e a observação read-only de `DCIM/Halo/`.
+
+
+### Precisão adicional sobre a Activity do PendingIntent FCM
+- A leitura do contexto smali de `TapoFirebaseMessagingService` confirma que o PendingIntent de notificação FCM de evento é construído explicitamente para `com.tplink.iot.view.notification.NotificationClickActivity`, não directamente para `NotificationClickHandleEventActivity`.
+- A Activity `NotificationClickHandleEventActivity` aparece como parte do encaminhamento interno especializado em notificações de câmara, mas ainda não está provado se é iniciada directamente por `NotificationClickActivity`, por um router intermédio ou apenas em determinados tipos de evento.
+- Assim, o destino inicial real do PendingIntent é agora conhecido; falta seguir o consumidor dos extras na `NotificationClickActivity` até à navegação SD. A auditoria focada deve incluir também essa classe e o modelo `CloudMessageBean`.
