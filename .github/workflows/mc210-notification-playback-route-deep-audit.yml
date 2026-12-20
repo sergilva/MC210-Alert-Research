@@ -34,6 +34,8 @@ jobs:
           root=Path("work/decoded"); out=Path("audit-out"); out.mkdir()
           targets=[
             "com/tplink/iot/firebase/TapoFirebaseMessagingService.smali",
+            "com/tplink/iot/view/notification/NotificationClickActivity.smali",
+            "com/tplink/libtpnetwork/tapo/firebase/model/CloudMessageBean.smali",
             "com/tplink/iot/Utils/NotificationUtils.smali",
             "com/tplink/iot/view/notification/NotificationClickHandleEventActivity.smali",
             "com/tplink/iot/view/notification/NotificationClickHandleEventActivity$a.smali",
