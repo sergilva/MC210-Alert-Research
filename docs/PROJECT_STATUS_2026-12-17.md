@@ -646,3 +646,25 @@
 - A próxima etapa de engenharia é auditar o conteúdo completo da notificação oficial (extras, actions e metadados não sensíveis do PendingIntent) e o encaminhamento interno da MERCUSYS para a reprodução do evento. Determinar se o PendingIntent varia por tipo de evento/estado da app e identificar uma rota oficial suportada para abrir a gravação SD correspondente.
 - Instrumentar separadamente: recepção/deduplicação do evento; presença e envio do PendingIntent; nome da Activity/ecrã MERCUSYS activo; IDs de nós visíveis; detecção do leitor; localização e resultado do clique em `tool_clip`; novo item MediaStore em `DCIM/Halo/`.
 - Não recolher nem registar tokens, MAC, OEM ID, deviceId, URLs temporários ou conteúdo privado. Não declarar exportação bem-sucedida sem MP4 novo em `DCIM/Halo/` e validação independente.
+
+
+## 13.15 — auditoria da implementação PendingIntent 0.11.2 (20-12-2026)
+
+### Código da MC210 Alert inspeccionado
+- `MercusysNotificationListener.onNotificationPosted()` lê título/texto e classifica evento; obtém apenas `source.contentIntent` como acção original.
+- `MercusysDownloadAutomation.launchPlaybackIfEnabled()` persiste epoch do evento e envia esse PendingIntent. Não define explicitamente Activity, action, data URI, extras ou destino de reprodução.
+- A utilização de `ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED` em Android 14+ pede autorização de lançamento em background, mas não altera o destino encapsulado no PendingIntent.
+- O serviço de Acessibilidade só prossegue quando recebe eventos de janela/conteúdo da MERCUSYS e encontra IDs de duração/comprimento e toolbar do leitor de evento.
+- O feed em directo não satisfaz o gate; por isso, o serviço não acciona `tool_clip`. Esta é uma salvaguarda deliberada, não uma falha do motor SD.
+
+### Próxima auditoria estática
+- Criado workflow `.github/workflows/mc210-notification-to-playback-entry-audit.yml` para localizar, no APK oficial 2.4.931, todos os callsites de `setContentIntent`, `PendingIntent.getActivity/getActivities/getBroadcast`, `addAction`, construção de intents, extras e Activities de notificação/playback.
+- Commit do workflow: `a132f6b2a3a6ba42d9c330e8ac8f3dcf6c132017`.
+- Run GitHub Actions `50691715326`: estado **queued** na última consulta; ainda sem resultados nem conclusões.
+- Não afirmar que existe deep link directo até inspeccionar o PendingIntent e a lógica interna que consome os extras.
+
+### Critérios para a alteração seguinte
+- Identificar se a notificação inclui identificador de dispositivo, hora, tipo de evento, record index, event ID ou outra referência que permita consulta determinística.
+- Seguir o destino real do PendingIntent e os respectivos consumidores até ao pedido de lista/consulta de eventos SD.
+- Se o PendingIntent oficial só abrir o feed, implementar a navegação através de APIs internas suportadas pela app apenas após identificar os parâmetros e o contrato; não fabricar extras nem escolher a gravação apenas por proximidade temporal sem validar dispositivo e evento.
+- Manter o gate de segurança de `tool_clip` limitado ao leitor de evento. Registar o ecrã activo e o resultado de cada etapa, sem recolher credenciais ou identificadores sensíveis.
