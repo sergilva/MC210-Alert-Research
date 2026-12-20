@@ -33,7 +33,7 @@ public final class MercusysMediaImporter {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ContentObserver observer;
     private boolean registered;
-    private boolean initialScan = true;
+    private static volatile boolean initialScan = true;
 
     public MercusysMediaImporter(Context context) {
         app = context.getApplicationContext();
