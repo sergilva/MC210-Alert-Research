@@ -621,3 +621,28 @@
 - 0.11.2 compilada e artefacto Release assinado produzido pelo workflow. A validação estática do artefacto e do código fonte foi concluída; não substitui verificação de instalação/assinatura no Pixel nem o teste end-to-end.
 - O utilizador deve instalar por cima da versão existente, sem desinstalar nem limpar dados, para preservar sessão e preferências. Se o Android indicar conflito de assinatura, parar e reportar a mensagem exacta.
 - Teste seguinte no Pixel: confirmar que a versão apresentada é 0.11.2; confirmar Acessibilidade activa e acesso a vídeos autorizado; gerar uma detecção e observar separadamente abertura da MERCUSYS, eventos de Acessibilidade, detecção e clique em tool_clip, e novo MP4 em DCIM/Halo/. A app apenas observa a exportação oficial; não cria cópias.
+
+
+## 13.14 — teste real 0.11.2: PendingIntent abre feed em directo (20-12-2026)
+
+### Resultado comunicado pelo utilizador
+- A câmara gerou uma detecção de movimento.
+- A MC210 Alert recebeu a notificação oficial MERCUSYS.
+- A acção automática abriu a aplicação MERCUSYS, mas o ecrã apresentado foi o feed em directo.
+- Não foi iniciado qualquer download e não foi observado novo MP4 em `DCIM/Halo/`.
+- O utilizador não confirmou que o leitor de evento tenha sido aberto nem que `tool_clip` tenha sido localizado/accionado.
+
+### Diagnóstico do código 0.11.2
+- `MercusysNotificationListener` obtém apenas `source.contentIntent` e passa-o a `MercusysDownloadAutomation.launchPlaybackIfEnabled()`.
+- `launchPlaybackIfEnabled()` persiste o evento pendente e envia esse PendingIntent oficial; não constrói um intent de reprodução, não fornece uma rota de playback e não consulta outro campo/action da notificação.
+- `MercusysDownloadAutomationService` só procura `tool_clip` quando encontra simultaneamente os IDs `record_duration` ou `record_length` e `toolbar_in_bottom` no ecrã activo.
+- Não existe navegação implementada do feed em directo para a gravação SD correspondente ao evento.
+- Logo, o comportamento observado é compatível com a implementação actual: a abertura da MERCUSYS ocorreu, mas a navegação para o leitor de evento não aconteceu. O clique em `tool_clip` foi correctamente bloqueado pelo gate de segurança, que impede accionar controlos de clips no feed em directo.
+
+### Conclusão
+- **Falha confirmada antes do início do download:** o fluxo não alcançou o leitor de evento nem demonstrou a invocação do comando oficial `tool_clip`.
+- Não é possível concluir que o motor de download SD falhou; não há evidência de que tenha sido chamado.
+- Não enfraquecer o gate de segurança nem clicar num controlo homónimo no feed em directo.
+- A próxima etapa de engenharia é auditar o conteúdo completo da notificação oficial (extras, actions e metadados não sensíveis do PendingIntent) e o encaminhamento interno da MERCUSYS para a reprodução do evento. Determinar se o PendingIntent varia por tipo de evento/estado da app e identificar uma rota oficial suportada para abrir a gravação SD correspondente.
+- Instrumentar separadamente: recepção/deduplicação do evento; presença e envio do PendingIntent; nome da Activity/ecrã MERCUSYS activo; IDs de nós visíveis; detecção do leitor; localização e resultado do clique em `tool_clip`; novo item MediaStore em `DCIM/Halo/`.
+- Não recolher nem registar tokens, MAC, OEM ID, deviceId, URLs temporários ou conteúdo privado. Não declarar exportação bem-sucedida sem MP4 novo em `DCIM/Halo/` e validação independente.
