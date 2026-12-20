@@ -578,3 +578,25 @@
 - Verificação do artefacto: contém versão `0.11.1`, classe `MercusysDownloadAutomationService`, referência `DCIM/MC210/` e manifesto compilado com serviço de Acessibilidade e permissões de leitura de vídeo.
 - O build anterior `50412200194` e o build `50412259508` falharam apenas na tarefa `lintVitalAnalyzeRelease` devido a HTTP 429 do Maven Central; os respectivos APKs Debug foram publicados. O build final completo passou e produziu Release assinado.
 - Estado funcional: **compilado e assinado; ainda não validado em execução no Pixel**. Não afirmar que o PendingIntent consegue abrir a MERCUSYS em background nem que o MP4 final foi transferido até ao teste real.
+
+
+## 13.12 — remoção da cópia local e observador read-only (20-12-2026)
+
+### Feedback do teste real 0.11.1
+- O utilizador confirmou que a MC210 Alert recebeu notificações reais de movimento e pessoa.
+- Não foi observado qualquer novo ficheiro em `DCIM/Halo/`; por isso, não há evidência de que o comando de exportação `tool_clip` tenha concluído uma transferência.
+- O utilizador esclareceu que copiar um ficheiro já exportado pela MERCUSYS de `DCIM/Halo/` para `DCIM/MC210/` é redundante e não corresponde ao objectivo do projecto.
+
+### Alteração aplicada em 0.11.2
+- `MercusysMediaImporter` foi convertido num observador exclusivamente de leitura de `DCIM/Halo/`.
+- Removidas todas as operações de criação de ficheiros, cópia de streams, validação por duplicação, publicação MediaStore e escrita em `DCIM/MC210/`.
+- O observador regista um inventário inicial e assinala apenas novos vídeos posteriormente publicados em `DCIM/Halo/`; não altera nem elimina ficheiros MERCUSYS.
+- O acesso a vídeos mantém-se apenas para observar o resultado da exportação oficial.
+- Incrementado versionCode para 13 e versionName para 0.11.2.
+
+### Estado funcional e diagnóstico pendente
+- A recepção das notificações está confirmada.
+- O teste não confirmou a abertura automática do leitor de evento, o clique em `tool_clip`, nem a criação de um MP4 em `DCIM/Halo/`.
+- A sequência actual só procura `tool_clip` depois de receber eventos de Acessibilidade da MERCUSYS e enquanto existe um evento pendente. Se o Android bloquear o PendingIntent ou se o leitor não expuser os IDs esperados, o clique não acontece.
+- A próxima validação deve distinguir, através de logs, a tentativa de lançamento, a recepção de eventos de janela MERCUSYS, a detecção do leitor de evento, a localização do botão e o resultado de `ACTION_CLICK`.
+- Não declarar exportação bem-sucedida sem novo ficheiro observado em `DCIM/Halo/` e validação independente do vídeo.
