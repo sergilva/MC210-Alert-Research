@@ -736,3 +736,48 @@
 - Run `50693905738` foi criado e estava `queued` na última consulta.
 - Objectivo: localizar por referência de classe e callsites o construtor `a2.b`, a Activity `NotificationClickActivity`, o DTO `CloudMessageBean` e as ligações a `NotificationClickHandleEventActivity`; extrair métodos integrais e a declaração relevante do manifesto.
 - Próximo passo: analisar esse artefacto; reconstruir separadamente os ramos app foreground/background e só então alterar o PendingIntent ou a navegação da MC210 Alert.
+
+
+
+## 13.18 — auditoria integral do construtor de Intent e consumidor da notificação (20-12-2026)
+
+### Auditoria concluída
+- Workflow: `.github/workflows/mc210-notification-intent-builder-audit.yml`.
+- Run `50693905738`: **success**; job `156427198407`.
+- Artefacto ID `17393507299`, `mc210-notification-intent-builder-audit.zip`; SHA-256 `e21062a9452e18a15785f46e0f85f9cee83f4c0fa43b2a87a00daabf6722dbe4`.
+- Artefacto descarregado e extraído no ambiente de trabalho em `/mnt/data/mc210-notification-intent-builder-audit/`.
+- Foram obtidos os ficheiros smali integrais de `a2`, `NotificationClickActivity`, `NotificationClickHandleEventActivity`, `NotificationUtils`, `CloudMessageBean` e referências/callgraph.
+
+### Contrato confirmado do ramo genérico Tapo
+- `NotificationClickActivity.aa()` lê o Intent recebido, reconstrói um `CloudMessageBean` através de `U9(Intent)` e exige `messageType` não vazio.
+- A reconstrução lê, entre outros, os campos `msgId`, `title`, `content`, `msgType`, `time`, `deviceId`, `alias`, `uuid`, `hasCloudVideo`, `chnId`, `record_id` e outros metadados opcionais.
+- `NotificationClickActivity.S9(Activity, CloudMessageBean)` distingue o estado da aplicação:
+  - com a aplicação considerada viva, chama `a2.b(Activity, CloudMessageBean)`; se receber Intent, inicia-o; se receber null, não navega;
+  - com a aplicação não viva, chama `X9(Context, CloudMessageBean)`, que prepara o arranque da aplicação e conserva a mensagem para processamento posterior.
+- `a2.b` cria um Intent explícito e selecciona a Activity conforme o ordinal de `EnumMsgSubscribeType`. Alguns ramos encaminham para `NotificationClickHandleEventActivity`; outros para Activities diferentes ou devolvem null.
+- Em ramos específicos, o builder transporta `fcm_device_id`, `fcm_event_time`, `fcm_robot_record_index` e outros campos. Não é correcto assumir que todos os tipos de notificação usam o mesmo ramo ou extras.
+- A classe `NotificationClickHandleEventActivity` tem uma via de reprodução CloudVideo: o método `We(...)` chama `TapoPlaybackAndDownloadActivity.ld(...)`. Esta via não prova, por si só, a abertura de playback SD.
+
+### Rota SD encontrada em NotificationUtils — distinção importante
+- O método `NotificationUtils.P1(...)` contém uma rota explícita para uma notificação cujo estado é `DetectEventState`.
+- Se `isEventFinish()` e `isVideoReady()` forem verdadeiros, cria a navegação de playback através de `CamRouterUtil` e acrescenta:
+  - `EXTRA_KEY_DEVICE_ID` com o dispositivo do attachment;
+  - `EXTRA_KEY_IS_SD_PLAYBACK=true`;
+  - `record_time` com o timestamp do evento.
+- Se o evento ainda não estiver concluído/pronto, ou se o dispositivo não suportar playback SD, encaminha para live view.
+- Esta implementação demonstra que existe um contrato oficial de navegação SD baseado em estado do evento e attachment; **não demonstra ainda que o clique FCM de movimento/pessoa chega a este método**. A ligação entre o ramo FCM, o attachment, a consulta de estado e `P1` permanece por provar.
+- Não reutilizar `a2.b` nem chamar `NotificationClickHandleEventActivity` cegamente: o ramo de CloudVideo e o ramo de playback SD são distintos.
+
+### Conclusão técnica
+- A causa da falha 0.11.2 continua localizada antes do leitor: o PendingIntent recebido pela MC210 Alert abre o feed live e a implementação actual não traduz a notificação para o contrato de navegação SD.
+- A auditoria fecha a reconstrução do DTO e a separação foreground/background do ramo genérico, mas não fecha a Activity específica do componente MERCUSYS nem a ligação FCM → `NotificationUtils.P1`.
+- Não foi alterado código da app nem gerada APK nesta auditoria. O gate de `tool_clip` e o observador read-only de `DCIM/Halo/` permanecem inalterados.
+
+## 13.19 — auditoria da Activity de notificação do componente MERCUSYS (20-12-2026)
+
+- Criado workflow `.github/workflows/mc210-mercusys-component-notification-route-audit.yml`.
+- Commit: `fbe03a02d535abb8410893becb29e0afd08490dd`.
+- Run GitHub Actions: `50695127439`.
+- Objectivo: inspeccionar especificamente `com.tplink.mercusys.component.notification.view.NotificationClickActivity`, as classes do mesmo componente, o router Tapo `NotificationClickActivity`, o modelo `CloudMessageBean`, `EnumMsgSubscribeType` e os callsites de PendingIntent/FCM.
+- Estado na última consulta: **in_progress**; job `156431055176`, ainda no checkout. Não há artefacto nem resultado técnico desta auditoria até à conclusão do job.
+- Próximo passo: analisar o artefacto; identificar a Activity que o PendingIntent de evento abre realmente no ramo MERCUSYS, mapear os valores concretos de `msgType` para o selector `a2.b` e seguir o ramo de arranque a frio. Só depois determinar se é possível construir, a partir dos campos recebidos pela MC210 Alert, uma navegação oficial e determinística para playback SD.
