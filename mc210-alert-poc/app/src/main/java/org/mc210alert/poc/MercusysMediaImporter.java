@@ -33,6 +33,7 @@ public final class MercusysMediaImporter {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ContentObserver observer;
     private final Runnable scanRunnable;
+    // Initialized in the constructor, after the application Context is assigned.
     private boolean registered;
     private static volatile boolean initialScan = true;
 
