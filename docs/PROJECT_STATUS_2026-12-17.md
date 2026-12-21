@@ -1040,3 +1040,11 @@
 - `tool_clip` está agora classificado como fluxo de recorte, não como acção de download integral.
 - A versão 0.11.5 não deve ser considerada funcional para exportação automática.
 - A arquitectura-alvo continua a ser a integração directa do motor oficial de exportação SD; a automação do menu **Download** é uma ponte de validação/contingência, não substitui essa integração.
+
+
+### Auditoria estática dedicada iniciada
+- Foi criado o workflow `.github/workflows/mc210-full-download-menu-audit.yml` para analisar especificamente o menu de exportação integral da MERCUSYS 2.4.931.
+- O workflow extrai os recursos XML completos relevantes (menus, layouts, strings e IDs) e métodos DEX que referenciam Download, overflow/menu e controlos de reprodução; verifica previamente o SHA-256 conhecido do APKM.
+- Commit do workflow: `3f6a15835d45b5b3e881d9e806a12295abda9ec9`.
+- Run: `50899343673`; job `157115483459`; estado na última consulta: **queued**.
+- Artefacto esperado: `mc210-full-download-menu-audit`. Ainda não há resultados desta auditoria e nenhuma nova APK foi produzida.
