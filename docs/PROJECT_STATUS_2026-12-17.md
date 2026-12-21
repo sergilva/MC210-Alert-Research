@@ -30,3 +30,40 @@
 - O callback e a ligação ao motor de exportação ainda não foram provados.
 - Nenhuma nova APK foi produzida; a 0.11.5 continua sem demonstrar exportação automática.
 - A arquitectura final mantém-se a integração directa do motor oficial SD, sujeita à validação do caminho real e aos limites de redistribuição do código/binários.
+
+
+## 13.29 — análise aprofundada do run 50901795672 (21-12-2026)
+
+### Execução e artefacto
+- Run 50901795672, commit analisado a1e627e4a078ec7701e0ce9c33002f83504f3a7f: job 157123875448, completed / success.
+- Todos os passos concluídos: checkout, verificação/extracção do APK oficial, descodificação de recursos, análise de recursos e handlers DEX e publicação do artefacto.
+- Artefacto mc210-full-download-menu-audit, ID 17479694794, ZIP SHA-256 385aa83b5a770f2d56b0376b95d393f846b2b17e6c401ce62bfa4f9a83d0c5ab.
+- Ficheiros examinados: dex-download-menu-index.json, dex-download-menu-methods.txt, dex-sd-download-callgraph.txt, relevant-resource-xml.txt e resource-hits.txt.
+
+### Confirmações DEX
+- SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean, int) constrói o menu contextual SD.
+- Quando J1(SnapshotBean) devolve true, o método acrescenta a acção memory_download (Download) e associa-lhe um listener gk/m0, instanciado com o adapter e o SnapshotBean do evento.
+- O mesmo menu acrescenta separadamente correct_event_type e common_delete; não são a acção Download.
+- O adapter de tablet PadSdPlayBackSnapshotNewViAdapter.l2(...) replica a estrutura: cria a acção memory_download e associa-lhe o listener sdvideo.view.o4. Isto confirma um callback específico da acção contextual SD, mas não revela ainda o corpo do listener na extracção disponível.
+- J1(SnapshotBean) aplica condições de elegibilidade com base no estado do adapter e em propriedades do SnapshotBean (q() e, quando aplicável, f()). A simples existência do menu não garante que Download esteja disponível para todos os eventos/câmaras.
+- Os recursos confirmam tv_download no layout_sd_itemmore_action_pad; o ID visual não deve ser confundido com o item Cloud com o mesmo texto.
+
+### Relação com o motor SD — o que está e não está provado
+- O artefacto contém PlayBackClipViewModel.x2(SnapshotBean). Esse método cria um Liy0/a a partir do SnapshotBean, acrescenta parâmetros do dispositivo/stream e chama Lwn/s.h(Liy0/a). Em caso de aceitação, publica o estado de início de download.
+- Lwn/s.h(...) é o gestor/broker de tarefas de exportação SD já mapeado; a cadeia de transporte e muxing termina no pipeline de download SD e geração MP4.
+- Foi também inspeccionado o handler SdPlaybackControlBabyCamFragment$f.c(SnapshotBean): após verificações de elegibilidade, limite e duplicação (Lwn/s.t), chama PlayBackClipViewModel.x2(SnapshotBean). Isto prova que este caminho de interface usa o gestor SD.
+- Limite importante: não foi encontrada no artefacto uma referência de chamada directa de gk/m0 para PlayBackClipViewModel.x2, Lwn/s.h ou Lwn/s.G. O corpo de gk/m0 não consta da extracção focalizada. Por isso, não atribuir ainda ao item tv_download exactamente esse percurso, nem afirmar que o menu descarrega o evento integral. O handler de clip e o callback do menu são caminhos que podem ser distintos.
+- PlayBackClipViewModel.x2 recebe um SnapshotBean com intervalo temporal. A sua utilização isolada não demonstra se o intervalo corresponde ao evento completo ou a um clip seleccionado; é necessário seguir a origem e os campos de início/fim do SnapshotBean fornecido ao callback do menu.
+
+### Próxima investigação
+1. Extrair do DEX oficial a classe concreta gk/m0 e a classe de callback equivalente sdvideo.view.o4, sem filtro por palavras-chave, incluindo construtores e métodos onClick.
+2. Seguir os métodos chamados pelo callback até ao destino real; comparar com PlayBackClipViewModel.x2 e Lwn/s.h.
+3. Determinar como o SnapshotBean é construído para o menu: timestamps, duração, canais, tipo de evento e eventual selecção de faixa. Confirmar se representa o evento integral.
+4. Inspeccionar a condição J1 para a MC210 e confirmar o estado de elegibilidade na gravação concreta.
+5. Só depois alterar a automação Accessibility para o menu contextual SD. A sequência deve confirmar leitor/lista SD e evento correcto, abrir o overflow da linha correspondente, seleccionar tv_download e observar o resultado; nunca usar coordenadas nem aceitar o menu Cloud.
+6. Manter a verificação read-only de DCIM/Halo. Só considerar sucesso quando surgir o MP4 final, com tamanho estável e reprodução válida.
+
+### Estado após run 50901795672
+- Confirmado: menu contextual SD, condição de elegibilidade, item Download e listener específico gk/m0; caminho de exportação SD PlayBackClipViewModel.x2 → Lwn/s.h está mapeado noutro handler de reprodução.
+- Ainda por provar: ligação do callback gk/m0 ao gestor, semântica integral do evento, aplicabilidade à MC210 e exportação end-to-end.
+- Nenhuma alteração à aplicação e nenhuma APK nova nesta etapa. A versão 0.11.5 continua sem exportação automática demonstrada.
