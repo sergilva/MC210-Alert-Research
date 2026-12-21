@@ -67,3 +67,9 @@
 - Confirmado: menu contextual SD, condição de elegibilidade, item Download e listener específico gk/m0; caminho de exportação SD PlayBackClipViewModel.x2 → Lwn/s.h está mapeado noutro handler de reprodução.
 - Ainda por provar: ligação do callback gk/m0 ao gestor, semântica integral do evento, aplicabilidade à MC210 e exportação end-to-end.
 - Nenhuma alteração à aplicação e nenhuma APK nova nesta etapa. A versão 0.11.5 continua sem exportação automática demonstrada.
+
+
+### Auditoria complementar de callbacks — em preparação
+- Foi alargado o workflow de auditoria para extrair integralmente as classes do pacote obfuscado gk/, o callback equivalente sdvideo.view.o4 e todos os métodos que referenciam os listeners, PlayBackClipViewModel.x2 ou Lwn/s.h.
+- Os novos relatórios previstos são dex-download-callback-classes.txt e dex-download-callback-references.txt.
+- A execução será desencadeada pela actualização desta documentação. Até o novo artefacto estar disponível, o callback gk/m0 permanece por resolver.
