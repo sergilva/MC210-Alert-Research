@@ -6,6 +6,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.accessibility.AccessibilityManager;
 
@@ -18,6 +20,11 @@ public final class MercusysDownloadAutomation {
     static final String KEY_LAST_LAUNCHED_EPOCH = "last_launched_event_epoch";
     static final String KEY_LAST_CLICKED_EPOCH = "last_clicked_event_epoch";
     static final long PENDING_TIMEOUT_MS = 120_000L;
+    static final long OFFICIAL_ROUTING_DELAY_MS = 65_000L;
+    static final String KEY_SCHEDULED_EPOCH = "scheduled_event_epoch";
+    static final String KEY_SCHEDULED_AT = "scheduled_event_at";
+    private static final Handler LAUNCH_HANDLER = new Handler(Looper.getMainLooper());
+    private static Runnable scheduledLaunch;
 
     private MercusysDownloadAutomation() {}
 
@@ -52,46 +59,75 @@ public final class MercusysDownloadAutomation {
             return;
         }
 
+        Context app = context.getApplicationContext();
         android.content.SharedPreferences prefs =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long lastLaunched = prefs.getLong(KEY_LAST_LAUNCHED_EPOCH, 0L);
         if (lastLaunched == eventEpochSeconds) {
-            Log.i(TAG, "Evento já enviado para automatização; duplicado ignorado.");
+            Log.i(TAG, "Evento já agendado/enviado; duplicado ignorado.");
+            return;
+        }
+        if (scheduledLaunch != null || prefs.getLong(KEY_SCHEDULED_EPOCH, 0L) != 0L
+                || prefs.getBoolean(KEY_PENDING, false)) {
+            Log.w(TAG, "Já existe um evento em processamento; novo PendingIntent não associado.");
             return;
         }
 
-        prefs.edit()
-            .putLong(KEY_PENDING_EPOCH, eventEpochSeconds)
-            .putLong(KEY_PENDING_AT, System.currentTimeMillis())
-            .putBoolean(KEY_PENDING, true)
-            .putLong(KEY_LAST_LAUNCHED_EPOCH, eventEpochSeconds)
-            .apply();
+        prefs.edit().putLong(KEY_SCHEDULED_EPOCH, eventEpochSeconds)
+            .putLong(KEY_SCHEDULED_AT, System.currentTimeMillis())
+            .putLong(KEY_LAST_LAUNCHED_EPOCH, eventEpochSeconds).apply();
 
-        try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                ActivityOptions options = ActivityOptions.makeBasic();
-                options.setPendingIntentBackgroundActivityStartMode(
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                originalAction.send(options.toBundle());
-            } else {
-                originalAction.send();
+        scheduledLaunch = () -> {
+            scheduledLaunch = null;
+            android.content.SharedPreferences current =
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (current.getLong(KEY_SCHEDULED_EPOCH, 0L) != eventEpochSeconds) {
+                Log.w(TAG, "Agendamento substituído/expirado; PendingIntent não enviado.");
+                return;
             }
-            Log.i(TAG, "Pedido para abrir a reprodução oficial enviado; evento="
-                + eventEpochSeconds + ". A decisão final de abertura cabe ao Android.");
-        } catch (PendingIntent.CanceledException | RuntimeException e) {
-            prefs.edit().putBoolean(KEY_PENDING, false).apply();
-            Log.e(TAG, "Não foi possível enviar a ação original da notificação.", e);
-        }
+            current.edit().remove(KEY_SCHEDULED_EPOCH).remove(KEY_SCHEDULED_AT)
+                .putLong(KEY_PENDING_EPOCH, eventEpochSeconds)
+                .putLong(KEY_PENDING_AT, System.currentTimeMillis())
+                .putBoolean(KEY_PENDING, true).apply();
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    ActivityOptions options = ActivityOptions.makeBasic();
+                    options.setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                    originalAction.send(options.toBundle());
+                } else {
+                    originalAction.send();
+                }
+                Log.i(TAG, "PendingIntent oficial enviado após " + OFFICIAL_ROUTING_DELAY_MS
+                    + " ms; a navegação final continua a cargo da MERCUSYS/Android.");
+            } catch (PendingIntent.CanceledException | RuntimeException e) {
+                current.edit().putBoolean(KEY_PENDING, false).apply();
+                Log.e(TAG, "Não foi possível enviar a ação original da notificação.", e);
+            }
+        };
+        LAUNCH_HANDLER.postDelayed(scheduledLaunch, OFFICIAL_ROUTING_DELAY_MS);
+        Log.i(TAG, "Abertura automática diferida 65 s para ultrapassar os limites temporais "
+            + "oficiais de live view/SD; notificação espelhada imediata.");
     }
 
     static void clearExpiredPending(Context context) {
         android.content.SharedPreferences prefs =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (!prefs.getBoolean(KEY_PENDING, false)) return;
-        long pendingAt = prefs.getLong(KEY_PENDING_AT, 0L);
-        if (pendingAt <= 0L || System.currentTimeMillis() - pendingAt > PENDING_TIMEOUT_MS) {
-            prefs.edit().putBoolean(KEY_PENDING, false).apply();
-            Log.w(TAG, "Janela de automatização expirada sem encontrar o ecrã de reprodução.");
+        if (prefs.getBoolean(KEY_PENDING, false)) {
+            long pendingAt = prefs.getLong(KEY_PENDING_AT, 0L);
+            if (pendingAt <= 0L || System.currentTimeMillis() - pendingAt > PENDING_TIMEOUT_MS) {
+                prefs.edit().putBoolean(KEY_PENDING, false).apply();
+                Log.w(TAG, "Janela de automatização expirada sem encontrar o ecrã de reprodução.");
+            }
+        }
+        long scheduledAt = prefs.getLong(KEY_SCHEDULED_AT, 0L);
+        if (scheduledAt > 0L && System.currentTimeMillis() - scheduledAt > PENDING_TIMEOUT_MS) {
+            prefs.edit().remove(KEY_SCHEDULED_EPOCH).remove(KEY_SCHEDULED_AT).apply();
+            if (scheduledLaunch != null) {
+                LAUNCH_HANDLER.removeCallbacks(scheduledLaunch);
+                scheduledLaunch = null;
+            }
+            Log.w(TAG, "Agendamento diferido expirou; PendingIntent não será enviado tardiamente.");
         }
     }
 }
