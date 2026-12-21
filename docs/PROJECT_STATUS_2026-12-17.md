@@ -902,3 +902,22 @@
 ### Estado
 - Auditoria da condição de hub concluída; sem evidência de que bloqueie a MC210 autónoma quando `agentHubId` é um identificador normal.
 - Próxima implementação proposta: diferir o envio automático do PendingIntent oficial em 65 s, manter o gate de leitor e o observador read-only, actualizar a versão e executar build/validação.
+
+
+## 13.23 — implementação 0.11.3: lançamento diferido da rota oficial (21-12-2026)
+
+### Alterações de código
+- `MercusysDownloadAutomation` deixa de enviar imediatamente o PendingIntent original. Agenda o envio no Handler principal após **65.000 ms**, ultrapassando o maior limite temporal SD conhecido (60 s) e também o ramo live-view inicial (15 s).
+- O PendingIntent é o mesmo objecto fornecido pela notificação MERCUSYS; a MC210 Alert não constrói Intent próprio nem remove/substitui os extras oficiais. A decisão final entre CloudVideo, playback SD ou outro ramo continua a pertencer à MERCUSYS.
+- O estado `KEY_PENDING` só passa a true no momento do envio diferido, para impedir que alterações de interface anteriores ao lançamento accionem prematuramente `tool_clip`.
+- Mantida deduplicação por epoch e exclusão de segundo evento enquanto existe um agendamento/exportação em curso. Agendamentos antigos são limpos após 120 s; o PendingIntent não é enviado tardiamente após expirar.
+- A notificação espelhada da MC210 Alert continua imediata e mantém o PendingIntent original para toque manual. Só a tentativa automática é diferida.
+- O serviço de Acessibilidade mantém intactos os gates de IDs do leitor de evento e toolbar; não se altera a pesquisa/clique em `tool_clip`.
+- `MercusysMediaImporter` mantém-se observador read-only de `DCIM/Halo/`; não copia, move, renomeia ou elimina ficheiros.
+- `MainActivity` passa a mostrar a versão instalada através de PackageManager, evitando nova discrepância entre cabeçalho e definições Android; o texto de estado explica a espera de 65 s e a permissão de vídeo descreve a observação de `DCIM/Halo`, não cópia.
+- Versão incrementada para `versionCode=14`, `versionName=0.11.3`.
+
+### Limitações conhecidas
+- O agendamento de 65 s é em memória (Handler). Se o processo da MC210 Alert for terminado pelo Android antes do disparo, o PendingIntent não é recuperado; o estado persistido expira e não é reproduzido tardiamente. É uma tentativa best-effort, não um agendamento durável.
+- A auditoria estática não revela os valores reais de `agent_hub_device_id`, `ext_data` ou `hasCloudVideo` recebidos para a Hall. A navegação oficial pode, portanto, continuar a escolher CloudVideo ou outro destino; o gate da Acessibilidade deve impedir qualquer clique fora do leitor de evento.
+- A build 0.11.3 ainda tem de compilar e ser inspeccionada. Mesmo com build success, só o teste real no Pixel pode validar: espera, abertura da gravação SD correspondente, clique `tool_clip`, MP4 novo em `DCIM/Halo/`.
