@@ -4,6 +4,7 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
+ // 0.11.3: delayed official notification routing; read-only DCIM/Halo observer.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
