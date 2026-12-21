@@ -1,0 +1,93 @@
+name: MC210 full recording Download menu audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-full-download-menu-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APK
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path(n).write_bytes(z.read(n))
+          PY
+      - name: Decode resources
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f -s base.apk -o decoded
+      - name: Inspect menu resources and DEX click handlers
+        run: |
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from pathlib import Path
+          from androguard.core.dex import DEX
+          import re, json
+          out=Path("audit"); out.mkdir(exist_ok=True)
+          terms=re.compile(r"download|save|export|clip|more|menu|overflow|record|playback|video|descarregar|guardar",re.I)
+          lines=[]
+          for p in Path("decoded/res").rglob("*.xml"):
+              for no,line in enumerate(p.read_text(errors="ignore").splitlines(),1):
+                  if terms.search(line):
+                      lines.append(f"{p.relative_to('decoded/res')}:{no}: {line.strip()}")
+          (out/"resource-hits.txt").write_text("\n".join(lines),encoding="utf-8")
+          # Preserve the complete relevant XML resource files, including layouts and menus.
+          selected=[]
+          for p in Path("decoded/res").rglob("*.xml"):
+              s=p.read_text(errors="ignore")
+              if terms.search(s):
+                  selected.append(f"===== {p} =====\n{s}")
+          (out/"relevant-resource-xml.txt").write_text("\n".join(selected),encoding="utf-8")
+          records=[]
+          for p in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          v=x.get_output()
+                          ins.append((off,x.get_name(),v)); off+=x.get_length()
+                      body=" ".join(x[2] for x in ins)
+                      hits=[x for x in ["download","Download","tool_clip","overflow","popup","menu","more","record","playback","clip"] if x.lower() in (cn+" "+m.get_name()+" "+body).lower()]
+                      if hits and (("download" in " ".join(hits).lower()) or ("menu" in " ".join(hits).lower()) or ("overflow" in " ".join(hits).lower()) or ("tool_clip" in " ".join(hits).lower())):
+                          records.append({"dex":p.name,"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),"hits":hits,"instructions":[f"{o:04x} {op:<22} {v}" for o,op,v in ins]})
+          records.sort(key=lambda r:(0 if "download" in " ".join(r["hits"]).lower() else 1,r["class"],r["method"]))
+          text=[]
+          for r in records:
+              text += [f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}',"HITS: "+", ".join(r["hits"]),*r["instructions"],""]
+          (out/"dex-download-menu-methods.txt").write_text("\n".join(text),encoding="utf-8")
+          (out/"dex-download-menu-index.json").write_text(json.dumps([{k:v for k,v in r.items() if k!="instructions"} for r in records],indent=2),encoding="utf-8")
+          print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records))
+          print("\n".join(lines[:500]))
+          print("\n".join(text[:1200]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-full-download-menu-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
