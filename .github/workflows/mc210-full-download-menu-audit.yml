@@ -139,7 +139,42 @@ jobs:
                       exact.append(f"### EXACT {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\\n"+
                                    "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
           (out/"dex-exact-sd-download-callbacks.txt").write_text("\\n\\n".join(exact),encoding="utf-8")
+          # Resolve the SD menu callback interface to its concrete implementation.
+          # The menu listener delegates to SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean).
+          interface_desc="Lcom/tplink/camera/tmp/adapter/cloudvideo/SdPlayBackSnapshotNewViAdapter$a;"
+          implementors=[]
+          callsites=[]
+          for p in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try:
+                      interfaces=list(c.get_interfaces())
+                  except Exception:
+                      interfaces=[]
+                  if interface_desc in interfaces:
+                      for m in c.get_methods():
+                          code=m.get_code()
+                          if code is None: continue
+                          ins=[]; off=0
+                          for x in code.get_bc().get_instructions():
+                              ins.append((off,x.get_name(),x.get_output())); off+=x.get_length()
+                          implementors.append(f"### IMPLEMENTOR {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\\n"+
+                              "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append((off,x.get_name(),x.get_output())); off+=x.get_length()
+                      body=" ".join(x[2] for x in ins)
+                      if interface_desc+"->c(Lcom/tplink/libtpmediaother/database/model/SnapshotBean;)V" in body:
+                          callsites.append(f"### CALLSITE {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\\n"+
+                              "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
+          (out/"dex-sd-download-interface-implementors.txt").write_text("\\n\\n".join(implementors),encoding="utf-8")
+          (out/"dex-sd-download-interface-callsites.txt").write_text("\\n\\n".join(callsites),encoding="utf-8")
           print("Exact callback/adapter methods:",len(exact))
+          print("Interface implementor methods:",len(implementors),"interface callsites:",len(callsites))
           print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records),"Focused methods:",len(focused))
           print("\n".join(lines[:500]))
           PY
