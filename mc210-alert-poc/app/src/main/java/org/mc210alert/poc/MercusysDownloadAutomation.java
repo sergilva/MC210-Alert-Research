@@ -63,6 +63,12 @@ public final class MercusysDownloadAutomation {
         clearExpiredPending(app);
         android.content.SharedPreferences prefs =
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // A persisted schedule with no in-memory Runnable means the process was
+        // recreated before the delay elapsed; the original PendingIntent is gone.
+        if (scheduledLaunch == null && prefs.getLong(KEY_SCHEDULED_EPOCH, 0L) != 0L) {
+            prefs.edit().remove(KEY_SCHEDULED_EPOCH).remove(KEY_SCHEDULED_AT).apply();
+            Log.w(TAG, "Agendamento anterior perdeu-se com o processo; evento não será enviado tardiamente.");
+        }
         long lastLaunched = prefs.getLong(KEY_LAST_LAUNCHED_EPOCH, 0L);
         if (lastLaunched == eventEpochSeconds) {
             Log.i(TAG, "Evento já agendado/enviado; duplicado ignorado.");
