@@ -10,7 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
 
 /**
- * Narrowly scoped UI bridge for the official MERCUSYS playback screen.
+ * Narrowly scoped UI bridge for the official MERCUSYS playback screen (0.11.5 gate).
  * Android's accessibility configuration restricts events to com.mercusys.halo.
  */
 public final class MercusysDownloadAutomationService extends AccessibilityService {
