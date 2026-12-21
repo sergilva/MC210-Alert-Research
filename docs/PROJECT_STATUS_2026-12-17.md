@@ -936,3 +936,26 @@
 - A etapa `Build signed release APK` e a publicação do artefacto terminaram com sucesso. O APK foi gerado pela configuração Release assinada do workflow.
 - O commit posterior `10a55e575a83414dffdd97938d90e9a02ca4d886` só acrescenta comentário no Gradle para identificar a finalidade da versão; não altera código nem configuração funcional.
 - **Não testado no Pixel.** A versão 0.11.3 está compilada; a exportação automática continua por validar em condições reais.
+
+
+## 13.24 — diagnóstico da interface de Reprodução após teste 0.11.3 (21-12-2026)
+
+### Resultado real no Pixel
+- O utilizador confirmou que a 0.11.3 abre a aplicação MERCUSYS em Reprodução e reproduz a gravação correspondente ao evento.
+- Não surge qualquer ficheiro novo em `DCIM/Halo/`.
+- Isto confirma a entrada na rota de Reprodução, mas **não confirma** que o serviço de Acessibilidade tenha reconhecido o leitor de evento, encontrado `tool_clip` ou accionado o gestor oficial de clips.
+- Não classificar ainda o problema como falha do motor SD: a cadeia de execução pode estar a parar antes do clique.
+
+### Alterações de diagnóstico preparadas para 0.11.4
+- O serviço passa a registar, enquanto existe evento pendente, a janela activa, a classe da raiz, a presença dos IDs `record_duration`, `record_length` e `toolbar_in_bottom`, e a quantidade/visibilidade/estado/clicabilidade de `tool_clip`.
+- Passa também a inspeccionar as janelas interactivas pertencentes exclusivamente a `com.mercusys.halo`, além da janela activa. A configuração de Acessibilidade activa `flagRetrieveInteractiveWindows`.
+- Mantém-se a salvaguarda: só executa `ACTION_CLICK` quando encontra pelo menos um dos IDs de duração/comprimento, a toolbar e um `tool_clip` visível e activo. Não clica em live view nem em controlos genéricos.
+- O objectivo desta versão é distinguir inequivocamente: raiz indisponível; janela/ID não reconhecido; botão ausente/inactivo; clique recusado; ou clique aceite pelo Android.
+- Versão de diagnóstico proposta: `0.11.4`, `versionCode=15`.
+
+### Critério do próximo teste
+- Depois de instalar a build de diagnóstico, provocar uma única deteção e deixar a MERCUSYS abrir Reprodução.
+- Recolher os registos `MC210AutoDownload` do Android (por exemplo, através de `adb logcat -s MC210AutoDownload:I`) e verificar se aparece a linha de clique aceite.
+- Se o botão for accionado, seguir a resposta do gestor de clips e a publicação do MP4 em `DCIM/Halo/`; se os IDs não forem encontrados, corrigir o reconhecimento com base na hierarquia real observada, sem adivinhar IDs nem alargar o clique.
+- A observação de `DCIM/Halo/` continua read-only. Não se copia, move, renomeia ou elimina qualquer ficheiro.
+- **A exportação automática continua não demonstrada.** Esta alteração de diagnóstico não é apresentada como correcção funcional.
