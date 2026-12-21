@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
         root.setPadding(padding, padding, padding, padding);
 
         TextView heading = new TextView(this);
-        heading.setText("MC210 Alert 0.11.1");
+        heading.setText("MC210 Alert " + getInstalledVersionName());
         heading.setTextSize(23);
         heading.setPadding(0, 0, 0, 16);
         root.addView(heading);
@@ -472,10 +472,18 @@ public final class MainActivity extends Activity {
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             Toast.makeText(this, granted
                     ? "Acesso aos vídeos exportados autorizado."
-                    : "Sem acesso aos vídeos, a cópia automática para DCIM/MC210 fica suspensa.",
+                    : "Sem acesso aos vídeos, a observação de novas exportações em DCIM/Halo fica suspensa.",
                     Toast.LENGTH_LONG).show();
             if (granted) MercusysMediaImporter.scanNow(this);
             refreshAutomationStatus();
+        }
+    }
+
+    private String getInstalledVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "versão desconhecida";
         }
     }
 
