@@ -980,3 +980,36 @@
 - A mudança não altera autenticação, navegação, PendingIntent, motor de exportação, nem a pasta de destino `DCIM/Halo/`.
 - Commit de código: `d12d9957313ce5f42c35d6a8f2cbcf9a0f487818`.
 - Estado: correcção de código submetida; aguarda build e novo teste real no Pixel. A exportação automática continua por demonstrar.
+
+
+## 13.26 — build 0.11.5 e decisão de arquitectura: integração directa do motor SD (21-12-2026)
+
+### Build 0.11.5
+- Workflow GitHub Actions: run `50873239307`; job `build`: **success**.
+- Artefacto Release assinado: ID `17468569724`, `mc210-alert-release-signed`.
+- APK extraído de `app-release.apk`; SHA-256: `c67b9643c15420f0279b454777d150d6adab6dbcec4480bf60f10f26d45f7a89`.
+- O DEX inclui a correcção do gate: já não exige `record_duration` ou `record_length`; exige a toolbar e exactamente um `tool_clip` visível, activo e clicável, e só regista o evento quando `ACTION_CLICK` é aceite.
+- Build concluída não equivale a teste no Pixel. A 0.11.5 ainda precisa de validação real do clique e da criação de um MP4 novo em `DCIM/Halo/`.
+
+### Decisão de arquitectura aprovada
+- O utilizador aprovou como solução final a integração directa do motor oficial de exportação SD da MERCUSYS na MC210 Alert.
+- A integração directa passa a ser a arquitectura-alvo; a automação por Accessibility/`ACTION_CLICK` na 0.11.5 é tratada como ponte de validação e contingência, não como dependência estrutural da solução final.
+- Reutilizar apenas os componentes oficiais estritamente necessários ao ciclo SD: preparação do pedido/intervalo, selecção de motor por capacidades reais do dispositivo, broker de sessão, negociação GetDownload, transporte de media, demultiplexação, sink/writer MP4, callback de conclusão e promoção do ficheiro para o destino público.
+- Não forçar selecção de motor nem flags de capacidade; manter a selecção oficial baseada no modelo e nas capacidades efectivas da MC210.
+- Não incorporar a UI MERCUSYS como requisito, nem simular toques por coordenadas. A aplicação deverá correlacionar a notificação oficial com o evento SD correcto e invocar o motor através de uma camada isolada.
+- Preservar a autenticação e os identificadores internos em armazenamento seguro; nunca registar tokens, credenciais, MAC, OEM ID, deviceId ou parâmetros temporários de sessão.
+- O destino final mantém-se `DCIM/Halo/`; não copiar para `DCIM/MC210/`, não duplicar, mover ou modificar ficheiros já exportados pela MERCUSYS.
+- A integração deve respeitar as licenças e os limites de redistribuição do SDK/binário oficial. Antes de portar classes internas, avaliar se existe API pública/SDK distribuível; se não existir, preferir uma ponte mínima e isolada, sem copiar indiscriminadamente código proprietário.
+- Critérios de aceitação: evento correcto correlacionado; pedido SD aceite; transferência concluída; MP4 válido, integral e reproduzível; ficheiro publicado em `DCIM/Halo/`; funcionamento em segundo plano/ecrã bloqueado; recuperação segura de falhas e deduplicação.
+
+### Plano técnico imediato
+1. Mapear as classes e interfaces mínimas do motor SD e as dependências transitivas, com inventário de APIs públicas, classes internas, permissões e componentes Android.
+2. Determinar como a MC210 é classificada pelo selector oficial e quais os parâmetros/capacidades reais necessários, sem assumir antecipadamente `Lpc1/f0` ou `Lpc1/j`.
+3. Definir uma camada `MercusysSdExportEngine` independente da UI, com adaptadores para autenticação, pedido, sessão, callbacks, cancelamento e destino de ficheiro.
+4. Implementar primeiro uma prova de conceito controlada que exporte um clip escolhido explicitamente; só depois ligar a correlação automática FCM → evento SD → exportação.
+5. Manter Accessibility como fallback temporário até a integração directa passar os mesmos testes end-to-end; depois remover a dependência da UI se a via directa for estável.
+
+### Estado
+- A arquitectura foi aprovada; a integração directa ainda não foi implementada nem testada.
+- A build 0.11.5 está concluída, mas aguarda teste real no Pixel.
+- **Não declarar a exportação automática funcional** até existir um MP4 novo, integral e reproduzível em `DCIM/Halo/`.
