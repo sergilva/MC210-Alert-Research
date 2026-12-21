@@ -440,8 +440,9 @@ public final class MainActivity extends Activity {
         automationStatusView.setText(
                 "Automatização de exportação: " + (serviceEnabled ? "ativada" : "desativada")
                 + "\nAcesso aos vídeos: " + (mediaPermission ? "autorizado" : "por autorizar")
-                + "\nA automatização só funciona enquanto o serviço de Acessibilidade estiver activado. "
-                + "O Android pode impedir a abertura automática da MERCUSYS em segundo plano.");
+                + "\nA abertura automática aguarda 65 segundos para respeitar a política oficial de reprodução SD. "
+                + "Só funciona enquanto o serviço de Acessibilidade estiver activado. "
+                + "O Android pode impedir a abertura da MERCUSYS em segundo plano.");
     }
 
     @Override protected void onResume() {
