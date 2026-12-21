@@ -52,7 +52,6 @@ jobs:
                   if terms.search(line):
                       lines.append(f"{p.relative_to('decoded/res')}:{no}: {line.strip()}")
           (out/"resource-hits.txt").write_text("\n".join(lines),encoding="utf-8")
-          # Preserve the complete relevant XML resource files, including layouts and menus.
           selected=[]
           for p in Path("decoded/res").rglob("*.xml"):
               s=p.read_text(errors="ignore")
@@ -60,6 +59,7 @@ jobs:
                   selected.append(f"===== {p} =====\n{s}")
           (out/"relevant-resource-xml.txt").write_text("\n".join(selected),encoding="utf-8")
           records=[]
+          focused=[]
           for p in sorted(Path(".").glob("classes*.dex")):
               d=DEX(p.read_bytes())
               for c in d.get_classes():
@@ -75,15 +75,26 @@ jobs:
                       hits=[x for x in ["download","Download","tool_clip","overflow","popup","menu","more","record","playback","clip"] if x.lower() in (cn+" "+m.get_name()+" "+body).lower()]
                       if hits and (("download" in " ".join(hits).lower()) or ("menu" in " ".join(hits).lower()) or ("overflow" in " ".join(hits).lower()) or ("tool_clip" in " ".join(hits).lower())):
                           records.append({"dex":p.name,"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),"hits":hits,"instructions":[f"{o:04x} {op:<22} {v}" for o,op,v in ins]})
+                      # Full bodies for SD menu adapters, their generated click lambdas,
+                      # playback fragments and export manager entry points.
+                      focus=("SdPlayBackSnapshotNewViAdapter" in cn or
+                             "PadSdPlayBackSnapshotNewViAdapter" in cn or
+                             "SdPlaybackMainBabyCamFragment" in cn or
+                             "SdPlaybackPlayerBabyCamFragment" in cn or
+                             "Lwn/s;" in cn or "Lpc1/" in cn or
+                             ("gk/m0" in cn) or ("gk.m0" in cn))
+                      if focus:
+                          focused.append(f'### {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\n' +
+                              "\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
           records.sort(key=lambda r:(0 if "download" in " ".join(r["hits"]).lower() else 1,r["class"],r["method"]))
           text=[]
           for r in records:
               text += [f'### {r["dex"]} {r["class"]}->{r["method"]}{r["descriptor"]}',"HITS: "+", ".join(r["hits"]),*r["instructions"],""]
           (out/"dex-download-menu-methods.txt").write_text("\n".join(text),encoding="utf-8")
           (out/"dex-download-menu-index.json").write_text(json.dumps([{k:v for k,v in r.items() if k!="instructions"} for r in records],indent=2),encoding="utf-8")
-          print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records))
+          (out/"dex-sd-download-callgraph.txt").write_text("\n\n".join(focused),encoding="utf-8")
+          print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records),"Focused methods:",len(focused))
           print("\n".join(lines[:500]))
-          print("\n".join(text[:1200]))
           PY
       - uses: actions/upload-artifact@v4
         with:
