@@ -6,6 +6,6 @@
     android:packageNames="com.mercusys.halo"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="false"
-    android:accessibilityFlags="flagReportViewIds"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
     android:description="@string/accessibility_download_service_description"
     android:settingsActivity="org.mc210alert.poc.MainActivity" />
