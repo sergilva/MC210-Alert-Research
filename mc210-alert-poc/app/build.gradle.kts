@@ -4,15 +4,15 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
- // 0.11.3: delayed official notification routing; read-only DCIM/Halo observer.
+ // 0.11.4: playback UI diagnostics across interactive MERCUSYS windows.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
   applicationId="org.mc210alert.poc"
   minSdk=26
   targetSdk=35
-  versionCode=14
-  versionName="0.11.3"
+  versionCode=15
+  versionName="0.11.4"
  }
  compileOptions {
   sourceCompatibility=JavaVersion.VERSION_17
