@@ -120,6 +120,26 @@ jobs:
                           callback_refs.append(header+dump)
           (out/"dex-download-callback-classes.txt").write_text("\\n\\n".join(callback_classes),encoding="utf-8")
           (out/"dex-download-callback-references.txt").write_text("\\n\\n".join(callback_refs),encoding="utf-8")
+
+          # Explicitly dump exact standard/tablet callback symbols and adapter helpers.
+          targets={"Lgk/m0;","Lcom/tplink/camera/tmp/adapter/cloudvideo/SdPlayBackSnapshotNewViAdapter;",
+                   "Lcom/tplink/camera/tmp/playback/sdvideo/view/PadSdPlayBackSnapshotNewViAdapter;"}
+          exact=[]
+          for p in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  if cn not in targets: continue
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append((off,x.get_name(),x.get_output())); off+=x.get_length()
+                      exact.append(f"### EXACT {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\\n"+
+                                   "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
+          (out/"dex-exact-sd-download-callbacks.txt").write_text("\\n\\n".join(exact),encoding="utf-8")
+          print("Exact callback/adapter methods:",len(exact))
           print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records),"Focused methods:",len(focused))
           print("\n".join(lines[:500]))
           PY
