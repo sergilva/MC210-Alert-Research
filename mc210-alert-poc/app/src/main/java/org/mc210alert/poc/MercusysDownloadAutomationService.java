@@ -138,12 +138,21 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             + ", tool_clip_enabled=" + enabled
             + ", tool_clip_clickable=" + clickable);
 
-        // Não clicar em live view nem em qualquer outro ecrã: os dois
-        // identificadores do leitor de evento e a toolbar continuam obrigatórios.
-        if (!(duration || length) || !toolbar || downloadNodes == null) return false;
+        // O diagnóstico real da 0.11.4 demonstrou que a MERCUSYS não
+        // expõe record_duration/record_length na árvore Accessibility desta
+        // versão do leitor. O identificador tool_clip é específico da acção
+        // "Guardar clip"; exigir a toolbar e um único nó visível, activo e
+        // clicável mantém o âmbito limitado ao leitor, sem depender desses
+        // dois elementos que não são publicados pela hierarquia acessível.
+        if (!toolbar || downloadNodes == null || count != 1
+                || !visible || !enabled || !clickable) {
+            Log.i(TAG, "Gate tool_clip recusado: exige toolbar e exactamente um botão visível, activo e clicável.");
+            return false;
+        }
 
         for (AccessibilityNodeInfo node : downloadNodes) {
-            if (node == null || !node.isVisibleToUser() || !node.isEnabled()) continue;
+            if (node == null || !node.isVisibleToUser() || !node.isEnabled()
+                    || !node.isClickable()) continue;
             if (performClick(node)) {
                 long epoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
                 prefs.edit()
