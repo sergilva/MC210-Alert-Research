@@ -921,3 +921,18 @@
 - O agendamento de 65 s é em memória (Handler). Se o processo da MC210 Alert for terminado pelo Android antes do disparo, o PendingIntent não é recuperado; o estado persistido expira e não é reproduzido tardiamente. É uma tentativa best-effort, não um agendamento durável.
 - A auditoria estática não revela os valores reais de `agent_hub_device_id`, `ext_data` ou `hasCloudVideo` recebidos para a Hall. A navegação oficial pode, portanto, continuar a escolher CloudVideo ou outro destino; o gate da Acessibilidade deve impedir qualquer clique fora do leitor de evento.
 - A build 0.11.3 ainda tem de compilar e ser inspeccionada. Mesmo com build success, só o teste real no Pixel pode validar: espera, abertura da gravação SD correspondente, clique `tool_clip`, MP4 novo em `DCIM/Halo/`.
+
+
+### Build 0.11.3 — concluída
+- Run GitHub Actions `50698901436`: **success**; Debug e Release concluídos.
+- Commit de build: `f9c28e9aa21ba6ef2cfb5490c11ef9cc63209280` (inclui a recuperação de estado após recriação do processo).
+- Artefacto Release assinado: ID `17396035542`, `mc210-alert-release-signed`.
+- Artefacto Debug: ID `17395287877`.
+- APK Release descarregado e validado em `/mnt/data/mc210-alert-0.11.3-final/app-release.apk`.
+- Tamanho: 43.080 bytes.
+- SHA-256: `600311def22e8a8e2cf91b208f43697b3b24403edf59dedf1deb3f55e9c72f95`.
+- Manifesto binário confirma `versionName=0.11.3`, pacote `org.mc210alert.poc`, Activity principal, NotificationListenerService e AccessibilityService.
+- DEX confirma a presença do atraso de 65.000 ms e da limpeza de agendamentos perdidos após recriação do processo.
+- A etapa `Build signed release APK` e a publicação do artefacto terminaram com sucesso. O APK foi gerado pela configuração Release assinada do workflow.
+- O commit posterior `10a55e575a83414dffdd97938d90e9a02ca4d886` só acrescenta comentário no Gradle para identificar a finalidade da versão; não altera código nem configuração funcional.
+- **Não testado no Pixel.** A versão 0.11.3 está compilada; a exportação automática continua por validar em condições reais.
