@@ -93,6 +93,32 @@ jobs:
           (out/"dex-download-menu-methods.txt").write_text("\n".join(text),encoding="utf-8")
           (out/"dex-download-menu-index.json").write_text(json.dumps([{k:v for k,v in r.items() if k!="instructions"} for r in records],indent=2),encoding="utf-8")
           (out/"dex-sd-download-callgraph.txt").write_text("\n\n".join(focused),encoding="utf-8")
+          # Exhaustive callback audit: dump every class in the obfuscated callback
+          # package and every method that constructs/references the SD menu listeners.
+          callback_classes=[]
+          callback_refs=[]
+          for p in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  is_callback_pkg=cn.startswith("Lgk/") or "sdvideo/view/o4" in cn
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          v=x.get_output()
+                          ins.append((off,x.get_name(),v)); off+=x.get_length()
+                      body=" ".join(x[2] for x in ins)
+                      dump="\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins)
+                      header=f"### {p.name} {cn}->{m.get_name()}{m.get_descriptor()}\\n"
+                      if is_callback_pkg:
+                          callback_classes.append(header+dump)
+                      if ("Lgk/m0;" in body or "sdvideo/view/o4;" in body or
+                          "PlayBackClipViewModel;->x2" in body or "Lwn/s;->h" in body):
+                          callback_refs.append(header+dump)
+          (out/"dex-download-callback-classes.txt").write_text("\\n\\n".join(callback_classes),encoding="utf-8")
+          (out/"dex-download-callback-references.txt").write_text("\\n\\n".join(callback_refs),encoding="utf-8")
           print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records),"Focused methods:",len(focused))
           print("\n".join(lines[:500]))
           PY
