@@ -82,3 +82,26 @@
 - O caminho genérico de exportação permanece confirmado: o handler de outro percurso de playback constrói `Liy0/a`, chama `Lwn/s.h(Liy0/a)`, e o gestor publica o resultado SD e remove o SnapshotBean pendente após sucesso. Isto não prova que o callback do menu contextual use o mesmo percurso.
 - Foi corrigido o workflow para uma extracção dirigida e exacta de `Lgk/m0;`, `SdPlayBackSnapshotNewViAdapter` e `PadSdPlayBackSnapshotNewViAdapter`, incluindo todos os métodos e helpers `d0`. O novo relatório previsto é `dex-exact-sd-download-callbacks.txt`.
 - A automatização da aplicação continua inalterada; sem prova do callback e da semântica integral, não se gera APK.
+
+
+
+## 13.30 — callback concreto do menu SD Download (21-12-2026)
+
+### Run 50915255382
+- Run 50915255382, commit 86105c2d3b6df2aafdf81ea242a3b644b376b3c2, job 157169946430: completed / success.
+- Artefacto mc210-full-download-menu-audit, ID 17487646463, ZIP SHA-256 1008ea9b624aec0d08788e6c1faf33b99446534062dae508d9199de89ed2cbb1.
+- O relatório exacto contém agora o corpo integral de `Lgk/m0`, `SdPlayBackSnapshotNewViAdapter` e `PadSdPlayBackSnapshotNewViAdapter`.
+
+### O que o callback faz realmente
+- `Lgk/m0.onClick(View)` recupera o adapter e o `SnapshotBean` guardado no construtor e chama `SdPlayBackSnapshotNewViAdapter.l0(adapter, SnapshotBean, view)`.
+- `l0(...)` delega para `Y1(SnapshotBean, View)`.
+- `Y1(...)` não chama directamente `PlayBackClipViewModel.x2), `Lwn/s.h` nem o broker de exportação. Invoca apenas o callback de interface `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)`, se esse callback existir.
+- O callback tablet `o4.onClick` segue o mesmo padrão: delega para `PadSdPlayBackSnapshotNewViAdapter.d0`, que chama `W1`; `W1` invoca igualmente `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)`.
+- Portanto, os dois listeners confirmam que a acção Download entrega o SnapshotBean a um callback externo do adapter. A implementação concreta do callback é que contém a decisão efectiva de exportação e ainda não foi isolada.
+- O método `PlayBackClipViewModel.x2` não surge no relatório exacto por não pertencer às três classes alvo. O facto de existir noutro handler não prova que seja chamado pelo callback do menu.
+
+### Próximo passo
+- Foi acrescentada ao workflow uma extracção de todas as classes que implementam `SdPlayBackSnapshotNewViAdapter$a` e de todos os callsites de `c(SnapshotBean)`.
+- Run lançado: 50917413481, commit 838645834d96a9df7e0167f5ac4f544054c373b9, job 157177273114. No momento desta actualização, o job está em execução.
+- O novo artefacto deverá permitir localizar a implementação concreta e seguir a chamada até ao gestor SD. Se o interface descriptor não for devolvido pelo parser, será necessário ajustar a descoberta por referências DEX.
+- Nenhuma alteração à aplicação e nenhuma APK nova. A 0.11.5 continua sem demonstrar exportação automática; não accionar novamente `tool_clip` como substituto do Download integral.
