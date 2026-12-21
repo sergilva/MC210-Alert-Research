@@ -61,42 +61,102 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             getSharedPreferences(MercusysDownloadAutomation.PREFS, MODE_PRIVATE);
         if (!prefs.getBoolean(MercusysDownloadAutomation.KEY_PENDING, false)) return;
 
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return;
+        AccessibilityNodeInfo activeRoot = getRootInActiveWindow();
+        if (activeRoot != null) {
+            try {
+                Log.i(TAG, "Diagnóstico UI: janela activa package=" + activeRoot.getPackageName()
+                    + ", class=" + activeRoot.getClassName()
+                    + ", windowId=" + activeRoot.getWindowId());
+                if (scanRoot(activeRoot, prefs)) return;
+            } finally {
+                activeRoot.recycle();
+            }
+        } else {
+            Log.w(TAG, "Diagnóstico UI: getRootInActiveWindow() devolveu null.");
+        }
+
+        // Algumas Activities de reprodução expõem a hierarquia noutra janela
+        // interactiva; inspeccioná-las sem alargar o âmbito ao resto do sistema.
         try {
-            if (root.getPackageName() == null
-                    || !MERCUSYS_PACKAGE.contentEquals(root.getPackageName())) return;
-
-            // Do not click the similarly named clipping button in ordinary live view.
-            // These IDs belong to the dedicated face/event playback player.
-            boolean eventPlayback =
-                hasVisibleNode(root, RECORD_DURATION_ID)
-                || hasVisibleNode(root, RECORD_LENGTH_ID);
-            boolean playbackToolbar = hasVisibleNode(root, TOOLBAR_ID);
-            if (!eventPlayback || !playbackToolbar) return;
-
-            List<AccessibilityNodeInfo> downloadNodes =
-                root.findAccessibilityNodeInfosByViewId(TOOL_CLIP_ID);
-            if (downloadNodes == null || downloadNodes.isEmpty()) return;
-
-            for (AccessibilityNodeInfo node : downloadNodes) {
-                if (node == null || !node.isVisibleToUser() || !node.isEnabled()) continue;
-                if (performClick(node)) {
-                    long epoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
-                    prefs.edit()
-                        .putBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
-                        .putLong(MercusysDownloadAutomation.KEY_LAST_CLICKED_EPOCH, epoch)
-                        .apply();
-                    Log.i(TAG, "Controlo tool_clip acionado no leitor de evento; pedido enviado ao gestor oficial. Evento="
-                        + epoch);
-                    return;
+            List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
+            Log.i(TAG, "Diagnóstico UI: janelas interactivas=" + (windows == null ? -1 : windows.size()));
+            if (windows != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    if (window == null) continue;
+                    AccessibilityNodeInfo windowRoot = window.getRoot();
+                    if (windowRoot == null) continue;
+                    try {
+                        if (windowRoot.getPackageName() != null
+                                && MERCUSYS_PACKAGE.contentEquals(windowRoot.getPackageName())) {
+                            Log.i(TAG, "Diagnóstico UI: janela MERCUSYS type=" + window.getType()
+                                + ", active=" + window.isActive()
+                                + ", focused=" + window.isFocused()
+                                + ", class=" + windowRoot.getClassName());
+                            if (scanRoot(windowRoot, prefs)) return;
+                        }
+                    } finally {
+                        windowRoot.recycle();
+                    }
                 }
             }
         } catch (RuntimeException e) {
-            Log.e(TAG, "Falha ao localizar ou acionar o controlo de download da MERCUSYS.", e);
-        } finally {
-            root.recycle();
+            Log.e(TAG, "Não foi possível inspeccionar as janelas interactivas.", e);
         }
+    }
+
+    private boolean scanRoot(AccessibilityNodeInfo root,
+            android.content.SharedPreferences prefs) {
+        if (root.getPackageName() == null
+                || !MERCUSYS_PACKAGE.contentEquals(root.getPackageName())) {
+            Log.i(TAG, "Diagnóstico UI: raiz ignorada por package diferente.");
+            return false;
+        }
+
+        boolean duration = hasVisibleNode(root, RECORD_DURATION_ID);
+        boolean length = hasVisibleNode(root, RECORD_LENGTH_ID);
+        boolean toolbar = hasVisibleNode(root, TOOLBAR_ID);
+        List<AccessibilityNodeInfo> downloadNodes =
+            root.findAccessibilityNodeInfosByViewId(TOOL_CLIP_ID);
+        int count = downloadNodes == null ? 0 : downloadNodes.size();
+        boolean visible = false;
+        boolean enabled = false;
+        boolean clickable = false;
+        if (downloadNodes != null) {
+            for (AccessibilityNodeInfo node : downloadNodes) {
+                if (node == null) continue;
+                visible |= node.isVisibleToUser();
+                enabled |= node.isEnabled();
+                clickable |= node.isClickable();
+            }
+        }
+        Log.i(TAG, "Diagnóstico UI: class=" + root.getClassName()
+            + ", record_duration=" + duration
+            + ", record_length=" + length
+            + ", toolbar=" + toolbar
+            + ", tool_clip_count=" + count
+            + ", tool_clip_visible=" + visible
+            + ", tool_clip_enabled=" + enabled
+            + ", tool_clip_clickable=" + clickable);
+
+        // Não clicar em live view nem em qualquer outro ecrã: os dois
+        // identificadores do leitor de evento e a toolbar continuam obrigatórios.
+        if (!(duration || length) || !toolbar || downloadNodes == null) return false;
+
+        for (AccessibilityNodeInfo node : downloadNodes) {
+            if (node == null || !node.isVisibleToUser() || !node.isEnabled()) continue;
+            if (performClick(node)) {
+                long epoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
+                prefs.edit()
+                    .putBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
+                    .putLong(MercusysDownloadAutomation.KEY_LAST_CLICKED_EPOCH, epoch)
+                    .apply();
+                Log.i(TAG, "Controlo tool_clip accionado no leitor de evento; pedido enviado ao gestor oficial. Evento="
+                    + epoch);
+                return true;
+            }
+        }
+        Log.w(TAG, "Leitor de evento reconhecido, mas tool_clip não aceitou ACTION_CLICK.");
+        return false;
     }
 
     private boolean hasVisibleNode(AccessibilityNodeInfo root, String id) {
