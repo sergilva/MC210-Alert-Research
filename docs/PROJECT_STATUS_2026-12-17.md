@@ -1013,3 +1013,30 @@
 - A arquitectura foi aprovada; a integração directa ainda não foi implementada nem testada.
 - A build 0.11.5 está concluída, mas aguarda teste real no Pixel.
 - **Não declarar a exportação automática funcional** até existir um MP4 novo, integral e reproduzível em `DCIM/Halo/`.
+
+
+## 13.27 — resultado do teste 0.11.5 e correcção do alvo de exportação (21-12-2026)
+
+### Resultado comunicado pelo utilizador
+- O teste chegou ao ecrã da MERCUSYS aberto pelo ícone de tesoura no vídeo reproduzido.
+- Esse ecrã é o fluxo de criação de um excerto (*Clip*); para concluir seria ainda necessário seleccionar um intervalo e tocar em **Clip & Descarregar**.
+- Não foi criado qualquer MP4 em `DCIM/Halo/`.
+- Portanto, o teste 0.11.5 **não demonstrou exportação**, embora tenha demonstrado que o `ACTION_CLICK` no controlo `tool_clip` foi aceite e abriu o fluxo de clip.
+
+### Novo alvo funcional
+- O utilizador identifica como fluxo preferido o menu de três pontos à direita do vídeo reproduzido, seguido da opção **Download**.
+- Objectivo: descarregar a gravação/evento integral, sem recorte manual, desde que a opção oficial efectivamente exporte o vídeo completo.
+- Esta interpretação ainda carece de confirmação por inspecção do listener/menu e de um teste manual controlado na aplicação MERCUSYS. Não assumir que o menu é sempre visível, que a opção está disponível para todos os eventos, ou que o resultado é necessariamente um único MP4 integral.
+
+### Próxima auditoria obrigatória antes de nova build
+1. Inspeccionar a hierarquia Accessibility do leitor e identificar o ID do botão de overflow (três pontos), o menu/popup e o ID/texto/handler da opção **Download**.
+2. Seguir estaticamente o listener dessa opção no APKM 2.4.931 até ao método de exportação; determinar se chama o gestor de downloads SD já mapeado, um downloader diferente, ou uma exportação CloudVideo.
+3. Confirmar se a acção exporta a gravação completa e como o gestor reporta conclusão, falha e destino.
+4. Substituir a automação de `tool_clip` por uma sequência estritamente limitada ao leitor de evento correcto: abrir overflow, aguardar menu, seleccionar Download; não clicar em itens por coordenadas nem em menus de contexto não identificados.
+5. Manter observação read-only de `DCIM/Halo/`; não copiar nem mover ficheiros. Só marcar o evento como concluído após confirmação observável do MP4 final.
+6. Fazer build apenas depois de os identificadores e a sequência estarem confirmados por análise estática e/ou diagnóstico de Accessibility. Testar no Pixel com evento real.
+
+### Estado
+- `tool_clip` está agora classificado como fluxo de recorte, não como acção de download integral.
+- A versão 0.11.5 não deve ser considerada funcional para exportação automática.
+- A arquitectura-alvo continua a ser a integração directa do motor oficial de exportação SD; a automação do menu **Download** é uma ponte de validação/contingência, não substitui essa integração.
