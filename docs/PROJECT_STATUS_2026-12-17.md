@@ -871,3 +871,34 @@
 - Commit: `d4965552f2624f874cee72156174def2e5875ddf`.
 - Run `50697330071`, job `156438056406`: **in_progress** na etapa de checkout, sem resultados técnicos ainda.
 - Objectivo: exportar `z81/f`, os seus chamadores e a lógica que determina se `agentHubId` activa a excepção de live view; confirmar também a origem dos campos de hub/extData no caminho FCM.
+
+
+## 13.22 — semântica efectiva do gate `agentHubId/extData` (21-12-2026)
+
+### Auditoria concluída
+- Workflow: `.github/workflows/mc210-notification-hub-gate-audit.yml`.
+- Run `50697330071`, job `156438056406`: **success**.
+- Commit analisado: `d4965552f2624f874cee72156174def2e5875ddf`.
+- Artefacto ID `17394249421`, SHA-256 `7054cbed768148f3c4508705b9125d9a2b63ae7ce5a0facd527729393180a82f`; descarregado e inspeccionado em `/mnt/data/mc210-notification-hub-gate-audit/`.
+
+### Semântica de `NotificationUtils.a3`
+- A rota FCM copia separadamente `agent_hub_device_id` e `ext_data` do `CloudMessageBean` para o Intent; `NotificationClickHandleEventActivity` lê esses extras em campos distintos.
+- No ramo SD de `qe`, `NotificationUtils.a3(agentHubId, extData)` recebe precisamente esses dois campos.
+- `a3` só pode devolver true quando `extData` é nulo/vazio e `a2.d(agentHubId)` devolve true.
+- `a2.d` instancia `z81.f` (`ExtDataResolver`) passando-lhe o valor de `agentHubId`, e devolve a negação de `z81.f.b()`.
+- `ExtDataResolver` divide a cadeia recebida por `;`, interpreta cada elemento `chave=valor` e só altera o estado `vod_status` se encontrar essa chave. O estado começa em true e só permanece true se o valor for exactamente `"1"`.
+- Portanto, para um `agentHubId` normal (identificador simples, sem pares `chave=valor`), o parser não encontra `vod_status`, mantém o valor predefinido true e `a2.d` devolve false. Se `extData` for não vazio, `a3` também devolve false sem analisar o identificador.
+- A excepção só se activa com `extData` vazio e um valor no campo `agent_hub_device_id` que, contra a semântica nominal do campo, contenha dados parseáveis com `vod_status` diferente de `1`. Não há evidência de que isso ocorra na notificação de uma MC210 autónoma.
+- A auditoria estática não revela o valor concreto dos campos enviados pelo backend para a câmara Hall; essa confirmação exigiria telemetria segura em runtime. Não registar nem publicar IDs reais.
+
+### Consequência para o agendamento
+- Para deteções CAMERA_MOTION/PERSON_DETECTED, o primeiro ramo live-view termina aos 15 s. O limite SD secundário é 15 s para BATTERY/Playback V6 e 60 s para as restantes câmaras.
+- A excepção `a3` não é um bloqueio geral por existir um hub; depende da combinação acima.
+- Um lançamento automático após **65 segundos** excede ambos os limites temporais conhecidos, mas continua a ser apenas uma estratégia de entrada. O PendingIntent oficial conserva a decisão da MERCUSYS, incluindo o ramo CloudVideo se `hasCloudVideo`/UUID o determinarem.
+- O serviço de Acessibilidade deve continuar a exigir o leitor de evento SD e toolbar, e só então accionar `tool_clip`. Não alargar o selector a live view ou a qualquer ecrã genérico.
+- O utilizador continua a receber a notificação espelhada imediatamente; apenas o lançamento automático do PendingIntent oficial é diferido. Um toque manual do utilizador mantém a acção oficial original.
+- Não se deve apresentar o atraso como garantia de exportação. Falta validar no Pixel que a rota diferida abre o leitor SD da gravação exacta e que a exportação gera um novo MP4 em `DCIM/Halo/`.
+
+### Estado
+- Auditoria da condição de hub concluída; sem evidência de que bloqueie a MC210 autónoma quando `agentHubId` é um identificador normal.
+- Próxima implementação proposta: diferir o envio automático do PendingIntent oficial em 65 s, manter o gate de leitor e o observador read-only, actualizar a versão e executar build/validação.
