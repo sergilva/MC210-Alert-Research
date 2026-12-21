@@ -60,6 +60,7 @@ public final class MercusysDownloadAutomation {
         }
 
         Context app = context.getApplicationContext();
+        clearExpiredPending(app);
         android.content.SharedPreferences prefs =
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long lastLaunched = prefs.getLong(KEY_LAST_LAUNCHED_EPOCH, 0L);
