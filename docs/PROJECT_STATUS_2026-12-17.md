@@ -73,3 +73,12 @@
 - Foi alargado o workflow de auditoria para extrair integralmente as classes do pacote obfuscado gk/, o callback equivalente sdvideo.view.o4 e todos os métodos que referenciam os listeners, PlayBackClipViewModel.x2 ou Lwn/s.h.
 - Os novos relatórios previstos são dex-download-callback-classes.txt e dex-download-callback-references.txt.
 - A execução será desencadeada pela actualização desta documentação. Até o novo artefacto estar disponível, o callback gk/m0 permanece por resolver.
+
+
+### Resultados das extracções complementares — runs 50909039155 e 50909075919
+- Ambos os runs terminaram **success** e publicaram artefactos completos (cerca de 10 MB cada).
+- O artefacto confirmou que o callback de tablet `com.tplink.camera.tmp.playback.sdvideo.view.o4.onClick` apenas delega para `PadSdPlayBackSnapshotNewViAdapter.d0(adapter, SnapshotBean, view)`. O corpo de `d0` ainda não foi isolado no relatório.
+- No adapter de telefone, `SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean,int)` instancia explicitamente `gk/m0` para o item `memory_download`. O listener `gk/m0` não surgiu nos ficheiros de extracção complementar, apesar da referência DEX, pelo que o relatório anterior não permite inferir o comportamento do seu `onClick`.
+- O caminho genérico de exportação permanece confirmado: o handler de outro percurso de playback constrói `Liy0/a`, chama `Lwn/s.h(Liy0/a)`, e o gestor publica o resultado SD e remove o SnapshotBean pendente após sucesso. Isto não prova que o callback do menu contextual use o mesmo percurso.
+- Foi corrigido o workflow para uma extracção dirigida e exacta de `Lgk/m0;`, `SdPlayBackSnapshotNewViAdapter` e `PadSdPlayBackSnapshotNewViAdapter`, incluindo todos os métodos e helpers `d0`. O novo relatório previsto é `dex-exact-sd-download-callbacks.txt`.
+- A automatização da aplicação continua inalterada; sem prova do callback e da semântica integral, não se gera APK.
