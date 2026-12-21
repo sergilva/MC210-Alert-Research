@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/mc210-full-download-menu-audit.yml"
       - "com.mercusys.halo.apkm"
+      - "docs/PROJECT_STATUS_2026-12-17.md"
   workflow_dispatch:
 permissions:
   contents: read
