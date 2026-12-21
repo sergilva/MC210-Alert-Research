@@ -959,3 +959,24 @@
 - Se o botão for accionado, seguir a resposta do gestor de clips e a publicação do MP4 em `DCIM/Halo/`; se os IDs não forem encontrados, corrigir o reconhecimento com base na hierarquia real observada, sem adivinhar IDs nem alargar o clique.
 - A observação de `DCIM/Halo/` continua read-only. Não se copia, move, renomeia ou elimina qualquer ficheiro.
 - **A exportação automática continua não demonstrada.** Esta alteração de diagnóstico não é apresentada como correcção funcional.
+
+
+## 13.25 — diagnóstico real 0.11.4 e correcção do gate Accessibility (21-12-2026)
+
+### Resultado do teste no Pixel 10 Pro
+- O PendingIntent oficial foi enviado após 65.000 ms.
+- A janela MERCUSYS evoluiu para o leitor de reprodução: a toolbar ficou visível e foi encontrado exactamente um nó `tool_clip`.
+- Às 18:45:33, `tool_clip` estava visível e clicável, mas ainda desactivado.
+- Às 18:45:38, o mesmo nó passou a `visible=true`, `enabled=true`, `clickable=true`, com `toolbar=true`.
+- Em todas as observações, `record_duration=false` e `record_length=false`.
+- O gate da 0.11.4 exigia `record_duration || record_length`; por isso rejeitou o leitor mesmo no instante em que o botão estava pronto. Não existe registo de tentativa de `ACTION_CLICK`; não se pode atribuir a falha ao gestor SD nem ao motor de exportação.
+- Poucos segundos depois, a árvore deixou de expor toolbar e `tool_clip`, pelo que a janela útil para o clique foi curta.
+
+### Correcção aplicada
+- Removida a dependência dos IDs `record_duration` e `record_length`, que não são publicados na árvore Accessibility desta versão da MERCUSYS.
+- O gate mantém quatro condições estritas: raiz do pacote oficial MERCUSYS, toolbar de reprodução visível, exactamente um nó `tool_clip`, e esse nó visível, enabled e clickable.
+- O clique só é tentado no nó `tool_clip` que satisfaz todas as condições; a rotina existente continua a procurar um ancestral clicável até cinco níveis e só marca o evento como clicado se `performAction(ACTION_CLICK)` devolver sucesso.
+- Foi acrescentado log explícito quando o gate recusa o clique.
+- A mudança não altera autenticação, navegação, PendingIntent, motor de exportação, nem a pasta de destino `DCIM/Halo/`.
+- Commit de código: `d12d9957313ce5f42c35d6a8f2cbcf9a0f487818`.
+- Estado: correcção de código submetida; aguarda build e novo teste real no Pixel. A exportação automática continua por demonstrar.
