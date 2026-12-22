@@ -20,7 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Narrowly scoped UI bridge for the official MERCUSYS playback screen (0.11.5 gate).
+ * Narrowly scoped UI bridge for the official MERCUSYS SD Download menu (0.11.11 polling).
  * Android's accessibility configuration restricts events to com.mercusys.halo.
  */
 public final class MercusysDownloadAutomationService extends AccessibilityService {
