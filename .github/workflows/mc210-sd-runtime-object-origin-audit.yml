@@ -1,0 +1,69 @@
+name: MC210 SD runtime object origin audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-runtime-object-origin-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Trace runtime object origins and SD-specific callers
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=output/mc210-sd-runtime-object-origin-audit.txt
+          : > "$report"
+          echo "===== GLOBAL DEVICE LOOKUP / TPMediaDevice PROVIDER =====" >> "$report"
+          find output -type f -path '*/sources/h31/*.java' -print | while read f; do echo "===== $f =====" >> "$report"; cat "$f" >> "$report"; done
+          echo "===== CONNECTION AND PRECONNECTION SOURCES =====" >> "$report"
+          find output -type f -name '*.java' | grep -E '/sources/(u91|v91|hb1|rc1|pc1|nc1|oc1|eb1|i41|com/tplink/libtpstreampreconnect)/' | while read f; do echo "===== $f =====" >> "$report"; cat "$f" >> "$report"; done
+          echo "===== SD PLAYBACK / CLIP UI AND VIEWMODEL SOURCES =====" >> "$report"
+          find output -type f -name '*.java' | grep -E '/sources/com/tplink/camera/tmp/(adapter/cloudvideo/SdPlayBackSnapshotNewViAdapter|playback/sdvideo/view/(SdPlaybackPlayerBabyCamFragment|PadSdPlayBackSnapshotNewViAdapter|PadClipPlayBackNewViFragment)|viewmodel/play/PlaybackClipPlayViewModel|view/play/PlaybackClipPlayActivity)\.java$' | while read f; do echo "===== $f =====" >> "$report"; cat "$f" >> "$report"; done
+          echo "===== ALL WIFI CAMERA PARAM CONSTRUCTION CALLSITES =====" >> "$report"
+          grep -R -n -B 35 -A 55 -E 'new WifiCameraParam|new com\.tplink\.libtpappcommonmedia\.bean\.WifiCameraParam|setWifiCameraParam|setIsDualShotCamera' output --include='*.java' | head -n 160000 >> "$report" || true
+          echo "===== SD SELECTOR / GLOBAL DEVICE REGISTRATION =====" >> "$report"
+          grep -R -n -B 30 -A 55 -E 'class g0|TPIoTClientManager|TPCameraDeviceContext|TPMediaDevice|MediaDeviceAPI|GetDownloadParams|GetDownloadRequest|h31\.c\.(p|a0)' output --include='*.java' | head -n 160000 >> "$report" || true
+          echo "===== MODEL TYPE / MERCUSYS CAMERA CONVERSION =====" >> "$report"
+          grep -R -n -B 25 -A 45 -E 'isMerCamera|MER\.IPCAMERA|MERCUSYS_CAMERA|MERCUSYS.*CAMERA|setDeviceType\(|getDeviceType\(' output --include='*.java' | head -n 120000 >> "$report" || true
+          echo "===== SOURCE COUNTS =====" >> "$report"
+          find output -type f -name '*.java' | wc -l >> "$report"
+          wc -l "$report"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-runtime-object-origin-audit
+          path: output/mc210-sd-runtime-object-origin-audit.txt
+          if-no-files-found: error
+          retention-days: 30
