@@ -238,3 +238,44 @@
 - O workflow usa exclusivamente o APKM MERCUSYS 2.4.931 já verificado por SHA-256 e JADX; não executa pedidos cloud nem altera dados da conta.
 - Próxima acção: consultar run `51153139253`; quando terminar, descarregar e inspeccionar o artefacto, validar as classes/callsites e registar resultados neste documento-mestre.
 - O commit documental imediatamente anterior foi `2a6e7546877d6d0fd19738e2940ede1b1ff553bc`, que acrescentou a secção 13.45.14. A nova secção regista apenas o workflow e o seu estado inicial; não antecipa resultados.
+
+
+### 13.45.16 — resultado da auditoria Thing runtime/auth (22-12-2026)
+
+**Execução**
+- Workflow `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml`.
+- Run `51153139253`, job `157978650852`: completed/success; todos os passos, incluindo extracção e upload, concluídos.
+- Artefacto `17586139561`, `mc210-sd-thing-runtime-auth-wiring-audit`, ZIP SHA-256 `3ea1155e63919fc12d02da14238664b14cbb5335642ae86807824cbf45c023d2`.
+- Relatório `thing-runtime-auth-wiring-audit.txt`, 23 590 048 bytes / 194 733 linhas. Análise estática JADX, sem chamadas cloud nem execução do SDK.
+
+**CloudEnvironmentInitTask / cliente cloud**
+- `CloudEnvironmentInitTask.run()` prepara `lt.a` a partir do contexto de conta `lt.b` e dos parâmetros de ambiente cloud; aplica configuração de ambiente, pinning e interceptors, constrói parâmetros de serviço e chama `fx0.a.o(accountContext, cloudEnvironment, appServerBaseUrl, serviceIds)`.
+- Só depois resolve `h90.a` por `fx0.a.h()` e obtém `TPIoTClientManager` através do contentor `qt.f`.
+- Isto confirma que o cliente HTTP usado pelo ThingApi é parte de um ambiente cloud inicializado com `lt.b`, não um Retrofit autónomo configurável apenas com token e URL.
+- O relatório contém referências aos interceptors de base e à configuração, mas não permite ainda fechar, sem ambiguidade, a implementação concreta de cada interceptor do ThingApi nem provar que a sessão AccountV2 criada pela MC210 Alert pode alimentar este contentor.
+- Não copiar cabeçalhos, pins ou valores de configuração sensíveis para a documentação operacional; manter apenas os nomes dos mecanismos.
+
+**ThingCloudRepository**
+- O construtor recebe `h90.a`; através de `h90.a.u()` obtém a instância Retrofit/serviços e resolve `ThingApi`, `MatterThingApi`, `InfraredApi`, `AsyncApi`, `RobotThingApi` e `AccountApi`.
+- Resolve adicionalmente `MqttRepository`, `IoTJwtManager` e `IoTEdgeRegionTransfer` pelo contentor DI.
+- `C1(url,thingName)` chama `ThingApi.getThingComponent(url,thingName)` e aplica o scheduler cloud. A rota e o contrato do endpoint já tinham sido confirmados na secção 13.45.12.
+- O modelo de autenticação Thing API não pode ser inferido do login AccountV2 isoladamente. A cadeia depende do cliente HTTP construído no bootstrap e do contexto de conta oficial.
+
+**CommonCameraRepository**
+- O construtor recebe um `TPCameraDeviceContext`, extrai o `TCAccountContext` (`lt.b`), resolve `TCDeviceRepository` no contentor associado à conta e obtém `FirmwareManager` no mesmo contexto.
+- Portanto, mesmo a obtenção de CameraComponent através do repositório pressupõe contexto oficial válido e contentor de conta inicializado.
+- O caminho genérico de sincronização de componentes usa contexto Thing (thingUrl/thingName) e repositório base; ainda não foi isolado um callsite de aplicação que demonstre quando a MC210 passa por esse enriquecimento no fluxo de arranque. Não assumir que a simples construção de ALCameraDevice o invoca automaticamente.
+
+**Conclusão técnica actualizada**
+- A sequência mínima não é apenas ThingInfo → ALCameraDevice → TPCameraDeviceContext. Inclui: bootstrap cloud com `lt.b`; configuração oficial de ambiente e cliente `h90.a`; DI de repositórios; obtenção de ThingInfo/Thing components; enriquecimento de dados específicos da câmara; registo do contexto no TPIoTClientManager; preparação do MediaDevice/WifiCameraParam e do selector SD.
+- A integração directa continua tecnicamente plausível, mas a app independente não tem ainda uma via suportada demonstrada para criar/reutilizar o contentor e a sessão cloud oficiais. O token AccountV2 já validado não é prova de equivalência com o estado `TCAccountContext`.
+- Não ler cache privada, não construir manualmente `lt.b`, não inventar interceptors, nem importar indiscriminadamente código proprietário.
+
+**Auditoria complementar lançada**
+- O workflow foi alargado para extrair fontes integrais de `fx0.a`, classes de ambiente `lt.a/lt.b`, `CameraThingBaseRepository` e `AbstractThingRepository`, além de CommonCameraRepository e providers.
+- Commit: `234fbdb3eccde9eee12ae5241f93acb48001c5bc`.
+- A execução correspondente deve ser consultada antes de se considerar o wiring fechado; esta secção não antecipa os resultados da auditoria complementar.
+
+**Próximo passo**
+- Inspeccionar a execução do commit `234fbdb3eccde9eee12ae5241f93acb48001c5bc` e fechar: construção de `lt.b`, provider `fx0.a`, configuração do cliente HTTP, autenticação efectiva do ThingApi e origem do contexto de conta.
+- Depois, avaliar se existe SDK/API oficialmente distribuível ou se a única via sustentável requer integração licenciada com os módulos oficiais. Só então desenhar a PoC do motor SD sem UI.
