@@ -131,3 +131,42 @@
 - Identificar se o refresh de câmaras MERCUSYS usa estes endpoints ou uma rota específica/serviço de enriquecimento; não inferir a partir da existência das interfaces.
 - Só depois decidir se é possível implementar um adaptador Thing cloud suportado e um PoC do motor SD sem importar a Application inteira.
 - Sem alterações ao código da app, sem APK nova, sem execução do motor SD e sem teste Pixel nesta etapa. O fallback Accessibility 0.11.11 mantém-se comprovado, mas não é promovido a arquitectura final.
+
+
+### 13.45.13 — origem oficial de CameraComponent identificada (22-12-2026)
+
+**Execução e artefacto**
+- Workflow `.github/workflows/mc210-sd-camera-component-origin-audit.yml`, commit `3f17a66b66eca08c3ad5c25fa277082a6944852c`.
+- Run `51140474800`, job `157934533395`: completed/success; verificação APKM, JADX de todos os splits, recolha de DTOs/callsites e upload concluídos.
+- Artefacto `mc210-sd-camera-component-origin-audit`, ID `17582961584`, SHA-256 ZIP `37263fbec0be9634d5c60495d182b0b74675efbfd21d51cf1c9763bee2849794`; ficheiro `camera-component-origin.txt` (51 816 linhas, ~6,8 MB).
+- Análise estática de fontes JADX; não houve pedido à cloud, execução da app, nem teste no Pixel.
+
+**DTOs e limites de cada endpoint**
+- `ThingInfo` contém metadados Thing (identidade/nome, modelo, tipo, URLs de serviço, região, firmware/hardware, estado, etc.), mas não tem campo `CameraBasicInfo` nem `CameraComponent`.
+- `ThingDetail` é igualmente metadados gerais (tipo/categoria/modelo, versões, MAC/IP, onboarding, etc.); não contém `CameraBasicInfo` nem `CameraComponent`.
+- `ThingComponentResult` contém `component_list`, uma lista de `ThingComponent`; cada elemento tem apenas `id` e `ver_code`. Portanto, o endpoint `/v1/things/{thingName}/components` não devolve directamente o modelo CameraComponent da camada de câmara.
+- `CameraComponent` é outro modelo: recebe uma lista de `ComponentBean` (campo serializado `app_component_list`) e expõe as capacidades da câmara (incluindo suporte de playback e outras funções). Não confundir `ThingComponent` com `ComponentBean`/CameraComponent.
+
+**Descoberta principal — conversão oficial em CommonCameraRepository**
+- `CommonCameraRepository.H3()` primeiro consulta o `ALCameraDevice` do `TPCameraDeviceContext`. Se já existir `CameraComponent`, devolve resultado vazio/concluído sem novo pedido.
+- Se faltar, obtém `ThingCloudRepository`, lê `TPCameraDeviceContext.getThingUrl()` e `getThingName()`, chama `ThingCloudRepository.C1(url, thingName)` (que delega em `ThingApi.getThingComponent`), e encadeia callbacks.
+- `CommonCameraRepository.S1(ThingComponentResult)` percorre `component_list`; para cada `ThingComponent` cria `ComponentBean(id, verCode)`; constrói `CameraComponent(ArrayList<ComponentBean>)`.
+- A transformação é portanto explícita e oficial: `ThingComponentResult → ThingComponent(id,verCode) → ComponentBean → CameraComponent`.
+- O modelo é associado através do setter `ALCameraDevice.setCameraComponent(CameraComponent)`, que encaminha para `CameraBasicInfo.setCameraComponent`. O setter mostrado no DEX apenas atribui o campo; não inventa capacidades.
+- O método `CommonCameraRepository.H3()` confirma que a URL Thing e o thingName vêm do contexto oficial da câmara. Isto reforça que a obtenção do componente é possível sem a cache local de CameraDeviceCache, desde que já exista um TPCameraDeviceContext válido e ThingCloudRepository configurado.
+- Também foi encontrado um caminho alternativo de enriquecimento: callback baseado em `HomePageDeviceInfo` lê `deviceInfo`, `lastAlarmInfo` e `componentInfo`, e pode aplicar directamente `ALCameraDevice.setCameraComponent`. Não foi demonstrado que seja o caminho normal da MC210; manter como pista secundária.
+
+**O que isto resolve e o que não resolve**
+- Resolvida a origem de `CameraComponent`: o SDK pode derivá-lo do endpoint Thing components através de CommonCameraRepository.H3/S1; não é necessário inventar flags nem ler cache privada para obter este modelo, desde que o contexto esteja válido.
+- `ThingInfo` continua a ser a origem dos dados gerais que permitem criar `ThingDevice`; `TPIoTClientManager.M3(ThingDevice)` é o conversor oficial para `ALCameraDevice` quando `isCameraObject()` é verdadeiro.
+- A auditoria ainda não prova que o objecto `ALCameraDevice(ThingDevice)` isolado já tenha os campos e contexto necessários para o motor SD, nem que `H3()` seja invocado automaticamente no arranque/refresh para a MC210.
+- Também não prova que o motor SD aceite um contexto criado fora do contentor oficial, nem que a Thing API possa ser chamada apenas com o token AccountV2 actualmente guardado pela MC210 Alert.
+- A cache privada da MERCUSYS continua inacessível a uma app independente; não tentar ler ficheiros/preferências de outro UID.
+
+**Próxima investigação concreta**
+- Extrair integralmente `CommonCameraRepository.java`, `ALCameraDevice.java`, `TPCameraDeviceContext.java`, `TPIoTClientManager` (métodos M3/T4/U4/V4), e o construtor/provider de `ThingCloudRepository`.
+- Mapear quem invoca `H3()`, como é criado o repositório, de onde recebe o `ThingApi` autenticado, e quais os campos de contexto obrigatórios.
+- Confirmar como `TPCameraDeviceContext` obtém `thingUrl`, `thingName`, `deviceId`, `WifiCameraParam` e o objecto `ALCameraDevice`; separar campos vindos de ThingInfo dos vindos de TCDeviceBean/cache/TDP.
+- Depois desenhar PoC de runtime oficial mínimo: inicializar contentor/repositórios suportados, carregar ThingInfo da MC210, converter com M3, construir contexto por caminho oficial, obter CameraComponent via H3 e só então pedir um clip SD de teste.
+- Não implementar manualmente um `TPCameraDeviceContext` incompleto nem forçar capacidades/factory.
+- Documento-mestre actualizado como fonte única. Sem APK nova, sem alteração ao fallback 0.11.11 e sem teste runtime/Pixel nesta etapa.
