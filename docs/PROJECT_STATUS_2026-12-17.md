@@ -412,3 +412,44 @@
 - A análise pública da secção 13.45.20 sugere que o caminho de download SD é local à rede Wi-Fi e distinto de RTSP/ONVIF Profile S. O novo workflow pretende confirmar no código se o motor SD pode ser separado do bootstrap cloud, sem fabricar contexto nem contornar autenticação.
 - Foram também desencadeadas execuções automáticas do workflow de auditoria do menu Download devido a commits documentais: Run `51159104527` estava em progresso na descodificação de recursos; Run `51159199866` estava queued. Estes runs são auxiliares e não alteram a conclusão funcional.
 - Próxima acção: consultar Run `51159237754`, analisar o artefacto, mapear dependências locais e decidir se existe uma PoC independente legítima. Manter fallback 0.11.11 inalterado.
+
+
+### 13.45.22 — resultados da auditoria do transporte SD local e menu Download (22-12-2026)
+
+**Execuções concluídas**
+- Workflow `.github/workflows/mc210-sd-local-transport-audit.yml`: Run `51159237754`, commit `8c57915999ef50adde404db02f1f3a938f7fe137`, job `157999814338`: completed/success; extracção e upload concluídos.
+- Artefacto `mc210-sd-local-transport-audit`, ID `17590141884`, ZIP SHA-256 `1e93970c1598c5d2ed171f0679be365d0a481369bd271a2e9a8a33f17b24e72f` (relatório de aproximadamente 64,7 MB; 1 025 257 linhas).
+- Workflow de menu Download: Runs `51159104527` (job `157999359650`) e `51159199866` (job `157999681429`), ambos completed/success. Artefactos IDs `17589284370` e `17589193862`. Os ficheiros extraídos dos dois ZIPs são byte-a-byte idênticos; são duas execuções redundantes da mesma auditoria, não duas confirmações independentes de comportamento.
+- SHA-256 dos ZIPs de menu: `fa18fdaced8357cd6d46b31c1a8d206f846f4555604dd8ab2c02732aa9a1196f` e `2f6f246b0bb5470313b184a635b082be538e0f7e195d28be6620454d53aeefad`.
+- Todos os artefactos foram descarregados e inspeccionados. Análise estática JADX/DEX e recursos; sem execução do SDK, pedidos à câmara ou teste no Pixel.
+
+**O que o transporte local confirma**
+- O pedido de vídeo SD é representado por `GetDownloadParams`, serializado dentro de `StreamControlRequest`. O payload inclui identificador de câmara, MAC, canais, client ID, intervalo temporal, streams, tipo de evento, player/file IDs e configuração de áudio. Não é um URL de ficheiro cloud nem uma chamada HTTP REST genérica.
+- O gestor de streams `cb1.t1` mantém gestores, callbacks, sessões e clientes de controlo por dispositivo. O gestor de stream de imagem `cb1.g0` mostra concretamente a dependência de estado global: resolve `TPMediaDevice` através de `h31.c.p(deviceId)`, consulta estado/capacidades globais, recebe `WifiCameraParam` e uma ligação já estabelecida, e constrói o cliente de controlo com IP/porta, tipo de ligação e nonces de aplicação/dispositivo.
+- `BaseConnection` contém IP, porta, tipo de ligação, flag local, estado de pré-ligação, nonces, parâmetros de câmara e metadados de transporte. A classe de ligação de vídeo `rc1.b` estende o cliente de stream/control e usa o caminho de recepção de dados; a negociação de sessão e o transporte não são equivalentes a copiar apenas o método que cria `GetDownloadParams`.
+- A cadeia de exportação SD anteriormente mapeada (`TPIoTClientManager`/contexto de câmara → selector/factory → broker de sessões → `GetDownload` → conexão autenticada → blocos de stream → demux → `MediaMuxer` → publicação) mantém dependências do runtime global de dispositivo e do gestor de conexões. O transporte é local/P2P/relay em termos de conexão e não depende de abrir a Activity para transferir os bytes, mas isso não significa que seja autónomo do SDK.
+- A auditoria identifica propriedades e contratos de transporte; não determina qual modalidade (LAN directa, P2P ou relay) será seleccionada na MC210 concreta em cada condição de rede. Também não demonstra que o token AccountV2, isoladamente, seja suficiente para estabelecer a ligação ou obter os parâmetros oficiais.
+
+**Menu Download**
+- O adaptador `SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean, position)` constrói o bottom sheet contextual e só acrescenta a acção Download quando `J1(SnapshotBean)` devolve verdadeiro. A acção é associada ao callback específico do item, não a um comando genérico do leitor.
+- O recurso de interface confirma a acção `memory_download`; os métodos de callback e call graph extraídos apontam para o fluxo oficial de clip SD já descrito nas secções anteriores.
+- A auditoria auxiliar não altera o resultado dos testes reais: no Pixel, a automação 0.11.11 já executou overflow → Download com sucesso em dois eventos consecutivos. A auditoria de menu não é novo teste end-to-end nem valida uma implementação independente.
+
+**Conclusão técnica actualizada**
+- Há uma distinção importante: o motor de transferência SD não precisa de manter a UI MERCUSYS aberta durante a transferência; porém precisa de uma conexão válida, parâmetros/capacidades de câmara e estado de runtime que, no código oficial, são fornecidos por gestores globais e pelo SDK.
+- Portanto, a hipótese de isolar o protocolo local sem qualquer runtime oficial ficou mais fraca. Não é seguro nem tecnicamente fundamentado criar uma implementação própria apenas com o endereço IP, porta e um payload GetDownload: faltariam a obtenção autorizada da conexão, a negociação, os nonces/estado de sessão, o contexto e a selecção correcta do transporte.
+- A via preferida continua a ser SDK/API oficial licenciada ou integração suportada pelo fornecedor. Não copiar classes DEX, não fabricar `TPMediaDevice`/`WifiCameraParam`/conexões e não contornar autenticação. O facto de o protocolo ser local não elimina estas dependências.
+- O motor oficial continua a ser uma boa arquitectura de destino se obtivermos o runtime distribuível. A camada de aplicação MC210 Alert poderá continuar independente da UI e executar a exportação em serviço Android, sujeito a validação de foreground execution, Doze e bloqueio do Pixel.
+
+**Próximo passo**
+1. Fazer uma auditoria final dirigida à origem do objecto de ligação de vídeo (`u91.a`/implementadores e gestor de pré-conexão), à construção/fornecimento de `WifiCameraParam` e à dependência concreta do `TPIoTClientManager` no selector SD. A pergunta é se há uma API de SDK oficial utilizável sem Activity, não se podemos reproduzir o protocolo por engenharia inversa.
+2. Preparar em paralelo um pedido técnico à MERCUSYS/TP-Link para SDK Android/partner API que exponha listagem de eventos SD e exportação, incluindo redistribuição e uso em segundo plano.
+3. Não iniciar uma implementação de socket/protocolo própria sem contrato de integração e autorização do fornecedor. Preservar o fallback 0.11.11, já validado em dois testes reais.
+4. Não alterar versão nem gerar APK nesta etapa. Não houve mudanças ao código da app, nem teste no Pixel.
+
+**Estado**
+- Transporte SD local: mapeado estruturalmente, mas não isolado como biblioteca independente.
+- Dependência de UI durante a transferência: não é inerente ao transporte; a obtenção do contexto e da conexão oficial continua dependente do runtime SDK.
+- Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.
+- Exportação pelo fallback 0.11.11: dois testes end-to-end bem-sucedidos anteriormente confirmados pelo utilizador; não confundir com a integração directa.
+- Documento-mestre único actualizado; não criar novo relatório autónomo.
