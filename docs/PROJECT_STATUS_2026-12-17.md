@@ -177,3 +177,52 @@
 - Run `51141864493`, job `157939406235`: queued no último poll; ainda sem checkout/artefacto. Não assumir execução concluída.
 - Extracção prevista: fontes integrais de `ALCameraDevice`, `TPCameraDeviceContext`, `CameraDeviceCache`, `TPIoTClientManager`, `ThingCloudRepository`, `ThingApi`, `ThingInfo`, `ThingDevice`, `CameraBasicInfo`; callsites de construção de contexto, M3/T4/U4/V4, invocação H3, criação do repositório e interceptors de autenticação.
 - Próxima acção imediata: consultar run `51141864493`, descarregar artefacto quando concluído e fechar a origem de `thingUrl/thingName`, autenticação ThingApi e requisitos mínimos de `TPCameraDeviceContext`.
+
+
+### 13.45.14 — runtime context da câmara e wiring do ThingCloudRepository (22-12-2026)
+
+**Execução e artefacto**
+- Workflow: `.github/workflows/mc210-sd-camera-runtime-context-audit.yml`.
+- Commit do workflow: `cb5b2d5f9a8937bc14ade33f04f279e9cd72cefe`.
+- Run `51141864493`, job `157939406235`: completed/success; checkout, verificação/extracção do APKM, JADX dos splits, extracção do contexto/runtime e upload concluídos.
+- Artefacto `mc210-sd-camera-runtime-context-audit`, ID `17581898835`, ZIP SHA-256 `b84d1bdafbbc43218754398cb8a2ce7df2d422839ee69f97f62bd3c36333787c`.
+- Conteúdo: `runtime-context-audit.txt`, 9 253 567 bytes. Artefacto descarregado e inspeccionado. Análise estática JADX; não houve execução do SDK, pedidos Thing API nem teste no Pixel.
+
+**ALCameraDevice — construtores e completude**
+- Existem construtores oficiais para `TCDeviceBean`, `ThingDevice`, `CameraDeviceCache` e `TDPCameraDevice`.
+- `ALCameraDevice(ThingDevice)` guarda essencialmente o ThingDevice, inicializa estado interno base e objectos auxiliares; não cria por si só `CameraBasicInfo`, `CameraComponent`, dados TDP nem credenciais LAT.
+- `ALCameraDevice(TCDeviceBean)` guarda o modelo cloud TC; também não demonstra, isoladamente, que todos os campos específicos de câmara estejam enriquecidos.
+- `ALCameraDevice(CameraDeviceCache)` é substancialmente mais completo: recupera `TCDeviceBean`, `CameraBasicInfo`, `ThingDevice`, estado, TTL, dados LAT, dados de canal, capacidades H.265/privacidade e WebRTC. Esta é a razão técnica para não substituir a cache por um objecto fabricado/incompleto.
+- O construtor ThingDevice é uma porta legítima para começar a materialização, mas não é prova de prontidão para o motor SD.
+
+**TPCameraDeviceContext e registo global**
+- `TPCameraDeviceContext(lt.b, ALCameraDevice)` associa o contexto de conta e o objecto ALCameraDevice; define `deviceIdMD5` a partir do dispositivo e guarda o objecto como `iotDevice`.
+- `TPIoTClientManager.U4(ALCameraDevice)` delega em `V4(device, accountContext)`.
+- `V4` reutiliza contexto existente quando aplicável e actualiza o respectivo IoTDevice; caso contrário cria TPCameraDeviceContext com o contexto de conta e regista-o no mapa global de contextos. Depois chama `G5(context)`.
+- `W4(deviceId)` procura o contexto e o dispositivo nos mapas internos; se necessário pode criar contexto sem dispositivo, ou com ALCameraDevice existente. Portanto, `TPIoTClientManager.T1(deviceId)` não garante por si só um contexto completo: o resultado depende da população prévia dos mapas.
+- A factory e o broker SD continuam dependentes do registo global oficial e das capacidades/modelos associados; criar directamente um contexto com um `ALCameraDevice(ThingDevice)` não reproduz automaticamente a sincronização oficial.
+
+**ThingCloudRepository — origem e dependências**
+- O construtor `ThingCloudRepository(h90.a)` recebe o cliente HTTP/Retrofit oficial. Obtém `ThingApi`, `MatterThingApi`, `InfraredApi`, `AsyncApi`, `RobotThingApi` e `AccountApi` a partir de `h90.a.u()`; resolve ainda `MqttRepository`, `IoTJwtManager` e `IoTEdgeRegionTransfer` através do contentor DI.
+- Isto confirma que não basta instanciar ThingCloudRepository com uma URL: precisa do cliente oficial configurado e do contentor de dependências que fornece os restantes serviços.
+- O construtor não recebe directamente um token String; a autenticação e a configuração de URL vivem no cliente HTTP/Retrofit e nos serviços/contextos que o alimentam. A auditoria presente não fechou ainda a cadeia de criação de `h90.a`, os interceptors concretos usados por ThingApi, nem a compatibilidade do token AccountV2 já persistido pela MC210 Alert.
+- O acesso estático `TPIoTClientManager.T1(deviceId)` resolve o manager a partir de `fx0.a.h()` e do contentor `qt.f`; é mais uma confirmação de que o runtime espera o ambiente DI oficial.
+
+**Implicação para a arquitectura**
+- A auditoria confirma que há uma sequência de construção oficial e que o contexto não é apenas um POJO isolado: precisa de `lt.b` (contexto de conta), ALCameraDevice completo, registo nos mapas globais e dependências cloud/IoT configuradas.
+- O caminho Thing cloud continua promissor: ThingInfo → ThingDevice → ALCameraDevice; Thing components → CameraComponent via CommonCameraRepository.H3/S1; contexto oficial via TPIoTClientManager.U4/V4. Porém, ainda não está demonstrado que estes passos, executados numa app independente, produzam todos os dados e registos necessários à factory SD.
+- Não tentar ler a cache privada da MERCUSYS, não fabricar CameraBasicInfo/capacidades, não construir um `lt.b` artificial e não forçar flags do selector SD.
+- A auditoria também não altera a conclusão sobre o sandbox Android: a app independente não pode ler os ficheiros/preferências privadas de `com.mercusys.halo`.
+
+**Próxima investigação concreta**
+1. Seguir os callsites completos de `CommonCameraRepository.H3()`: identificar quem o invoca no fluxo real de câmara, se é chamado depois de `M3/U4`, e como é obtido o CommonCameraRepository do contentor.
+2. Seguir a criação de `h90.a` e o grafo de DI de `ThingCloudRepository`: URL/base URL, interceptors, autenticação, conta/contexto e eventual dependência de IoTJwtManager. Não expor tokens nem valores de instância.
+3. Auditar o contrato e os campos de `ThingDevice`, `CameraBasicInfo`, `WifiCameraParam` e `CameraLATInfo` para determinar quais podem ser legitimamente preenchidos por ThingInfo/Thing components e quais exigem TCDeviceBean, cache ou TDP.
+4. Identificar a sequência oficial de refresh que popula `TPIoTClientManager` e cria o `lt.b` activo; determinar se pode ser usada através de SDK/API distribuível e licenciado numa app independente.
+5. Só depois preparar uma PoC mínima e isolada do motor SD, inicialmente com selecção manual do clip e validação de MP4. Não ligar ainda o FCM nem alterar o fallback 0.11.11.
+
+**Estado do projecto**
+- O fallback Accessibility 0.11.11 continua a ter dois testes end-to-end consecutivos bem-sucedidos, mas depende da UI MERCUSYS e não resolve a exigência de funcionamento com o Pixel bloqueado.
+- A integração directa do motor SD permanece não implementada e não testada.
+- Sem APK nova, sem alteração ao fallback, sem pedidos mutáveis à cloud e sem teste runtime/Pixel nesta etapa.
+- Este resultado e as próximas acções ficam registados neste documento-mestre único.
