@@ -26,13 +26,17 @@ jobs:
           import zipfile,io
           from pathlib import Path
           with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
-              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
-              Path("work/base.apk").write_bytes(z.read(base))
-          with zipfile.ZipFile("work/base.apk") as z:
-              for n in z.namelist():
-                  if n.startswith("classes") and n.endswith(".dex"):
-                      Path("work",Path(n).name).write_bytes(z.read(n))
-          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              for i,name in enumerate(apks):
+                  apk_path=Path("work",f"split-{i}.apk")
+                  apk_path.write_bytes(z.read(name))
+                  with zipfile.ZipFile(apk_path) as apk:
+                      for n in apk.namelist():
+                          if n.startswith("classes") and n.endswith(".dex"):
+                              target=Path("work",f"split-{i}-{Path(n).name}")
+                              target.write_bytes(apk.read(n))
+          print("APK splits:",len(apks))
+          print("DEX files:",len(list(Path("work").glob("split-*-classes*.dex"))))
           PY
       - name: Trace global DI container and Android process bootstrap
         shell: bash
@@ -44,22 +48,26 @@ jobs:
           from androguard.core.apk import APK
           from pathlib import Path
           import json,re
-          apk=APK("work/base.apk")
-          manifest={
-            "package":apk.get_package(),
-            "application":apk.get_attribute_value("application","name"),
-            "providers":apk.get_providers(),
-            "services":apk.get_services(),
-            "receivers":apk.get_receivers(),
-            "activities":apk.get_activities()
-          }
+          manifests=[]
+          for apk_path in sorted(Path("work").glob("split-*.apk")):
+              apk=APK(str(apk_path))
+              manifests.append({
+                "apk":apk_path.name,
+                "package":apk.get_package(),
+                "application":apk.get_attribute_value("application","name"),
+                "providers":apk.get_providers(),
+                "services":apk.get_services(),
+                "receivers":apk.get_receivers(),
+                "activities":apk.get_activities()
+              })
+          manifest={"splits":manifests}
           targets={"Lfx0/a;","Lqt/f;","Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
                    "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;","Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;"}
           needles=("Lfx0/a;->","Lqt/f;->","TPIoTClientManager;->T1","TPIoTClientManager;->W4",
                    "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
                    "MediaDeviceAPI;->createTpMediaDevice","Application;->onCreate","ContentProvider;->onCreate")
           classes={}; methods=[]; callsites=[]; app_lifecycle=[]
-          for dp in sorted(Path("work").glob("classes*.dex")):
+          for dp in sorted(Path("work").glob("split-*-classes*.dex")):
               d=DEX(dp.read_bytes())
               for c in d.get_classes():
                   cn=c.get_name()
