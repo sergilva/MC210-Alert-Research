@@ -19,7 +19,8 @@ public final class MercusysDownloadAutomation {
     static final String KEY_PENDING = "pending";
     static final String KEY_LAST_LAUNCHED_EPOCH = "last_launched_event_epoch";
     static final String KEY_LAST_CLICKED_EPOCH = "last_clicked_event_epoch";
-    static final long PENDING_TIMEOUT_MS = 120_000L;
+    static final long PENDING_TIMEOUT_MS = 15L * 60L * 1000L;
+    static final long SCHEDULE_TIMEOUT_MS = 120_000L;
     static final long OFFICIAL_ROUTING_DELAY_MS = 65_000L;
     static final String KEY_SCHEDULED_EPOCH = "scheduled_event_epoch";
     static final String KEY_SCHEDULED_AT = "scheduled_event_at";
@@ -124,17 +125,17 @@ public final class MercusysDownloadAutomation {
             long pendingAt = prefs.getLong(KEY_PENDING_AT, 0L);
             if (pendingAt <= 0L || System.currentTimeMillis() - pendingAt > PENDING_TIMEOUT_MS) {
                 prefs.edit().putBoolean(KEY_PENDING, false).apply();
-                Log.w(TAG, "Janela de automatização expirada sem encontrar o ecrã de reprodução.");
+                Log.w(TAG, "Janela persistente de retoma expirada após 15 minutos sem encontrar o ecrã de reprodução.");
             }
         }
         long scheduledAt = prefs.getLong(KEY_SCHEDULED_AT, 0L);
-        if (scheduledAt > 0L && System.currentTimeMillis() - scheduledAt > PENDING_TIMEOUT_MS) {
+        if (scheduledAt > 0L && System.currentTimeMillis() - scheduledAt > SCHEDULE_TIMEOUT_MS) {
             prefs.edit().remove(KEY_SCHEDULED_EPOCH).remove(KEY_SCHEDULED_AT).apply();
             if (scheduledLaunch != null) {
                 LAUNCH_HANDLER.removeCallbacks(scheduledLaunch);
                 scheduledLaunch = null;
             }
-            Log.w(TAG, "Agendamento diferido expirou; PendingIntent não será enviado tardiamente.");
+            Log.w(TAG, "Agendamento diferido expirou; PendingIntent original não será enviado tardiamente.");
         }
     }
 }
