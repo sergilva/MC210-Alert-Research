@@ -135,12 +135,12 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             for (int i = 0; i < overflowNodes.size(); i++) {
                 AccessibilityNodeInfo node = overflowNodes.get(i);
                 if (node == null) continue;
-                report.append("\\nOVERFLOW[").append(i).append("] ");
+                report.append("\nOVERFLOW[").append(i).append("] ");
                 appendNodeDescription(report, node);
                 AccessibilityNodeInfo parent = node.getParent();
                 int depth = 0;
                 while (parent != null && depth < 4) {
-                    report.append("\\n  PARENT[").append(depth).append("] ");
+                    report.append("\n  PARENT[").append(depth).append("] ");
                     appendNodeDescription(report, parent);
                     if (depth == 0) {
                         appendDescendantText(report, parent, 0, 2, new int[]{16});
@@ -154,7 +154,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             for (int i = 0; i < downloadNodes.size(); i++) {
                 AccessibilityNodeInfo node = downloadNodes.get(i);
                 if (node == null) continue;
-                report.append("\\nDOWNLOAD[").append(i).append("] ");
+                report.append("\nDOWNLOAD[").append(i).append("] ");
                 appendNodeDescription(report, node);
             }
         }
@@ -163,10 +163,10 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         // If neither known SD control is present, dump a bounded tree to reveal
         // the actual menu item IDs, labels and clickability on the Pixel.
         if (overflowCount == 0 && downloadCount == 0) {
-            report.append("\\nWINDOW_TREE_BEGIN");
+            report.append("\nWINDOW_TREE_BEGIN");
             int[] remaining = new int[]{100};
             appendNodeTree(report, root, 0, 7, remaining);
-            report.append("\\nWINDOW_TREE_END nodes_remaining=").append(remaining[0]);
+            report.append("\nWINDOW_TREE_END nodes_remaining=").append(remaining[0]);
         }
 
         String signature = report.toString();
@@ -200,7 +200,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             int depth, int maxDepth, int[] remaining) {
         if (node == null || remaining[0] <= 0) return;
         remaining[0]--;
-        out.append("\\nTREE[").append(depth).append("] ");
+        out.append("\nTREE[").append(depth).append("] ");
         appendNodeDescription(out, node);
         if (depth >= maxDepth || remaining[0] <= 0) return;
         int count = node.getChildCount();
@@ -227,7 +227,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             CharSequence description = child.getContentDescription();
             if ((text != null && text.length() > 0)
                     || (description != null && description.length() > 0)) {
-                out.append("\\n    CHILD[").append(depth).append(':').append(i).append("] ");
+                out.append("\n    CHILD[").append(depth).append(':').append(i).append("] ");
                 appendNodeDescription(out, child);
             }
             appendDescendantText(out, child, depth + 1, maxDepth, remaining);
