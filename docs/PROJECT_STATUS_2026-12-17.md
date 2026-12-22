@@ -215,3 +215,37 @@
 - SHA-256 do APK: 1934d8c1499ce8acd37012132ea706bfe413f177219e40b6c440f7a0e68786f3.
 - Artefacto Debug: 17498202673.
 - A versão 0.11.7 mantém-se exclusivamente diagnóstica e read-only; não executa cliques nem inicia downloads.
+
+
+## 13.34 — árvore real do menu contextual e automatização SD Download 0.11.8 (22-12-2026)
+
+### Resultado do teste real 0.11.7 no Pixel
+- O PendingIntent oficial foi enviado após 65 000 ms e a MERCUSYS abriu a Reprodução.
+- A janela inicial mostrou o leitor e, depois de carregar a lista SD, foram expostos quatro controlos `iv_more`.
+- Cada `iv_more` estava dentro de uma linha `cl_item` e a descrição da linha incluía o timestamp e a duração do evento. Exemplo observado: `01:35:01`, duração 1 minuto e 9 segundos.
+- O utilizador tocou manualmente no overflow da primeira linha. A janela activa mudou para `windowId=3059`.
+- A árvore da nova janela mostrou `design_bottom_sheet` e:
+  - `com.mercusys.halo:id/tv_action1`, texto **Download**, visível, enabled e clickable;
+  - `tv_action2`, texto **Apagar**;
+  - `tv_action_bottom`, texto **Cancelar**.
+- A identificação do item Download integral está agora confirmada na árvore Accessibility real do Pixel. O ID correcto no menu contextual observado é `tv_action1`, não `tv_download` (este último pertence ao layout SD/tablet e não foi exposto nesta janela).
+- O menu observado é o bottom sheet da janela contextual SD. A presença conjunta de `design_bottom_sheet` e `tv_action1=Download` é usada como gate; a automatização não selecciona Apagar nem Cancelar.
+
+### Alteração 0.11.8
+- `versionCode=19`, `versionName=0.11.8`.
+- A automação procura a linha SD cujo texto de acessibilidade contém «Tempo de acionamento do evento: HH:mm:ss».
+- O timestamp da linha tem de coincidir exactamente com o timestamp do evento FCM pendente, convertido para hora local do dispositivo. Se não existir exactamente uma linha correspondente, não é executado qualquer clique.
+- Só depois de accionar o `iv_more` da linha correspondente é aceite a opção `tv_action1` com texto exacto **Download**, dentro de uma janela que também expõe `design_bottom_sheet`.
+- A opção tem de estar visível, enabled e clickable. A acção é executada directamente no nó Accessibility; não são usadas coordenadas.
+- O fluxo `tool_clip` permanece desactivado. Não é utilizado o editor de recorte.
+- Depois de o Android aceitar `ACTION_CLICK` no item Download, a aplicação regista o evento como submetido e solicita uma nova leitura do MediaStore. O observador de `DCIM/Halo/` continua read-only.
+- A aceitação de `ACTION_CLICK` prova apenas que o pedido foi enviado à interface oficial; não prova que o motor SD aceitou a transferência, nem que o MP4 foi criado.
+- Se o timestamp não corresponder ou houver ambiguidade, não há clique. O utilizador pode então recolher o log para análise.
+
+### Validação pendente
+1. Compilar e assinar a 0.11.8 no GitHub Actions.
+2. Instalar por cima da versão existente com `adb install -r`, sem desinstalar nem limpar dados.
+3. Provocar uma detecção nova e aguardar a navegação oficial.
+4. Confirmar no log a linha FCM correspondente, o clique no overflow, a identificação `tv_action1=Download` e a aceitação do clique.
+5. Confirmar que surge um MP4 novo em `DCIM/Halo/`, com tamanho estável e reprodução integral.
+- Até ao teste real, a 0.11.8 é uma build candidata de automatização, não uma exportação end-to-end validada.
