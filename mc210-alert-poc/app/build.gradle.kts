@@ -4,15 +4,15 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
- // 0.11.10: correlate FCM event time against the SD recording interval.
+ // 0.11.11: poll the contextual SD Download menu after opening the matched row overflow.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
   applicationId="org.mc210alert.poc"
   minSdk=26
   targetSdk=35
-  versionCode=21
-  versionName="0.11.10"
+  versionCode=22
+  versionName="0.11.11"
  }
  compileOptions {
   sourceCompatibility=JavaVersion.VERSION_17
