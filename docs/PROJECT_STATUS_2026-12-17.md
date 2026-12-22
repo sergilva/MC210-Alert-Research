@@ -720,3 +720,32 @@
 - Seguir os DTOs de refresh até aos métodos cloud concretos e identificar onde são construídos `ALCameraDevice` e `CameraComponent` para o tipo MERCUSYS.
 - Com essa prova, decidir se é viável inicializar só o subconjunto de runtime em processo próprio ou se a alternativa mais segura é incorporar módulos oficiais distribuíveis. Não copiar nem redistribuir código/binários proprietários sem avaliar licença.
 - Nenhuma alteração à exportação 0.11.11/0.11.12; nenhuma APK de motor autónomo gerada nesta etapa.
+
+
+### 13.45.5 — auditoria da sequência mínima e do menu de exportação (22-12-2026)
+
+#### Runs concluídos
+- Run `51104053321`, commit `4e7936cc9727ee908c0dafdee69fcb673bad3bfe`: success; job `157806593911`; artefacto `17564908622`, digest `sha256:0755a8c3ad4179080da7d68db8178d79a7ceea9b8ded11cce2a3cd7800750436`.
+- Run `51104005948`, commit `e01efba6974cf85cbb7d8bffa24e0a69f10433a7`: success; job `157806423675`; artefacto `17565369032`, digest `sha256:114884396c71e5c7923c7374f772b9d13f77a1210bcaa11bf658518ce332547d`.
+
+#### Sequência de arranque — conclusões adicionais
+- A lista concreta criada por `AppStartUpTaskRegistry$1` contém apenas duas tarefas: `appstartuptaskexecutor.a` e `appstartuptaskexecutor.b`.
+- A tarefa `a` chama `wu/a.g()`, depois de obter `wu/c` do contentor e construir `w70/a`; a tarefa `b` só trata de iluminação/efeitos. Nenhuma das duas é, por si, a sequência de sincronização/população da MC210.
+- As classes `com.tplink.hellotp.service.c` e `d` são wrappers de callbacks de autenticação Hello IoT que chamam `service.e$a.b/a`; não pertencem à lista lazy das duas tarefas acima.
+- O fluxo de home é mais relevante: `TPHomeLoadingManager.K(...)` chama `TPIoTClientManager.v4(account, ...)`; os métodos `D/T/U` encaminham para `B5/C5` e os respectivos callbacks. A sequência deve ser analisada a partir destes métodos e não presumida a partir do serviço genérico de startup.
+- `TPIoTClientManager.M3(ThingDevice)` instancia `ALCameraDevice` quando `ThingDevice.isCameraObject()` é verdadeiro. `L3(TCDeviceBean)` é o outro conversor cloud relevante. `w4()` restaura cache e, no ramo de câmaras, instancia `ALCameraDevice(CameraDeviceCache)`, coloca-o no mapa e cria `TPCameraDeviceContext` por `U4()`.
+- `w1(ALCameraDevice)` converte o objecto real em `MediaDevice`; não é um construtor de dispositivo nem substitui o contexto.
+- O caminho estático aponta para dois pontos de origem possíveis para a PoC: conversão de resposta cloud através de `L3/M3`, ou restauração do cache oficial através de `w4`. Ainda não se demonstrou qual é o percurso efectivo da MC210 nesta conta, nem que os dados AccountV2 próprios da MC210 possam alimentar directamente esses DTOs.
+- O relatório confirmou 10/10 classes-alvo, 622 métodos e 34 callsites na extracção focada. É análise estática, sem inicialização runtime.
+
+#### Menu de exportação — confirmação
+- O adaptador SD `SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean, position)` constrói o menu contextual e só adiciona a opção Download quando `J1(SnapshotBean)` devolve verdadeiro.
+- A apresentação do menu usa `BottomActionSheet`, exige `FragmentActivity` e o respectivo `FragmentManager`. A interface do menu é, portanto, dependente de Activity.
+- O item Download recebe um listener próprio (`gk/m0` no adaptador SD principal); o menu não é o motor de transporte. Isto reforça a separação entre UI e motor SD já identificada.
+- O relatório não prova que o listener possa ser chamado isoladamente sem construir os objectos de runtime necessários. A integração autónoma deve invocar a camada de pedido/exportação, não reproduzir a BottomActionSheet.
+- O segundo layout/adaptador de tablet contém a mesma estrutura de opção Download, com listener próprio.
+
+#### Próxima etapa iniciada
+- Criado workflow `.github/workflows/mc210-sd-cloud-population-deep-audit.yml` para rastrear os métodos `v4/B5/C5/d4/e4/f4/L3/M3/T4/U4/w1/W2/w4`, os seus chamadores e os DTOs de dispositivo. Commit `d9cc6da2faa9edbc287e44d7ab1e6c2aef23c2c5`.
+- A PoC autónoma continua bloqueada até estabelecer uma fonte legítima e completa de `ALCameraDevice`, `CameraComponent` e contexto IoT. Não criar objectos sintéticos a partir do catálogo REST.
+- Nenhuma alteração à exportação 0.11.11/0.11.12 e nenhuma APK de motor autónomo nesta etapa.
