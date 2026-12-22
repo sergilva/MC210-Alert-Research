@@ -659,3 +659,5 @@
 - Chamada de `TPMediaKit.initSDK()` na app MERCUSYS: não encontrada na análise estática actual.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriores confirmados pelo utilizador.
+
+- Estado da auditoria seguinte (22-12-2026 23:24 UTC): Run `51197164064`, job `158130739290`, estado `queued`; ainda sem checkout, análise ou artefacto. Aguardar e inspeccionar antes de retirar conclusões.
