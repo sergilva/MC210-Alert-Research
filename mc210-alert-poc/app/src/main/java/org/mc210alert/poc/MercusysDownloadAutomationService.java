@@ -16,23 +16,26 @@ import java.util.List;
 public final class MercusysDownloadAutomationService extends AccessibilityService {
     private static final String TAG = "MC210AutoDownload";
     private static final String MERCUSYS_PACKAGE = "com.mercusys.halo";
-    private static final String TOOL_CLIP_ID = MERCUSYS_PACKAGE + ":id/tool_clip";
-    private static final String RECORD_DURATION_ID = MERCUSYS_PACKAGE + ":id/record_duration";
-    private static final String RECORD_LENGTH_ID = MERCUSYS_PACKAGE + ":id/record_length";
-    private static final String TOOLBAR_ID = MERCUSYS_PACKAGE + ":id/toolbar_in_bottom";
+    private static final String SD_OVERFLOW_ID = MERCUSYS_PACKAGE + ":id/iv_more";
+    private static final String SD_DOWNLOAD_ID = MERCUSYS_PACKAGE + ":id/tv_download";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean scanQueued;
+    private long lastScanAt;
+    private String lastDiagnosticSignature = "";
     private MercusysMediaImporter mediaImporter;
 
     private final Runnable scanRunnable = () -> {
         scanQueued = false;
+        long now = System.currentTimeMillis();
+        if (now - lastScanAt < 1800L) return;
+        lastScanAt = now;
         scanPlaybackAndClickDownload();
     };
 
     @Override public void onServiceConnected() {
         super.onServiceConnected();
-        Log.i(TAG, "Automatização de interface ativada; âmbito limitado à aplicação MERCUSYS.");
+        Log.i(TAG, "Diagnóstico Accessibility SD Download activado (somente leitura; sem cliques).");
         mediaImporter = new MercusysMediaImporter(this);
         mediaImporter.start();
     }
@@ -104,77 +107,101 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         }
     }
 
+    /**
+     * Read-only diagnostic for the SD row overflow and its Download action.
+     * This build deliberately performs no UI click. We first need the Pixel's
+     * actual accessibility hierarchy to prove which iv_more belongs to the
+     * notification's SnapshotBean and that tv_download is the SD menu item.
+     */
     private boolean scanRoot(AccessibilityNodeInfo root,
             android.content.SharedPreferences prefs) {
         if (root.getPackageName() == null
-                || !MERCUSYS_PACKAGE.contentEquals(root.getPackageName())) {
-            Log.i(TAG, "Diagnóstico UI: raiz ignorada por package diferente.");
-            return false;
-        }
+                || !MERCUSYS_PACKAGE.contentEquals(root.getPackageName())) return false;
 
-        boolean duration = hasVisibleNode(root, RECORD_DURATION_ID);
-        boolean length = hasVisibleNode(root, RECORD_LENGTH_ID);
-        boolean toolbar = hasVisibleNode(root, TOOLBAR_ID);
+        List<AccessibilityNodeInfo> overflowNodes =
+            root.findAccessibilityNodeInfosByViewId(SD_OVERFLOW_ID);
         List<AccessibilityNodeInfo> downloadNodes =
-            root.findAccessibilityNodeInfosByViewId(TOOL_CLIP_ID);
-        int count = downloadNodes == null ? 0 : downloadNodes.size();
-        boolean visible = false;
-        boolean enabled = false;
-        boolean clickable = false;
-        if (downloadNodes != null) {
-            for (AccessibilityNodeInfo node : downloadNodes) {
+            root.findAccessibilityNodeInfosByViewId(SD_DOWNLOAD_ID);
+        int overflowCount = overflowNodes == null ? 0 : overflowNodes.size();
+        int downloadCount = downloadNodes == null ? 0 : downloadNodes.size();
+
+        StringBuilder report = new StringBuilder();
+        report.append("SD UI diagnóstico: class=").append(root.getClassName())
+            .append(", iv_more_count=").append(overflowCount)
+            .append(", tv_download_count=").append(downloadCount);
+
+        if (overflowNodes != null) {
+            for (int i = 0; i < overflowNodes.size(); i++) {
+                AccessibilityNodeInfo node = overflowNodes.get(i);
                 if (node == null) continue;
-                visible |= node.isVisibleToUser();
-                enabled |= node.isEnabled();
-                clickable |= node.isClickable();
+                report.append("\\nOVERFLOW[").append(i).append("] ");
+                appendNodeDescription(report, node);
+                AccessibilityNodeInfo parent = node.getParent();
+                int depth = 0;
+                while (parent != null && depth < 4) {
+                    report.append("\\n  PARENT[").append(depth).append("] ");
+                    appendNodeDescription(report, parent);
+                    if (depth == 0) {
+                        appendDescendantText(report, parent, 0, 2, new int[]{16});
+                    }
+                    parent = parent.getParent();
+                    depth++;
+                }
             }
         }
-        Log.i(TAG, "Diagnóstico UI: class=" + root.getClassName()
-            + ", record_duration=" + duration
-            + ", record_length=" + length
-            + ", toolbar=" + toolbar
-            + ", tool_clip_count=" + count
-            + ", tool_clip_visible=" + visible
-            + ", tool_clip_enabled=" + enabled
-            + ", tool_clip_clickable=" + clickable);
-
-        // O diagnóstico real da 0.11.4 demonstrou que a MERCUSYS não
-        // expõe record_duration/record_length na árvore Accessibility desta
-        // versão do leitor. O identificador tool_clip é específico da acção
-        // "Guardar clip"; exigir a toolbar e um único nó visível, activo e
-        // clicável mantém o âmbito limitado ao leitor, sem depender desses
-        // dois elementos que não são publicados pela hierarquia acessível.
-        if (!toolbar || downloadNodes == null || count != 1
-                || !visible || !enabled || !clickable) {
-            Log.i(TAG, "Gate tool_clip recusado: exige toolbar e exactamente um botão visível, activo e clicável.");
-            return false;
-        }
-
-        for (AccessibilityNodeInfo node : downloadNodes) {
-            if (node == null || !node.isVisibleToUser() || !node.isEnabled()
-                    || !node.isClickable()) continue;
-            if (performClick(node)) {
-                long epoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
-                prefs.edit()
-                    .putBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
-                    .putLong(MercusysDownloadAutomation.KEY_LAST_CLICKED_EPOCH, epoch)
-                    .apply();
-                Log.i(TAG, "Controlo tool_clip accionado no leitor de evento; pedido enviado ao gestor oficial. Evento="
-                    + epoch);
-                return true;
+        if (downloadNodes != null) {
+            for (int i = 0; i < downloadNodes.size(); i++) {
+                AccessibilityNodeInfo node = downloadNodes.get(i);
+                if (node == null) continue;
+                report.append("\\nDOWNLOAD[").append(i).append("] ");
+                appendNodeDescription(report, node);
             }
         }
-        Log.w(TAG, "Leitor de evento reconhecido, mas tool_clip não aceitou ACTION_CLICK.");
+
+        String signature = report.toString();
+        if (!signature.equals(lastDiagnosticSignature)) {
+            lastDiagnosticSignature = signature;
+            Log.i(TAG, signature);
+        }
         return false;
     }
 
-    private boolean hasVisibleNode(AccessibilityNodeInfo root, String id) {
-        List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
-        if (nodes == null) return false;
-        for (AccessibilityNodeInfo node : nodes) {
-            if (node != null && node.isVisibleToUser()) return true;
+    private void appendNodeDescription(StringBuilder out, AccessibilityNodeInfo node) {
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        node.getBoundsInScreen(bounds);
+        out.append("id=").append(node.getViewIdResourceName())
+            .append(", class=").append(node.getClassName())
+            .append(", text=").append(safeText(node.getText()))
+            .append(", desc=").append(safeText(node.getContentDescription()))
+            .append(", visible=").append(node.isVisibleToUser())
+            .append(", enabled=").append(node.isEnabled())
+            .append(", clickable=").append(node.isClickable())
+            .append(", bounds=").append(bounds);
+    }
+
+    private String safeText(CharSequence value) {
+        if (value == null) return "";
+        String text = value.toString().replace('\\n', ' ').replace('\\r', ' ');
+        return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    private void appendDescendantText(StringBuilder out, AccessibilityNodeInfo node,
+            int depth, int maxDepth, int[] remaining) {
+        if (node == null || depth >= maxDepth || remaining[0] <= 0) return;
+        int count = node.getChildCount();
+        for (int i = 0; i < count && remaining[0] > 0; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            remaining[0]--;
+            CharSequence text = child.getText();
+            CharSequence description = child.getContentDescription();
+            if ((text != null && text.length() > 0)
+                    || (description != null && description.length() > 0)) {
+                out.append("\\n    CHILD[").append(depth).append(':').append(i).append("] ");
+                appendNodeDescription(out, child);
+            }
+            appendDescendantText(out, child, depth + 1, maxDepth, remaining);
         }
-        return false;
     }
 
     private boolean performClick(AccessibilityNodeInfo node) {
@@ -193,6 +220,6 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         handler.removeCallbacks(scanRunnable);
         scanQueued = false;
         if (mediaImporter != null) mediaImporter.stop();
-        Log.w(TAG, "Serviço de automatização interrompido pelo Android.");
+        Log.w(TAG, "Serviço de diagnóstico Accessibility interrompido pelo Android.");
     }
 }
