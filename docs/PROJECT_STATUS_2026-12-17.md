@@ -619,3 +619,43 @@
 
 
 - Actualização (22-12-2026 21:58 UTC): o commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159` desencadeou Run `51180442984`, workflow `MC210 SD stream manager lifecycle audit`, estado `queued`. A execução foi localizada; ainda não há resultado técnico nem artefacto.
+
+
+### 13.45.28 — ciclo de vida do provider e população de TPStreamConnectionManager (22-12-2026)
+
+**Execução**
+- Workflow `.github/workflows/mc210-sd-stream-manager-lifecycle-audit.yml`.
+- Commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159`; Run `51180442984`; job `158073282863`: completed/success.
+- Artefacto `mc210-sd-stream-manager-lifecycle-audit`, ID `17600105414`; ZIP SHA-256 `be494fb5d7a98e52ee59ca3a6b77508ab46d567c48ea422a3dae6debb5228b76`.
+- Relatório `mc210-sd-stream-manager-lifecycle-audit.txt`, 153 897 bytes / 1 698 linhas. APKM verificado; análise estática JADX, sem execução do SDK ou teste no Pixel.
+
+**Descoberta decisiva: ponto de instalação do provider**
+- `com.tplink.libmediaapi.init.TPMediaKit.initSDK(Application, AppType, boolean, MediaCallBack)` chama, no final da sequência de inicialização, `cb1.v1.a()`.
+- `cb1.v1.a()` cria a implementação concreta `h31.a` e instala-a através de `h31.b.a(provider)`.
+- Assim, o provider não é apenas uma implementação isolada: o SDK expõe um ponto de entrada público de inicialização que instala o provider.
+- A pesquisa no código decompilado não encontrou um callsite de `TPMediaKit.initSDK()` dentro dos splits analisados da aplicação MERCUSYS. Isto não prova que nunca seja invocado por código dinâmico ou externo, mas indica que não devemos assumir que o arranque da app o chama directamente. É necessário perceber se a app usa outro caminho ou se esta API é sobretudo uma entrada para integradores.
+
+**População de TPStreamConnectionManager**
+- O gestor mantém mapas internos de `TPMediaDevice`, `TPMediaDeviceContext` e estado auxiliar, inicialmente vazios.
+- `refreshDeviceList(List<TPMediaDevice>)` actualiza o mapa de dispositivos, remove os que deixaram de estar presentes e chama a preparação de estado RTC. Os contextos são criados/actualizados quando pedidos, associados ao contexto de conta do gestor.
+- `MediaDeviceAPI.loadDeviceIntoSDK(List<MediaDevice>)` e `refreshDeviceList(...)` convertem cada `MediaDevice` em `TPMediaDevice`, copiando identidade, modelo, estado, endpoints, capacidades e parâmetros de partilha; depois delegam em `MediaDeviceListRepository → TPMediaManager → TPStreamConnectionManager.refreshDeviceList()`.
+- A conversão não descobre nem autentica dispositivos. Requer que o chamador forneça previamente objectos `MediaDevice` completos e correctos.
+- Foi encontrado um callsite em `TPIoTClientManager` que chama `MediaDeviceAPI.refreshDeviceList(...)` durante a actualização da lista de dispositivos. A auditoria focada ainda não prova a origem completa dos objectos passados nesse callsite nem que inclua a MC210.
+- O caminho `TPMediaKit.initSDK()` instala o provider; o caminho `MediaDeviceAPI` popula o gestor. São duas etapas distintas e ambas dependem do ambiente cloud/DI do SDK.
+
+**Implicação**
+- O SDK contém uma fronteira de integração formalmente exposta: inicialização via `TPMediaKit` e carregamento de dispositivos via `MediaDeviceAPI`.
+- Isto é uma pista substancial para avaliar integração suportada, mas não equivale a uma licença de redistribuição, a documentação de SDK público nem à prova de que a MC210 seja representável com dados obtidos apenas por AccountV2.
+- A cadeia de exportação SD continua sem integração directa implementada. Não copiar binários/classes proprietários do APKM para a nossa app nem fabricar `MediaDevice`/contextos ou capacidades.
+
+**Auditoria seguinte**
+- Criado workflow `.github/workflows/mc210-sd-public-media-sdk-entry-audit.yml`, commit `f0bdd2cad1aede6cf4f17585497edeeef6515111`.
+- Vai procurar todas as referências a `TPMediaKit.initSDK`, o contrato de inicialização/configuração, enum `AppType`, origem e construção da lista `MediaDevice` no callsite de `TPIoTClientManager`, e registos no Manifest.
+- Objectivo: distinguir uma API de SDK destinada a integradores de um caminho interno usado pela MERCUSYS e determinar os requisitos mínimos de inicialização/população, sem alterar a aplicação.
+
+**Estado**
+- Provider: implementação e ponto público de instalação identificados.
+- Gestor de streams: mecanismo de população identificado; origem dos objectos MC210 ainda não provada.
+- Chamada de `TPMediaKit.initSDK()` na app MERCUSYS: não encontrada na análise estática actual.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
+- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriores confirmados pelo utilizador.
