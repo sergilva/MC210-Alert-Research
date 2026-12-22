@@ -58,6 +58,10 @@ jobs:
           grep -R -n -B 30 -A 45 -E 'CommonCameraRepository|ThingCloudRepository.class|new ThingCloudRepository|ThingCloudRepository\(' output --include='*.java' | head -n 60000 >> "$report" || true
           echo "===== ACCOUNT CONTEXT / HTTP CLIENT / AUTH INTERCEPTORS =====" >> "$report"
           grep -R -n -B 24 -A 40 -E 'class h90|interface h90|new h90|h90\.a|TCAccountContext|TCAccountBean|addInterceptor|Interceptor|Authorization|Bearer |ut\|' output --include='*.java' | head -n 60000 >> "$report" || true
+          echo "===== ACCOUNT CONTEXT PROVIDER IMPLEMENTATIONS AND REGISTRATION =====" >> "$report"
+          grep -R -n -B 45 -A 70 -E 'implements b81\\.a\\.InterfaceC0047a|b81\\.a\\.InterfaceC0047a|b81\\.a\\.l\\(' output --include='*.java' | head -n 90000 >> "$report" || true
+          echo "===== ACCOUNT LOGIN TO TCACCOUNTBEAN CONSTRUCTION =====" >> "$report"
+          grep -R -n -B 35 -A 60 -E 'new com\\.tplink\\.cloud\\.context\\.TCAccountBean|TCAccountBean\\(' output --include='*.java' | head -n 90000 >> "$report" || true
           echo "===== SDK INITIALIZATION / DEPENDENCY INJECTION =====" >> "$report"
           grep -R -n -B 20 -A 35 -E 'CloudEnvironmentInitTask|fx0\.a\.o\(|fx0\.a\.h\(|qt\.f\.a\(|AppContext\.l\(|new TPIoTClientManager' output --include='*.java' | head -n 60000 >> "$report" || true
           wc -l "$report"
