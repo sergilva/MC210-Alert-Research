@@ -74,3 +74,29 @@
 - Sem alterações ao motor SD, sem APK nova e sem teste runtime/Pixel nesta etapa.
 
 - Actualização de estado (22-12-2026 18:20 UTC): run 51135320544/job 157916543709 passou a in_progress; checkout concluído, verificação/extracção do APKM em execução. Ainda sem artefacto.
+
+
+### 13.45.11 — auditoria Retrofit corrigida e descompilação JADX (22-12-2026)
+
+**Run 51135320544 — extracção DEX incluindo métodos abstractos**
+- Estado: completed/success; job 157916543709.
+- Artefacto 17579342154, nome mc210-sd-thingapi-retrofit-dto-audit, ZIP SHA-256 2adebf8b0a7f20ec29377cb3af69191b27f3cd4d9342650a066214d7eee394d7.
+- Extracção: 108 classes, 1 812 métodos (inclui abstractos) e 53 538 strings relevantes.
+- ThingApi foi agora efectivamente incluída como interface abstracta. Método confirmado: getThingList(String, int, int, String, boolean, boolean, boolean), retorno Rx wrapper tv1/r.
+- A tentativa Androguard de ler annotations devolveu null para os métodos; por isso não revelou @GET/@POST, @Query/@Body ou path. A auditoria cumpriu a extracção de assinaturas mas não resolveu ainda o contrato HTTP.
+- ThingInfo é DTO de propriedades gerais de dispositivo, com campos/getters como activeStatus, appServerUrl, category, deviceModel, deviceName, deviceType, cloudGatewayUrl/V2, edgeAppServerUrl, fw/hw IDs e versões, localAccessToken, MAC, model, nickname, region, role, status, thingModelId e thingName, entre outros. Não imprimir valores reais ou identificadores.
+- Foram identificadas ThingComponent, ThingConnectInfo, ThingDetail e ThingComponentResult no pacote thing/common/result; a presença das classes não prova ainda quais são incorporadas em ThingListPageResult nem se transportam CameraComponent.
+- ThingDevice e o seu construtor a partir de ThingInfo permanecem a ponte de modelo cloud já analisada. Não ficou demonstrado nesta auditoria que ThingInfo por si só inclua CameraBasicInfo/CameraComponent.
+
+**Run 51138985856 — descompilação JADX**
+- Criado workflow .github/workflows/mc210-sd-thingapi-jadx-audit.yml, commit 4e2de1f59c8f18548d2d463ffb7597aa3c28965e.
+- Run 51138985856, job 157929321299; estado inicial queued.
+- Objectivo: descompilar cada split APK com JADX, recolher ThingApi.java, anotações Retrofit e relações entre getThingList e DTOs de resposta. Artefacto esperado mc210-sd-thingapi-jadx-audit.
+- Ainda não há resultado; confirmar estado e logs antes de interpretar.
+
+**Estado e decisão**
+- A existência do método getThingList está confirmada; endpoint, verbo, nomes dos parâmetros e DTO concreto de resposta continuam por apurar.
+- Não enviar pedidos experimentais à API Thing nem alterar dados da conta; limitar a investigação a análise estática até compreender o contrato e a legitimidade de utilização.
+- A próxima etapa, após JADX, é mapear o DTO de resposta até ThingDevice/CameraBasicInfo/CameraComponent e o runtime de câmara. Se JADX não expuser annotations, extrair encoded annotations directamente dos DEX com baksmali/smali.
+- Documento-mestre único actualizado; sem novo relatório autónomo.
+- Sem alteração ao motor SD, sem APK nova e sem teste runtime/Pixel.
