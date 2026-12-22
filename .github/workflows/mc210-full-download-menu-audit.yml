@@ -173,8 +173,30 @@ jobs:
                               "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
           (out/"dex-sd-download-interface-implementors.txt").write_text("\\n\\n".join(implementors),encoding="utf-8")
           (out/"dex-sd-download-interface-callsites.txt").write_text("\\n\\n".join(callsites),encoding="utf-8")
+
+          # Robust fallback: dump all SnapshotBean callback-shaped methods and
+          # both playback control fragments, irrespective of interface metadata.
+          fallback=[]
+          callback_desc="Lcom/tplink/libtpmediaother/database/model/SnapshotBean;"
+          for p in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      desc=m.get_descriptor()
+                      if (("PlayBackControlNewViFragment" in cn) or
+                          ("SdPlayBackSnapshotNewViAdapter$a" in desc) or
+                          (m.get_name()=="c" and callback_desc in desc)):
+                          ins=[]; off=0
+                          for x in code.get_bc().get_instructions():
+                              ins.append((off,x.get_name(),x.get_output())); off+=x.get_length()
+                          fallback.append(f"### FALLBACK {p.name} {cn}->{m.get_name()}{desc}\\n"+
+                              "\\n".join(f"{o:04x} {op:<22} {v}" for o,op,v in ins))
+          (out/"dex-sd-download-callback-fallback.txt").write_text("\\n\\n".join(fallback),encoding="utf-8")
           print("Exact callback/adapter methods:",len(exact))
-          print("Interface implementor methods:",len(implementors),"interface callsites:",len(callsites))
+          print("Interface implementor methods:",len(implementors),"interface callsites:",len(callsites),"fallback methods:",len(fallback))
           print("Resource XML matches:",len(lines),"Relevant XML files:",len(selected),"DEX methods:",len(records),"Focused methods:",len(focused))
           print("\n".join(lines[:500]))
           PY
