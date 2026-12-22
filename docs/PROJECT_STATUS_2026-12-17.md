@@ -47,3 +47,28 @@
 
 **Documento de retoma**
 - Esta secção foi acrescentada ao presente documento-mestre. Não foi criado relatório autónomo; o ficheiro docs/PROJECT_STATUS_2026-12-17.md continua a ser a fonte única de retoma.
+
+
+### 13.45.10 — correcção da auditoria 51128901690 e nova extracção Retrofit (22-12-2026)
+
+**Verificação directa do artefacto 51128901690**
+- Run 51128901690/job 157894065256 terminou completed/success. Artefacto 17577006483, ZIP SHA-256 b457182854e39251310bf462adaa0ad6971cfb3ad11779a678dc6bc306eeab5f.
+- O JSON do artefacto contém exactamente 3 640 métodos. A análise directa confirmou os corpos de ThingCloudRepository, ThingDevice, TPIoTClientManager e modelos de câmara.
+- Correcção de âmbito: o extractor anterior só guardava métodos com bytecode (code != None). Por isso, não incluiu declarações abstractas de interfaces, incluindo os métodos de ThingApi, e não podia mostrar anotações Retrofit. Não é correcto dizer que a auditoria anterior fechou a descrição HTTP de getThingList.
+- Confirmado no bytecode: ThingDevice.<init>(ThingInfo) guarda ThingInfo; ThingDevice.isCameraObject() verifica sucessivamente isTapoCamera, isCameraHub, isDoorbell, isTapoNVRorChannel e isMerCamera. TPIoTClientManager.M3(ThingDevice) instancia ALCameraDevice quando isCameraObject() é verdadeiro.
+- Confirmado no caminho de reconciliação S2: ThingDevice é usado para procurar/criar o modelo BaseALIoTDevice; a conversão pode chamar M3; a reconciliação associa ThingDevice e TCDeviceBean ao modelo interno. Isto reforça que a via Thing cloud é relevante para câmaras MERCUSYS.
+- CameraBasicInfo expõe getCameraComponent()/setCameraComponent(); ALCameraDevice(CameraDeviceCache) recupera CameraBasicInfo da cache. Esta auditoria não demonstra como a resposta Thing cloud preenche CameraBasicInfo nem prova que a resposta getThingList contenha CameraComponent.
+- O método ThingApi.getThingList foi identificado por callsite e assinatura no grafo anterior, mas a interface não foi incluída no JSON porque é abstracta. URL, verbo, anotações e parâmetros HTTP continuam por confirmar.
+
+**Nova auditoria correctiva**
+- Criado workflow .github/workflows/mc210-sd-retrofit-thingapi-audit.yml, commit dbb491047ba034ebf866f89ed7b6b6db7dade4cc.
+- O extractor agora inclui métodos abstractos sem bytecode, tenta recolher anotações de classes/métodos, procura todas as classes ThingApi/API cloud e DTOs Thing/Camera, e extrai constantes de strings relevantes.
+- Run 51135320544, job 157916543709; estado inicial queued. Artefacto esperado: mc210-sd-thingapi-retrofit-dto-audit.
+- Esta execução ainda não terminou; não assumir que a leitura de annotations do Androguard funciona até validar os logs e JSON.
+
+**Próxima acção**
+- Aguardar run 51135320544; inspeccionar primeiro job/logs, depois artefacto JSON.
+- Se as anotações não forem expostas, fazer extracção DEX ao nível de encoded annotations (ou usar baksmali/apktool) para obter Retrofit @GET/@POST, @Path/@Query/@Body e endpoint.
+- Em paralelo, seguir o caminho real de preenchimento de CameraBasicInfo/CameraComponent para ALCameraDevice(ThingDevice), sem fabricar modelos ou capacidades.
+- Continuar a manter este PROJECT_STATUS como único documento-mestre. Não criar relatórios autónomos.
+- Sem alterações ao motor SD, sem APK nova e sem teste runtime/Pixel nesta etapa.
