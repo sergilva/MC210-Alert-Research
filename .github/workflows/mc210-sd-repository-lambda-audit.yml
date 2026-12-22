@@ -33,7 +33,7 @@ jobs:
                           if x.startswith("classes") and x.endswith(".dex"):
                               Path("work",f"split-{i}-{Path(x).name}").write_bytes(a.read(x))
           PY
-      - name: Extract repository inner classes and full relevant call graph
+      - name: Extract repository, API, DTO and lambda call graph
         shell: bash
         run: |
           set -euo pipefail
@@ -42,7 +42,8 @@ jobs:
           from androguard.core.dex import DEX
           from pathlib import Path
           import json
-          prefixes=("Lcom/tplink/libiotcloud/repository/ThingCloudRepository",
+          prefixes=(
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository",
             "Lcom/tplink/libcloud/repository/TCDeviceRepository",
@@ -50,7 +51,14 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice",
             "Lcom/tplink/libtapocameranetwork/bean/CameraBasicInfo",
             "Lcom/tplink/libtapocameranetwork/model/CameraComponent",
-            "Lix0/i;")
+            "Lix0/i;",
+            "Li81/",
+            "Lcom/tplink/iot/cloud/api/ThingApi;",
+            "Lcom/tplink/iot/cloud/bean/thing/",
+            "Lcom/tplink/libiotcloud/bean/ThingListPage",
+            "Lcom/tplink/libiotcloud/bean/ThingDevice",
+            "Lcom/tplink/libcloud/bean/TCDeviceBean",
+            "Lcom/tplink/cloud/bean/device/")
           records=[]
           for dp in sorted(Path("work").glob("split-*-classes*.dex")):
             d=DEX(dp.read_bytes())
@@ -66,18 +74,18 @@ jobs:
                 records.append({"dex":dp.name,"class":cn,"name":m.get_name(),
                   "descriptor":m.get_descriptor(),"instructions":ins})
           out=Path("output")
-          (out/"repository-inner-callgraph.json").write_text(json.dumps(records,indent=2),encoding="utf-8")
-          lines=["MC210 SD REPOSITORY INNER-CLASS CALLGRAPH","Static DEX analysis only.",f"Methods extracted: {len(records)}"]
+          (out/"repository-api-dto-lambda-callgraph.json").write_text(json.dumps(records,indent=2),encoding="utf-8")
+          lines=["MC210 SD REPOSITORY API DTO LAMBDA CALLGRAPH","Static DEX analysis only.",f"Methods extracted: {len(records)}"]
           for m in records:
             lines += [f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}']
             lines += [f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"]]
-          (out/"repository-inner-callgraph.txt").write_text("\\n".join(lines),encoding="utf-8")
-          print("\\n".join(lines[:20000]))
-          print("SUMMARY",json.dumps({"methods":len(records)}))
+          (out/"repository-api-dto-lambda-callgraph.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("\\n".join(lines[:24000]))
+          print("SUMMARY",json.dumps({"methods":len(records),"classes":len(set(x["class"] for x in records))}))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mc210-sd-repository-inner-callgraph
+          name: mc210-sd-repository-api-dto-lambda-callgraph
           path: output/
           if-no-files-found: error
           retention-days: 30
