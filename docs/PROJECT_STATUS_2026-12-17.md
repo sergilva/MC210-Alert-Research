@@ -336,3 +336,36 @@
 - SHA-256 APK Release: `7f3e578c114a65ab9d69013f28c440e30c1ec8d38052e930205886899dbfcde5`.
 - Run e artefactos confirmam a compilação assinada; ainda falta instalar e testar no Pixel.
 - Link local de entrega: `sandbox:/mnt/data/mc210-alert-0.11.10-release/app-release.apk`.
+
+
+
+## 13.37 — teste 0.11.10 e polling do menu contextual SD (22-12-2026)
+
+### Resultado real no Pixel
+- FCM esperado: **02:10:47**.
+- A linha SD candidata começa às **02:10:40**, tem duração de **69 segundos** e contém o instante FCM ao segundo 7.
+- As outras três linhas visíveis foram correctamente excluídas.
+- Resultado: `contains_fcm_event=true`, `matching_rows=1`.
+- A versão 0.11.10 executou `ACTION_CLICK` no `iv_more` da única linha correspondente e registou «OVERFLOW SD da linha FCM 02:10:47 accionado».
+- Este teste valida a associação FCM → intervalo SD → overflow correcto.
+
+### Lacuna identificada
+- Os registos fornecidos terminam ainda com a janela de reprodução original (`windowId=3301`), sem árvore do bottom sheet e sem `tv_action1=Download`.
+- A segunda leitura ocorreu imediatamente após a primeira e voltou a encontrar a lista SD. O código tinha um throttle global de 1,8 s; eventos Accessibility próximos podiam ser descartados por esse throttle sem nova tentativa programada.
+- Portanto, o clique no overflow foi aceite pela Accessibility, mas o teste não demonstra que o menu contextual tenha sido observado nem que a opção Download tenha sido accionada.
+
+### Alteração 0.11.11
+- `versionCode=22`, `versionName=0.11.11`.
+- Após `ACTION_CLICK` aceite no overflow da linha única correspondente, a app inicia polling explícito do menu contextual, independentemente da recepção de novos eventos Accessibility.
+- O polling começa após 250 ms e repete a leitura a cada 300 ms, até 20 tentativas (janela máxima aproximada de 6 segundos).
+- Durante este polling, o throttle normal de 1,8 s é contornado. A lógica de selecção permanece restrita a `design_bottom_sheet` + `tv_action1` com texto exacto «Download», visível, enabled e clickable.
+- O overflow não é novamente accionado enquanto o mesmo evento estiver marcado como aberto. O polling termina quando o Download é aceite, quando o evento deixa de estar pendente, ou após timeout; no timeout, o evento permanece pendente e não se selecciona qualquer outra acção.
+- O observador `DCIM/Halo` continua read-only. Não há cópia, movimento ou alteração de ficheiros.
+- A alteração não prova ainda exportação end-to-end: falta confirmar no Pixel a janela contextual, a aceitação do Download pelo motor SD e o MP4 integral, estável e reproduzível.
+
+### Commits e build
+- Implementação do polling: `9a866013fc29c545bdffcabbf53f5102d7ae1520`.
+- Bump de versão: `dc49900fa71f096a551e04ed4b44501649373d38`.
+- Ajuste de comentário para identificar a versão: `831001e7d2fc4f5284b04c2a8483852008b3fd07`.
+- GitHub Actions run associado ao commit do bump: `50952041834`, run number 147; no momento desta actualização estava em execução.
+- A versão 0.11.11 só deve ser instalada depois de confirmar que o run final construiu e assinou o APK correspondente ao commit `dc49900...`.
