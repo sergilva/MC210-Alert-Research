@@ -627,3 +627,18 @@
 - Commit `59426f4135e206ebb24e5550153c8da444fc50b2`: workflow `.github/workflows/mc210-sd-global-runtime-init-audit.yml`, Run `51082894598`. Segue contentor DI, Application/providers e arranque global.
 - Ambas as análises são estáticas e não fazem login, pedidos de rede, ligações à câmara nem transferências de media.
 - Ainda não foi criada uma implementação de engine nem incluído SDK/binário proprietário na aplicação.
+
+
+
+### 13.45.1 — auditoria de proveniência concluída (22-12-2026)
+- Run `51082656690`, job `157731605508`: success.
+- Artefacto `17557676136`, `mc210-sd-runtime-bootstrap-audit`; SHA-256 do ZIP `d2f899a0a216bf65b615a32bbedd4794ad95bce6f3c8d34d42f0e6083ff249aa`.
+- O grafo desta execução percorreu os 17 DEX do APKM e encontrou 15 das 20 classes-alvo. As cinco não encontradas não devem ser tratadas como ausentes do pacote sem confirmar splits; a auditoria global seguinte foi corrigida para extrair todos os APKs/splits.
+- Confirmado: `TPIoTClientManager.T1(deviceId)` obtém o gestor no contentor DI global através de `fx0/a.h()` e `qt/f.a(...)`, seguindo para `W4(deviceId)`.
+- `W4` consulta primeiro o mapa interno de contextos e o mapa de dispositivos. Se já existir `ALCameraDevice`, associa-o ao contexto; caso contrário pode criar um `TPCameraDeviceContext` vazio a partir do ID e do contentor. Esse contexto vazio não prova que a câmara esteja pronta para download.
+- `TPIoTClientManager.l4()` constrói `MediaDevice` a partir dos dispositivos `ALCameraDevice` existentes no mapa e chama `MediaDeviceAPI.loadDeviceIntoSDK()`. `F4()` constrói/actualiza a lista e chama `MediaDeviceAPI.refreshDeviceList()`.
+- `w1(ALCameraDevice)` mapeia propriedades do dispositivo real, incluindo identidade, modelo, estado P2P/local, channel, AppServer URL e capacidades de `CameraComponent`. A conversão `createTpMediaDevice()` copia estes campos para o DTO consumido pelo SDK media.
+- A factory SD consulta `Lh31/c.G(deviceId)`, que consulta o registo global `Lh31/b.a`; sem esse registo, a classificação não tem resultado. Não reproduzir esta decisão com flags inventadas.
+- Manifest base identificado: package `com.mercusys.halo`; Application `com.tplink.mercusys.component.core.lifecycle.AppContext`; inclui AndroidX Startup, Firebase providers e serviços de arranque da app. A análise inicial de lifecycle não seguiu a hierarquia indirecta de `AppContext`; a auditoria foi ampliada para incluir explicitamente a Application e todos os splits.
+- Segunda auditoria global corrigida: Run `51083286260` (extracção de todos os APKs/splits), em execução no momento desta actualização. A versão mais recente do workflow também inclui `AppContext`, `AppStartUpTaskExecutor`, AndroidX AppInitializer e classes DI.
+- Commit documental desta actualização: a seguir ao resultado da auditoria all-splits. Nenhum código de motor foi ainda incorporado; não existe APK de integração directa.
