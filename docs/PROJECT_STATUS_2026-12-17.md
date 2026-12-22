@@ -453,3 +453,14 @@
 - Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.
 - Exportação pelo fallback 0.11.11: dois testes end-to-end bem-sucedidos anteriormente confirmados pelo utilizador; não confundir com a integração directa.
 - Documento-mestre único actualizado; não criar novo relatório autónomo.
+
+
+### 13.45.23 — auditoria de proveniência da ligação e dos parâmetros da câmara lançada (22-12-2026)
+
+- Novo workflow: `.github/workflows/mc210-sd-connection-provenance-audit.yml`.
+- Commit de criação: `e86acb83cacc9a8b1647bb63f27c08f9b3d60000`.
+- Objectivo: rastrear os implementadores e fornecedores de `u91.a`/ligações, a origem de `WifiCameraParam`, o contexto `TPMediaDevice` e a dependência do selector SD relativamente ao `TPIoTClientManager`. A pergunta concreta é se existe uma API oficial sem Activity que entregue uma ligação SD autenticada e parâmetros completos.
+- A criação inicial do workflow não originou ainda uma execução visível na lista de runs. Será desencadeada uma segunda alteração ao próprio workflow; não assumir que a auditoria já arrancou.
+- O workflow verifica o SHA-256 do APKM já registado, extrai todos os APK splits e usa JADX. Não executa pedidos à câmara, não modifica dados e não gera APK.
+- A auditoria anterior, secção 13.45.22, mostrou que o gestor de stream resolve `TPMediaDevice` a partir do estado global e recebe `WifiCameraParam` e uma ligação já estabelecida, usando IP/porta, tipo de ligação e nonces. Esta nova extracção procura a origem desses objectos, não repetir a análise do payload GetDownload.
+- Estado da aplicação mantém-se: nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; integração directa não implementada nem testada no Pixel.
