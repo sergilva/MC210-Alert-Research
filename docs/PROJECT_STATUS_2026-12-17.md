@@ -605,3 +605,14 @@
 - Integração directa SD: NÃO IMPLEMENTADA e NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes reais bem-sucedidos anteriormente confirmados pelo utilizador.
 - Este ficheiro continua a ser o único documento-mestre de retoma.
+
+
+### 13.45.27 — auditoria do ciclo de vida do gestor de streams lançada (22-12-2026)
+
+- A secção 13.45.26 corrigiu a conclusão anterior: foi encontrado o implementador concreto `cb1.v1.a` de `h31.a`, que é instalado por `cb1.v1.a() → h31.b.a(provider)`.
+- Continua por localizar o callsite de instalação e o ciclo de população de `TPStreamConnectionManager`; sem estes elementos não é possível concluir que a MC210 possa ser registada e utilizada pelo motor SD numa app independente.
+- Criado workflow `.github/workflows/mc210-sd-stream-manager-lifecycle-audit.yml`, commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159`.
+- A auditoria vai extrair as referências globais a `cb1.v1` e `h31.b.a`, a implementação integral de `TPStreamConnectionManager`, os gestores `MediaDeviceAPI`/`MediaDeviceListRepository`/`TPMediaManager`, mutações de lista e callsites em inicializadores/tarefas de arranque. Usa o APKM verificado e JADX; não executa pedidos, não altera dados e não gera APK.
+- A primeira consulta ao commit não devolveu ainda runs; confirmar activação e estado antes de considerar que a análise começou.
+- Sem alterações ao código Android, Gradle, Manifest, serviços, versão ou fallback. A integração directa SD permanece NÃO IMPLEMENTADA e NÃO TESTADA. O fallback 0.11.11 mantém-se intacto.
+- Próxima acção: confirmar o run do commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159`, inspeccionar o artefacto e actualizar este mesmo documento.
