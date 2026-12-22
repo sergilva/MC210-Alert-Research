@@ -1,4 +1,4 @@
-name: MC210 SD connection provenance and camera parameter audit
+name: MC210 SD connection provenance and camera parameter audit (revision 2)
 on:
   push:
     branches:
