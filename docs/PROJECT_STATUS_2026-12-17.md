@@ -536,3 +536,11 @@
 - MP4 integral, válido, estável e reproduzível em DCIM/Halo.
 - Execução em segundo plano com ecrã bloqueado, recuperação após morte do processo e deduplicação.
 - Falhas explícitas e recuperáveis; nunca marcar como concluído um pedido apenas aceite.
+
+
+### 13.43 — auditoria de dependências refinada (22-12-2026)
+- A primeira execução da auditoria, Run `51022475931`, terminou com sucesso e confirmou 21 das 22 classes-alvo no APKM oficial. `VideoInfo` não foi encontrado com esse descriptor exacto; a classe pode ter nome/descriptor diferente ou estar representada por outro DTO.
+- O primeiro relatório calculou uma closure de 82 167 classes e gerou artefactos excessivamente grandes. Esse número não deve ser interpretado como dependência real do motor: a extracção inicial incluiu referências de tipos de instruções e não apenas chamadas directas.
+- O workflow foi corrigido no commit `05296a3435034b0c943f1e1c4752c99420838c3d` para produzir um grafo focado de chamadas directas, referências inversas/callers, campos, métodos nativos e classes externas chamadas pelas classes-alvo.
+- Nova execução: Run `51075510522`, em curso no momento da actualização. O relatório anterior permanece diagnóstico preliminar e não é base suficiente para seleccionar classes a incorporar.
+- Não foram adicionadas dependências do SDK à aplicação nem criada uma implementação de exportação que não esteja sustentada pela análise. A próxima decisão depende do relatório focado.
