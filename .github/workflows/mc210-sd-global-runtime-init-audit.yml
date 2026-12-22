@@ -62,7 +62,10 @@ jobs:
               })
           manifest={"splits":manifests}
           targets={"Lfx0/a;","Lqt/f;","Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
-                   "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;","Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;"}
+                   "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;","Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;",
+                   "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;",
+                   "Landroidx/startup/AppInitializer;","Landroidx/startup/InitializationProvider;"}
           needles=("Lfx0/a;->","Lqt/f;->","TPIoTClientManager;->T1","TPIoTClientManager;->W4",
                    "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
                    "MediaDeviceAPI;->createTpMediaDevice","Application;->onCreate","ContentProvider;->onCreate")
@@ -88,7 +91,7 @@ jobs:
                       hits=[n for n in needles if any(n in ref for ref in refs)]
                       if hits:
                           item["matched_needles"]=hits; callsites.append(item)
-                      if (sup and (sup.endswith("/Application;") or sup.endswith("/ContentProvider;"))) or m.get_name()=="onCreate" and any("Application;" in x["out"] or "ContentProvider;" in x["out"] for x in ins):
+                      if cn in targets or (sup and (sup.endswith("/Application;") or sup.endswith("/ContentProvider;"))) or m.get_name()=="onCreate" and any("Application;" in x["out"] or "ContentProvider;" in x["out"] for x in ins):
                           if m.get_name() in ("<init>","onCreate","attachBaseContext"):
                               app_lifecycle.append(item)
           out=Path("output")
