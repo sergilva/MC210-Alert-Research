@@ -260,3 +260,27 @@
 - SHA-256 APK Release: `2c9c7eab505e4859ca8eb62f81bf78f181f8ee164b7d60070ad4c10cde12e8a9`.
 - A segunda execução `50946517655` também terminou success, mas a versão a instalar é a do run `50946528358`, que foi desencadeado pelo commit de bump para `versionName=0.11.8`, `versionCode=19`.
 - Estado: build assinada disponível; falta teste real no Pixel. A compilação não prova que o motor SD aceite a tarefa nem que o MP4 integral seja criado.
+
+
+
+## 13.35 — resultado do teste 0.11.8 e diagnóstico da hierarquia das linhas SD (22-12-2026)
+
+### Teste real no Pixel
+- O utilizador provocou uma detecção e forneceu os registos de 01:50.
+- O PendingIntent oficial foi enviado após 65 000 ms e a janela MERCUSYS foi aberta.
+- O evento FCM pendente tinha timestamp local esperado **01:49:02**.
+- A janela activa expôs quatro controlos `iv_more`, mas todas as pesquisas devolveram `matching_rows=0`; não foi aberto qualquer menu contextual e não foi accionada a opção Download.
+- A versão 0.11.8 comportou-se de forma conservadora: não clicou numa linha sem correspondência exacta. Não há evidência de que o motor SD tenha sido invocado nem de qualquer MP4 criado neste teste.
+
+### Revisão do código 0.11.8
+- A correspondência compara o timestamp esperado apenas com o `contentDescription` do pai imediato de cada `iv_more`.
+- A expressão regular exige literalmente `Tempo de acionamento do evento: HH:mm:ss`.
+- Os registos fornecidos não incluem as descrições reais das quatro linhas; por isso, não permitem distinguir entre diferença de hierarquia, texto/formatação ou divergência temporal entre FCM e a linha SD.
+- Não se deve introduzir tolerância temporal nem escolher a primeira linha sem evidência: isso pode descarregar a gravação errada.
+
+### Alteração 0.11.9 — diagnóstico read-only
+- `versionCode=20`, `versionName=0.11.9`.
+- Para cada `iv_more` encontrado, o serviço regista uma árvore Accessibility limitada do próprio controlo e do respectivo pai, incluindo IDs, classes, texto, descrições, estados e limites.
+- O objectivo é observar a descrição real da linha e localizar o timestamp sem pressupor que esteja no pai imediato.
+- A lógica de correspondência e de cliques não foi alargada: o overflow só poderá ser accionado se continuar a existir exactamente uma correspondência temporal segura; o item Download continua condicionado à janela contextual verificada.
+- A versão é diagnóstica e não deve ser considerada uma correcção funcional até novo teste no Pixel.
