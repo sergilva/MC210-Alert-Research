@@ -170,3 +170,12 @@
 ### Estado
 - A ligação estática do menu SD ao gestor oficial de exportação está confirmada na secção 13.31.
 - A automatização ainda não foi ligada ao novo overflow. A 0.11.6 não faz downloads e não deve ser apresentada como versão funcional de exportação.
+
+
+### Resultado final da build 0.11.6
+- Run 50930971679, commit `e8572279151ae9007ce7ed3b3480026308e23122`: completed / **success**.
+- Debug artifact ID: 17493862562.
+- Release assinado artifact ID: 17494445285 (`mc210-alert-release-signed`).
+- APK Release SHA-256: `d00db0a2e3ac729bf3bdf68af1957cc9eea7352a1863f29ccecd80a1ddd4654a`.
+- Build Debug e Release assinado concluídos com sucesso. A build inicial 50930934323 falhou devido a literais de caracteres mal escapados; a correcção foi aplicada no commit `e857227...` e validada pelo run final acima.
+- A APK 0.11.6 está pronta para diagnóstico no Pixel; não executa cliques automáticos e não descarrega gravações.
