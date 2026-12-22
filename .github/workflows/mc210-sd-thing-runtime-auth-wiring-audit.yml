@@ -49,7 +49,9 @@ jobs:
           report=output/thing-runtime-auth-wiring-audit.txt
           : > "$report"
           echo "===== TARGET SOURCE FILES =====" >> "$report"
-          find output -type f \( -name 'ThingCloudRepository.java' -o -name 'CommonCameraRepository.java' -o -name 'AbstractIoTCloudRepository.java' -o -name 'ThingApi.java' -o -name 'TPAccountContext.java' -o -name 'TCAccountContext.java' -o -name 'TPBaseDeviceContext.java' -o -name 'AppContext.java' -o -name 'CloudEnvironmentInitTask.java' -o -name 'TPIoTClientManager.java' -o -name 'ALCameraDevice.java' -o -name 'CameraBasicInfo.java' -o -name 'ThingDevice.java' -o -name 'ThingInfo.java' -o -name 'h90.java' \) -print -exec sh -c 'cat "$1"' _ {} \; >> "$report"
+          find output -type f \( -name 'ThingCloudRepository.java' -o -name 'CommonCameraRepository.java' -o -name 'AbstractIoTCloudRepository.java' -o -name 'ThingApi.java' -o -name 'TPAccountContext.java' -o -name 'TCAccountContext.java' -o -name 'TPBaseDeviceContext.java' -o -name 'AppContext.java' -o -name 'CloudEnvironmentInitTask.java' -o -name 'TPIoTClientManager.java' -o -name 'ALCameraDevice.java' -o -name 'CameraBasicInfo.java' -o -name 'ThingDevice.java' -o -name 'ThingInfo.java' -o -name 'h90.java' -o -name 'a.java' \) -print -exec sh -c 'cat "$1"' _ {} \; >> "$report"
+          echo "===== PROVIDER AND NETWORK CORE SOURCE FILES =====" >> "$report"
+          find output -type f \( -path '*/sources/fx0/a.java' -o -path '*/sources/lt/b.java' -o -path '*/sources/lt/a.java' -o -path '*/sources/com/tplink/libtapocameraapi/repo/base/CameraThingBaseRepository.java' -o -path '*/sources/com/tplink/libtapoiotapi/repository/parent/AbstractThingRepository.java' -o -path '*/sources/com/tplink/libtapocameraapi/repo/CommonCameraRepository.java' \) -print -exec sh -c 'cat "$1"' _ {} \; >> "$report"
           echo "===== COMPONENT REPOSITORY INVOCATIONS =====" >> "$report"
           grep -R -n -B 35 -A 45 -E 'getThingComponent\(|setCameraComponent\(|getCameraComponent\(' output --include='*.java' | head -n 60000 >> "$report" || true
           echo "===== COMMON CAMERA REPOSITORY / PROVIDER CREATION =====" >> "$report"
