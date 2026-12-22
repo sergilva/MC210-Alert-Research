@@ -562,3 +562,46 @@
 
 
 - Confirmação de activação: commit `81f7902b5e5888702f7c7e65225b2908e88e93be` desencadeou Run `51167742534`, job `158029335283`; estado queued. Ainda sem checkout, análise ou artefacto.
+
+
+
+### 13.45.26 — resultado da auditoria do provider multimédia e registo global (22-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-media-provider-registration-audit.yml`.
+- Commit do workflow: `81f7902b5e5888702f7c7e65225b2908e88e93be`.
+- Run `51167742534`, job `158029335283`: completed/success; checkout, extracção dos splits, análise e upload concluídos.
+- Artefacto `mc210-sd-media-provider-registration-audit`, ID `17593549794`; ZIP SHA-256 `6684691cbaee53f3beeaa7b3ac3290f5501d7bf96871754a91d3ff4b10044d4f`.
+- Relatório `mc210-sd-media-provider-registration-audit.txt`, 8 300 063 bytes. O ZIP foi descarregado, a soma SHA-256 foi confirmada e o relatório inspeccionado. Análise estática JADX; sem execução do SDK, pedidos à câmara ou teste no Pixel.
+
+**Correcção importante — o implementador de h31.a foi encontrado**
+- A auditoria anterior não tinha localizado o provider concreto. Esta extracção encontrou `cb1.v1.a`, classe interna de `cb1.v1`, que implementa `h31.a`.
+- `cb1.v1.a()` cria essa implementação e chama explicitamente `h31.b.a(provider)`. Portanto, o mecanismo de instalação do provider não é hipotético: existe um método concreto de registo.
+- Os métodos do provider não mantêm um mapa autónomo de dispositivos. Delegam a consulta em `TPStreamConnectionManager.a(deviceId)` e, a partir do `TPMediaDevice` devolvido, expõem capacidades e dados de partilha, incluindo suporte de stream secundário, disponibilidade P2P, credenciais de partilha e suporte de pré-ligação relay para câmaras de bateria.
+- Isto fecha a identidade da implementação e a forma de registo, mas não fecha ainda quem chama `cb1.v1.a()`, em que fase do ciclo de vida o faz, nem como `TPStreamConnectionManager` recebe os dispositivos e contextos para a MC210. A pesquisa dirigida não encontrou um callsite inequívoco do método de instalação. Não concluir que o provider esteja disponível numa app independente.
+
+**MediaDeviceAPI — dependência circular/ordem de inicialização**
+- `MediaDeviceAPI.realRefreshDeviceList(...)` verifica primeiro `h31.b.f159604a`; se não estiver instalado, devolve `false` sem actualizar a lista.
+- Quando existe provider, converte cada `MediaDevice` recebido em `TPMediaDevice`, obtém `MediaDeviceListRepository` do contentor cloud e chama `refreshDeviceList`; este delega em `TPMediaManager.refreshDeviceList`.
+- O provider encontrado, por sua vez, resolve dispositivos através de `TPStreamConnectionManager`. A relação entre os dois gestores exige rastrear a inicialização e a sincronização: não é seguro assumir que chamar `MediaDeviceAPI.loadDeviceIntoSDK()` isoladamente inicializa o provider ou popula todos os contextos.
+- A conversão `MediaDevice → TPMediaDevice` copia propriedades e capacidades fornecidas pelo objecto de origem; não cria por si só a identidade Thing, a autenticação nem a ligação pré-estabelecida.
+
+**Impacto para a MC210**
+- Ficou identificado um caminho oficial de acesso a `TPMediaDevice`: `h31.c` → provider `cb1.v1.a` → `TPStreamConnectionManager`.
+- Continua por provar que o fluxo de inicialização `cb1.v1.a()` é executado para a conta/câmara MERCUSYS, que o gestor de streams é povoado com a MC210 e que os dados de ligação necessários estão disponíveis fora da aplicação oficial.
+- Os métodos encontrados expõem capacidades genéricas de dispositivos já registados. Não constituem uma API pública de descoberta nem permitem construir um dispositivo válido a partir do catálogo AccountV2.
+- A cadeia de exportação SD continua dependente de `TPMediaDevice`, `WifiCameraParam`, gestor de pré-conexão e sessão autenticada. Não fabricar nenhum destes objectos nem invocar os métodos privados por reflexão numa app independente.
+- A conclusão anterior é refinada: existe implementador e método de registo concretos; a lacuna desloca-se para o callsite/ciclo de vida de registo e para a população de `TPStreamConnectionManager` com dados oficiais da MC210.
+
+**Próxima acção**
+1. Seguir `cb1.v1.a()` para determinar os seus callsites de inicialização, incluindo chamadas indirectas por inicializadores, módulos e tarefas de arranque; mapear a sequência de povoamento de `TPStreamConnectionManager`.
+2. Identificar os métodos públicos/SDK de `TPStreamConnectionManager` e a origem do `MediaDevice` específico MERCUSYS, sem extrapolar dos caminhos Tapo.
+3. Verificar se existe distribuição/licença oficial dos módulos de media e do runtime necessário. Em paralelo, preparar contacto técnico formal à MERCUSYS/TP-Link para SDK/partner API de exportação SD em segundo plano.
+4. Preservar integralmente o fallback 0.11.11 e os dois testes end-to-end confirmados. Não alterar APK, Gradle, Manifest ou versão nesta etapa.
+
+**Estado**
+- Provider `h31.a`: implementador e método de registo identificados; callsite e ciclo de vida ainda não identificados.
+- População de `TPStreamConnectionManager` para MC210: não demonstrada.
+- Integração directa SD: NÃO IMPLEMENTADA e NÃO TESTADA.
+- Fallback Accessibility 0.11.11: preservado; dois testes reais bem-sucedidos anteriormente confirmados pelo utilizador.
+- Este ficheiro continua a ser o único documento-mestre de retoma.
