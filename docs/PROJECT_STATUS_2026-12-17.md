@@ -505,3 +505,6 @@
 - Nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; nenhuma APK nova. A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
 - O fallback 0.11.11 permanece intacto e com os dois testes reais de exportação anteriormente confirmados pelo utilizador.
 - Este documento continua a ser o único documento-mestre de retoma; não foi criado relatório autónomo.
+
+
+- Actualização de execução: commit do workflow `f8ccd5e5a6262da5c6301d422e9b4c67ee2e867a` desencadeou Run `51165498634`, job `158021566450`. No último poll, checkout concluído e verificação/extracção do APKM em curso; JADX e extracção dirigida ainda pendentes. Não há artefacto nem resultado técnico adicional até ao momento.
