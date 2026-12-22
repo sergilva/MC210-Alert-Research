@@ -344,3 +344,31 @@
 - O bloqueio principal deixou de ser descobrir o motor de exportação: é obter legal e tecnicamente o runtime cloud oficial e o contexto de conta/dispositivo completo numa app independente.
 - A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA no Pixel. Não declarar sucesso.
 - Documento-mestre único actualizado; não criar novo relatório autónomo.
+
+
+### 13.45.19 — seguimento do provider de conta e ponte de login (22-12-2026)
+
+**Execução**
+- Workflow: `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml`.
+- Commit auditado: `ba03255e87b9c6f8dc6a35f8ece5624ab83c2336`.
+- Run `51157785984`, job `157994777105`: completed/success; todos os passos, incluindo JADX e upload, concluídos.
+- Artefacto `mc210-sd-thing-runtime-auth-wiring-audit`, ID `17589887845`, ZIP SHA-256 `52b742565fb0254ecbdab6ced52434e281719f9d0db42326291fb8eac6b5b63e`.
+- Relatório `thing-runtime-auth-wiring-audit.txt`, 41 174 414 bytes / 606 533 linhas. Descarregado e inspeccionado. Análise estática JADX; sem execução do SDK ou teste no Pixel.
+
+**Resultado**
+- A classe `b81.a` (`TPAppCloudContext`) declara `InterfaceC0047a`, cujo contrato fornece: versão/identificador curto de app, `lt.a` (parâmetros cloud), `TCAccountBean`, tipo de subscrição de mensagens, componentes e lista de serviços.
+- `b81.a.l(provider)` regista essa implementação. Se já existir `TCAccountBean` persistido no armazenamento privado oficial, cria/obtém o contexto autenticado; caso contrário cria contexto base sem conta e um contexto de teste a partir do provider.
+- A auditoria complementar procurou implementações explícitas da interface, chamadas de registo e construções de `TCAccountBean`. **Não encontrou, no conjunto de fontes extraído, uma implementação concreta inequívoca nem um callsite de registo que permita reconstruir o provider.** A ausência no relatório não prova que o provider não exista: pode ser injectado por módulo/split, gerado por mecanismo de DI, ou não ter sido capturado pela pesquisa estática.
+- O método `b81.a.l()` não é, por si só, uma API pública de login. É um ponto interno de instalação de configuração/conta; não há prova de que uma app externa possa chamar ou implementar este contrato de forma suportada.
+- Portanto, a auditoria não encontrou ponte suportada de AccountV2 para `TCAccountBean`, nem demonstrou que o token cifrado validado na MC210 Alert possa alimentar o cliente Thing API.
+
+**Decisão**
+- Não construir manualmente um `TCAccountBean` a partir do token AccountV2, nem tentar reproduzir o provider privado ou os seus parâmetros. Isso não asseguraria identidade cloud, endpoints, refresh, serviços e autenticação coerentes.
+- O caminho tecnicamente defensável passa agora por obter confirmação documental/contratual de um SDK Android distribuível ou uma API de integração da TP-Link/MERCUSYS. Em alternativa, solicitar ao fornecedor um módulo/licença que permita integrar o runtime de câmaras e exportação SD.
+- Se o fornecedor não disponibilizar uma interface adequada, a integração directa numa aplicação independente fica sem base suportada; nesse caso manter o fallback Accessibility com a limitação explícita de depender da UI e do estado de desbloqueio.
+
+**Estado**
+- Nenhuma alteração à aplicação, Gradle, Manifest, serviços, versão, fallback ou APK.
+- Nenhuma operação cloud mutável e nenhum teste no Pixel.
+- Exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
+- Documento-mestre actualizado; esta é a fonte única de retoma.
