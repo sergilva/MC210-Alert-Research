@@ -642,3 +642,48 @@
 - Manifest base identificado: package `com.mercusys.halo`; Application `com.tplink.mercusys.component.core.lifecycle.AppContext`; inclui AndroidX Startup, Firebase providers e serviços de arranque da app. A análise inicial de lifecycle não seguiu a hierarquia indirecta de `AppContext`; a auditoria foi ampliada para incluir explicitamente a Application e todos os splits.
 - Segunda auditoria global corrigida: Run `51083286260` (extracção de todos os APKs/splits), em execução no momento desta actualização. A versão mais recente do workflow também inclui `AppContext`, `AppStartUpTaskExecutor`, AndroidX AppInitializer e classes DI.
 - Commit documental desta actualização: a seguir ao resultado da auditoria all-splits. Nenhum código de motor foi ainda incorporado; não existe APK de integração directa.
+
+
+### 13.45.2 — arranque global e preparação do runtime IoT: auditorias all-splits concluídas (22-12-2026)
+
+#### Execuções
+- Run `51083286260`, commit `8221ddb869d8cea6524b71359ea1210a121543a3`: completed / success; job `157733742147`.
+- Artefacto `17555709396`, `mc210-sd-global-runtime-init-audit`; SHA-256 ZIP `6a5e079fcddb7d12746aeb2b5cae5fecd8e9f8dc016b7b11387b52b533e6710a`.
+- Run `51083423769`, commit `73373ed98fde801e25f253d46969837b93a33f1b`: completed / success; job `157734219773`.
+- Artefacto `17558051155`, `mc210-sd-global-runtime-init-audit`; SHA-256 ZIP `aad27bff51fa51c4a2810d6cf705910f40d8eea16919391e5ba358c62a2df075`.
+- A segunda execução extraiu 33 APKs e 17 DEX do APKM; encontrou 9/9 classes-alvo desta auditoria, 423 métodos nessas classes e 1 309 métodos chamadores/callsites relevantes. A análise é estática: não executou o runtime nem contactou a câmara.
+
+#### Inicialização Android e contentor de dependências
+- O Manifest confirma `com.tplink.mercusys.component.core.lifecycle.AppContext` como Application. `attachBaseContext()` chama MultiDex e inicialização de ambiente; `onCreate()` chama a inicialização de serviços/base, estabelece a instância global e executa `AppContext.l()`.
+- `AppContext.l()` prepara serviços e estado global, inicializa preferências e componentes, configura URLs/serviços e chama `vq1/a$a.l(Application)`. O método `AppContext.i()` consulta a conta actual no contentor e, se existir conta válida, obtém `MeshNetworkManager` do contentor para executar a sincronização associada.
+- O inicializador `com.tplink.libbaseui.base.core.AppContext$CloudEnvironmentInitTask.run()` constrói a configuração cloud, configura o ambiente de serviços IoT, chama `fx0/a.o(...)` para inicializar o contentor global e, em seguida, resolve `TPIoTClientManager` através de `fx0/a.h()` + `qt/f.a(...)`. Este é o ponto de bootstrap DI confirmado para o gestor IoT.
+- `AppStartUpTaskExecutor` é um `AppJobIntentService`: `j(Context)` agenda o serviço e `h(Intent)` obtém a lista de tarefas de `AppStartUpTaskRegistry.b(Context)` e executa-as num executor. A análise ainda não estabeleceu que tarefa concreta deste registry carrega a MC210, nem que este serviço seja o único caminho de inicialização do gestor IoT. Não o confundir com o bootstrap DI acima.
+- AndroidX Startup `InitializationProvider` chama `AppInitializer.discoverAndInitialize()`; a presença do provider não prova que, isoladamente, inicialize o runtime SD completo.
+
+#### Como o mapa de dispositivos é preparado
+- `TPIoTClientManager` é criado pelo contentor com mapas internos vazios. O construtor instancia os mapas e os repositórios; não carrega por si uma câmara.
+- `TPIoTClientManager.w4()` restaura cache local da conta e reconstrói dispositivos internos, incluindo `ALCameraDevice`, colocando-os no mapa de dispositivos e criando contextos. Este caminho exige a conta cloud/contexto oficial e os dados de cache próprios do SDK.
+- `TPIoTClientManager.W2(...)` verifica o utilizador cloud, chama `w4()`, percorre o mapa de dispositivos restaurados e chama `T4(device)` para preparar contextos. Marca depois o estado de lista preparada.
+- `TPIoTClientManager.F4()` percorre os dispositivos do mapa, converte câmaras elegíveis através de `w1(ALCameraDevice)` e chama `MediaDeviceAPI.loadDeviceIntoSDK()`; também actualiza listas/capacidades auxiliares. `l4()` executa a carga de dispositivos de media a partir do mapa já existente. Estes métodos não criam a lista inicial de câmaras do nada.
+- `TPIoTClientManager.d4(...)`/ `f4(...)` formam parte do caminho de refresh da lista cloud por tipos de dispositivo. O método `X3(...)` constrói opções de refresh que incluem os enums de câmaras MERCUSYS e Tapo; portanto, o SDK tem um caminho genérico para sincronizar tipos MERCUSYS, mas isso não prova que o nosso DTO AccountV2 seja suficiente para o alimentar.
+- O callback `vq1/a$a.n(discoverDevicesMap)` chama `TPIoTClientManager.V3(discoverDevicesMap)`, identificado como caminho de descoberta/login local TDP. É uma via adicional de descoberta, não um substituto demonstrado para a sincronização cloud da câmara MC210.
+- `w1(ALCameraDevice)` transporta para `MediaDevice` os campos reais do dispositivo e as capacidades de `CameraComponent`; `MediaDeviceAPI.createTpMediaDevice()` converte-os para o objecto usado pelo selector do motor SD. Não construir versões sintéticas destes objectos.
+
+#### Consequência para a integração sem Activity
+- O bootstrap DI e as classes de transporte, broker, demux e MediaMuxer não mostram dependência directa de Activity no grafo focado. Isso mantém viável, em princípio, um serviço de exportação sem UI.
+- Porém, o runtime necessário não é apenas `TPIoTClientManager.T1(deviceId)`: requer contentor cloud correctamente configurado, conta/contexto, dados de dispositivo carregados, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `MediaDeviceAPI` e registo global consumido pela factory SD.
+- A conta autenticada e o catálogo REST AccountV2 já validados pela MC210 Alert não fornecem por si só o conjunto completo de objectos/capacidades. O runtime oficial tem de obter esses dados por uma via compatível e validada.
+- Não se deve copiar o bootstrap completo da MERCUSYS nem arrancar serviços indiscriminadamente. O próximo passo é isolar a menor sequência suportada de inicialização e sincronização, avaliar dependências/licença e confirmar quais os componentes que podem ser reutilizados sem importar a Application inteira.
+
+#### Correcção de estado da secção 13.45.1
+- À data desta actualização, Run `51083286260` já terminou com sucesso; deixou de estar em execução.
+- A versão mais completa que inclui explicitamente `AppContext`, `AppStartUpTaskExecutor`, AndroidX Startup e análise all-splits é Run `51083423769`, commit `73373ed98fde801e25f253d46969837b93a33f1b`. O Run `51083286260` corresponde à versão all-splits anterior, commit `8221ddb869d8cea6524b71359ea1210a121543a3`.
+
+#### Próxima auditoria dirigida
+1. Seguir os callsites de `vq1/a$a.l(Application)`, o ciclo de vida de `TPHomeLoadingManager.D(...)` e o método `TPIoTClientManager.W2(...)`, identificando quem chama a preparação inicial da lista.
+2. Extrair os implementadores concretos das tarefas `AppStartUpTaskRegistry` e verificar se algum inicia o runtime de câmara, sem assumir que o JobIntentService é necessário.
+3. Seguir `d4/f4` até à resposta cloud e à construção de `ALCameraDevice`, isolando a fonte de dados e a transformação específica MERCUSYS.
+4. Só depois preparar uma PoC de runtime em processo próprio, com verificação explícita de conta, device context, MediaDevice e selector; ainda sem invocar a transferência SD.
+5. Preservar a 0.11.11/0.11.12 como baseline funcional da ponte UI e observação de MP4; nenhuma alteração de exportação UI deve ser feita nesta fase.
+
+**Estado:** bootstrap DI global identificado e fluxo de preparação de dispositivos parcialmente mapeado. A sequência mínima, suportada e autónoma para carregar a MC210 ainda não está fechada. Não existe implementação `MercusysSdExportEngine`, APK de integração directa ou prova de exportação SD com a Activity MERCUSYS ausente.
