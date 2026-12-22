@@ -72,3 +72,5 @@
 - Em paralelo, seguir o caminho real de preenchimento de CameraBasicInfo/CameraComponent para ALCameraDevice(ThingDevice), sem fabricar modelos ou capacidades.
 - Continuar a manter este PROJECT_STATUS como único documento-mestre. Não criar relatórios autónomos.
 - Sem alterações ao motor SD, sem APK nova e sem teste runtime/Pixel nesta etapa.
+
+- Actualização de estado (22-12-2026 18:20 UTC): run 51135320544/job 157916543709 passou a in_progress; checkout concluído, verificação/extracção do APKM em execução. Ainda sem artefacto.
