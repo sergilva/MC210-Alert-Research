@@ -100,3 +100,34 @@
 - A próxima etapa, após JADX, é mapear o DTO de resposta até ThingDevice/CameraBasicInfo/CameraComponent e o runtime de câmara. Se JADX não expuser annotations, extrair encoded annotations directamente dos DEX com baksmali/smali.
 - Documento-mestre único actualizado; sem novo relatório autónomo.
 - Sem alteração ao motor SD, sem APK nova e sem teste runtime/Pixel.
+
+
+### 13.45.12 — auditoria JADX: contrato HTTP de ThingApi confirmado (22-12-2026)
+
+**Execução e artefacto**
+- Workflow: `.github/workflows/mc210-sd-thingapi-jadx-audit.yml`.
+- Commit do workflow: `4e2de1f59c8f18548d2d463ffb7597aa3c28965e`.
+- Run `51138985856`, job `157929321299`: completed/success; todos os passos, incluindo descompilação JADX e upload, concluídos.
+- Artefacto `mc210-sd-thingapi-jadx-audit`, ID `17579828985`, ZIP SHA-256 `fbecbcedd63e9bdb186e5d8a0c4545aa060e064a92abc20c83da93b14fa22462`.
+- O artefacto contém `thingapi-focused.txt` (fontes JADX e pesquisa dirigida). Análise estática; não foram feitos pedidos à cloud nem execução runtime.
+- O artefacto foi descarregado e inspeccionado localmente; o resultado abaixo deriva do ficheiro descompilado, não de uma chamada real ao endpoint.
+
+**Contrato Retrofit agora confirmado**
+- `ThingApi.getThingList(...)`: `@GET("{url}/v2/things")`; parâmetros `url` (Path encoded), `page`, `pageSize`, `deviceTypes`, `includePcDevice`, `includeKasaShareDevices`, `includeMatterDevice` (Query); resposta `PageListResult<ThingInfo>`.
+- `ThingApi.getThingComponent(url, thingName)`: `@GET("{url}/v1/things/{thingName}/components")`; `url` e `thingName` são Path; resposta `ThingComponentResult`.
+- `ThingApi.getThingDetail(url, thingName)`: `@GET("{url}/v1/things/{thingName}/details")`; `url` e `thingName` são Path; resposta `ThingDetail`.
+- A resposta de `getThingList` é uma lista paginada de `ThingInfo`; não há evidência nesta extracção de que o DTO ThingInfo contenha directamente `CameraBasicInfo` ou `CameraComponent`.
+- A interface separa explicitamente metadados/lista de dispositivo dos pedidos de componentes e detalhes. Isto aponta para uma sequência potencial de população mais rica: listar ThingInfo, obter componentes/detalhes quando necessário, converter para ThingDevice e só depois materializar ALCameraDevice/contexto. A sequência concreta de chamadas e o mapeamento de componentes ainda não estão demonstrados.
+- A enumeração de nomes de ficheiros no artefacto anterior não incluía o conteúdo integral de todos os DTOs; por isso, não concluir ainda que ThingComponentResult/ThingDetail contêm CameraComponent, nem que basta chamar estes endpoints para construir o contexto de câmara.
+
+**Impacto na viabilidade**
+- A via Thing cloud tem uma superfície HTTP identificável e é mais promissora do que depender da cache privada da aplicação oficial, que continua inacessível a uma app independente por isolamento UID.
+- Porém, reproduzir manualmente três GETs não é equivalente a executar o pipeline oficial: continuam por apurar URL/região apropriada, autenticação/interceptors, paginação/filtros usados pelo refresh, DTOs específicos MERCUSYS, conversão ThingInfo→ThingDevice, enriquecimento por componentes/detalhes, capacidades e registo global requerido pela factory SD.
+- Não enviar ainda pedidos de teste à API Thing nem assumir que a conta tem permissões/capacidades necessárias. A autenticação AccountV2 validada não prova por si só que o token/contexto ThingApi está correctamente preparado.
+
+**Próxima auditoria focada**
+- Criar uma auditoria JADX de conteúdo integral para `ThingInfo`, `ThingDevice`, `ThingComponentResult`, `ThingComponent`, `ThingDetail`, `CameraBasicInfo` e `CameraComponent`, incluindo getters/setters e campos serializados.
+- Procurar callsites concretos de `getThingComponent` e `getThingDetail` em `ThingCloudRepository`/repositórios de câmara, e seguir a transformação para `CameraBasicInfo` e `ALCameraDevice`.
+- Identificar se o refresh de câmaras MERCUSYS usa estes endpoints ou uma rota específica/serviço de enriquecimento; não inferir a partir da existência das interfaces.
+- Só depois decidir se é possível implementar um adaptador Thing cloud suportado e um PoC do motor SD sem importar a Application inteira.
+- Sem alterações ao código da app, sem APK nova, sem execução do motor SD e sem teste Pixel nesta etapa. O fallback Accessibility 0.11.11 mantém-se comprovado, mas não é promovido a arquitectura final.
