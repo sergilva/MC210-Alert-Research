@@ -372,3 +372,31 @@
 - Nenhuma operação cloud mutável e nenhum teste no Pixel.
 - Exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
 - Documento-mestre actualizado; esta é a fonte única de retoma.
+
+
+### 13.45.20 — avaliação de interfaces públicas e alternativas locais (22-12-2026)
+
+**Documentação oficial MERCUSYS consultada**
+- A página oficial da MC210 confirma armazenamento local microSD até 512 GB e suporte RTSP/ONVIF. Isto é compatibilidade de streaming/rede; não equivale a uma API de exportação de gravações SD.
+- A FAQ oficial de download de gravações descreve o percurso para eventos SD: telefone ligado à mesma rede Wi-Fi da câmara, Playback → secção SD → seleccionar evento → Download. O artigo ressalva que a disponibilidade varia por modelo, hardware e firmware.
+- A FAQ oficial RTSP/ONVIF MERCUSYS descreve câmaras wired compatíveis com RTSP e ONVIF Profile S para NVR/NAS/cliente de terceiros. Profile S cobre streaming; não demonstra acesso a arquivo de gravações SD.
+- Não foi encontrada documentação pública oficial que declare a MC210 compatível com ONVIF Profile G (retrieval de gravações armazenadas), nem uma API pública MERCUSYS para listar e descarregar eventos microSD.
+- A página TP-Link VIGI OpenAPI documenta operações de download de gravações, mas é uma interface específica de câmaras VIGI com OpenAPI habilitada. Não é compatível por inferência com a MC210 e não deve ser usada como base para implementar o cliente MC210.
+- A pesquisa pública não localizou um SDK Android redistribuível para o runtime de câmaras MERCUSYS/MC210. Isto é uma ausência de evidência pública encontrada, não prova de que não exista programa SDK privado/partner.
+
+**Implicação para a arquitectura**
+- RTSP/ONVIF Profile S pode, em princípio, fornecer o stream de vídeo em directo a clientes terceiros, mas não satisfaz o requisito de exportar o evento histórico original guardado no microSD.
+- O caminho oficial de download SD documentado pela MERCUSYS depende da app e da rede local. Isto reforça a hipótese de que a exportação SD pode usar o transporte local/P2P e não o serviço CloudVideo; contudo, a FAQ não publica o protocolo nem uma API.
+- A próxima via técnica de investigação, se não houver SDK licenciado, é isolar o protocolo local de playback/download usado pelo motor SD, distinguindo autenticação local, descoberta/ligação, comando GetDownload, transporte e demux. Qualquer implementação deve respeitar autenticação e autorização do dispositivo, sem contornar mecanismos de segurança.
+- Não substituir o motor SD por gravação RTSP do live view: isso não recupera o intervalo histórico exacto e pode perder partes do evento.
+
+**Fontes oficiais**
+- MERCUSYS MC210: especificações e compatibilidade RTSP/ONVIF — https://www.mercusys.com/pt/product/smart-camera/mc210/
+- MERCUSYS FAQ 1180: exportação de vídeos, incluindo eventos SD na mesma rede Wi-Fi — https://www.mercusys.com/sg/faq-1180/
+- MERCUSYS FAQ 1168: RTSP e ONVIF Profile S — https://www.mercusys.com/id/faq-1168/
+- TP-Link VIGI OpenAPI (produto distinto, não aplicável à MC210 sem confirmação do fornecedor) — https://www.tp-link.com/us/support/faq/5198/
+
+**Estado**
+- A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
+- O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.
