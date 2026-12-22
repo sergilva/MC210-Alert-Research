@@ -1,4 +1,4 @@
-name: MC210 native SD export engine integration audit
+name: MC210 native SD export engine focused dependency audit
 
 on:
   push:
@@ -6,7 +6,6 @@ on:
       - feature/mercusys-native-cloud-auth-0.11.0
     paths:
       - ".github/workflows/mc210-sd-engine-integration-audit.yml"
-      - "docs/PROJECT_STATUS_2026-12-17.md"
       - "com.mercusys.halo.apkm"
   workflow_dispatch:
 
@@ -21,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - name: Verify official APKM and extract DEX/native libraries
+      - name: Verify APKM and extract DEX
         run: |
           set -euo pipefail
           echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
@@ -30,22 +29,20 @@ jobs:
           import zipfile
           from pathlib import Path
           with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
-              bad=z.testzip()
-              if bad: raise SystemExit("Corrupt APKM member: "+bad)
+              if z.testzip(): raise SystemExit("Corrupt APKM")
               base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
               Path("work/base.apk").write_bytes(z.read(base))
           with zipfile.ZipFile("work/base.apk") as z:
               for n in z.namelist():
                   if n.startswith("classes") and n.endswith(".dex"):
                       Path("work",Path(n).name).write_bytes(z.read(n))
-                  if n.startswith("lib/") and n.endswith(".so"):
-                      p=Path("output/native-libraries.txt")
-                      p.open("a").write(n+"\n")
-          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+                  elif n.startswith("lib/") and n.endswith(".so"):
+                      with open("output/native-libraries.txt","a") as f: f.write(n+"\n")
+          print("DEX count:",len(list(Path("work").glob("classes*.dex"))))
           PY
       - name: Install pinned DEX parser
         run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
-      - name: Trace native SD export engine dependency surface
+      - name: Build focused SD engine call graph and reverse callers
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -55,70 +52,66 @@ jobs:
           targets=[
             "Lwn/s;","Lpc1/g0;","Lpc1/j;","Lpc1/f0;","Lpc1/i0;","Lpc1/a;","Lpc1/h0;","Lpc1/j0;",
             "Lnc1/b;","Loc1/a;","Lcb1/t1;","Lk41/i0;","Lrc1/b;","Leb1/a;","Lwc1/b;","Lzc1/e;",
-            "Lt71/a;","Liy0/a;","Liy0/b;","Lad1/b;","Lcom/tplink/libtpmediaother/database/model/SnapshotBean;",
-            "Lcom/tplink/libtpmediaother/database/model/VideoInfo;"
+            "Lt71/a;","Liy0/a;","Liy0/b;","Lad1/b;"
           ]
-          defs={}; methods=[]; all_refs={}
+          classes={}; all_methods=[]
+          invoke_re=re.compile(r"(L[^;]+;->[^s]+)")
           for p in sorted(Path("work").glob("classes*.dex")):
             d=DEX(p.read_bytes())
             for c in d.get_classes():
-              name=c.get_name()
-              defs[name]={"dex":p.name,"super":c.get_superclassname(),"interfaces":list(c.get_interfaces()),"methods":[]}
+              cn=c.get_name()
+              fields=[]
+              for f in c.get_fields():
+                fields.append({"name":f.get_name(),"type":f.get_descriptor(),"access":f.get_access_flags_string()})
+              methods=[]
               for m in c.get_methods():
+                refs=[]
                 code=m.get_code()
-                item={"name":m.get_name(),"descriptor":m.get_descriptor(),"access":m.get_access_flags_string(),
-                      "native":bool(m.get_access_flags() & 0x100),"refs":[],"invokes":[]}
                 if code:
                   for ins in code.get_bc().get_instructions():
-                    out=ins.get_output()
-                    for typ in re.findall(r"L[^;]+;",out):
-                      item["refs"].append(typ)
                     if ins.get_name().startswith("invoke-"):
-                      item["invokes"].append(out[:500])
-                defs[name]["methods"].append(item)
-                methods.append((name,item))
-          for name,c in defs.items():
-            refs=set(c.get("interfaces") or [])
-            if c.get("super"): refs.add(c["super"])
-            for m in c["methods"]: refs.update(m["refs"])
-            all_refs[name]=refs
-          closure=set(); frontier=[x for x in targets if x in defs]
-          while frontier:
-            current=frontier.pop()
-            if current in closure: continue
-            closure.add(current)
-            for ref in all_refs.get(current,()):
-              if ref in defs and ref not in closure: frontier.append(ref)
-          result={
-            "targets":targets,
-            "target_classes_found":[x for x in targets if x in defs],
-            "target_classes_missing":[x for x in targets if x not in defs],
-            "transitive_defined_class_closure_count":len(closure),
-            "transitive_defined_class_closure":sorted(closure),
-            "classes":{x:defs[x] for x in sorted(closure)},
-            "native_methods":[{"class":cn,**m} for cn,m in methods if m["native"] and (cn in closure or cn in targets)],
-            "external_references":sorted({r for cn in closure for r in all_refs.get(cn,()) if r not in defs}),
-          }
-          Path("output/sd-engine-dependency-closure.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
-          lines=["MC210 NATIVE SD EXPORT ENGINE — DEPENDENCY AUDIT",
-                 "Target classes found: "+str(len(result["target_classes_found"]))+"/"+str(len(targets)),
-                 "Transitive defined class closure: "+str(len(closure)),
-                 "Native methods in closure: "+str(len(result["native_methods"])),"",
-                 "TARGETS FOUND:"]+result["target_classes_found"]+["","TARGETS MISSING:"]+result["target_classes_missing"]+["","TRANSITIVE CLASS CLOSURE:"]
-          for cn in sorted(closure):
-            c=defs[cn]; lines.append("\n### "+cn+" ["+c["dex"]+"]")
-            lines.append("super="+str(c["super"])+" interfaces="+str(c["interfaces"]))
+                      refs.extend(invoke_re.findall(ins.get_output()))
+                item={"name":m.get_name(),"descriptor":m.get_descriptor(),"access":m.get_access_flags_string(),
+                      "native":bool(m.get_access_flags() & 0x100),"invokes":sorted(set(refs))}
+                methods.append(item)
+                all_methods.append((cn,item))
+              classes[cn]={"dex":p.name,"super":c.get_superclassname(),"interfaces":list(c.get_interfaces()),
+                           "fields":fields,"methods":methods}
+          found=[t for t in targets if t in classes]
+          reverse={t:[] for t in targets}
+          for cn,m in all_methods:
+            for t in targets:
+              if any(x.startswith(t+"->") for x in m["invokes"]):
+                reverse[t].append({"caller":cn,"method":m["name"]+m["descriptor"]})
+          target_report={}
+          for t in found:
+            c=classes[t]
+            target_report[t]={**c,"methods":[m for m in c["methods"] if m["invokes"] or m["native"]]}
+          native=[{"class":cn,"method":m["name"]+m["descriptor"]} for cn,m in all_methods if m["native"] and cn in found]
+          external=sorted({x.split("->",1)[0] for t in found for m in classes[t]["methods"] for x in m["invokes"] if x.split("->",1)[0] not in classes})
+          result={"target_count":len(targets),"found_count":len(found),"missing":sorted(set(targets)-set(found)),
+                  "targets":target_report,"reverse_callers":reverse,"native_methods_on_targets":native,
+                  "external_classes_called_directly_by_targets":external,
+                  "defined_class_count":len(classes)}
+          Path("output/sd-engine-focused-call-graph.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+          lines=[f"Targets found: {len(found)}/{len(targets)}",f"APK defined classes: {len(classes)}",
+                 f"Native methods on target classes: {len(native)}",""]
+          for t in found:
+            c=classes[t]; lines += [f"## {t} ({c['dex']})",f"super={c['super']} interfaces={c['interfaces']}"]
+            lines += ["FIELDS:"]+[f"  {x['name']}: {x['type']} [{x['access']}]" for x in c["fields"]]
+            lines += ["METHODS:"]
             for m in c["methods"]:
               if m["invokes"] or m["native"]:
-                lines.append("  "+m["name"]+m["descriptor"]+(" [NATIVE]" if m["native"] else ""))
-                lines.extend("    "+x for x in m["invokes"])
-          lines += ["","EXTERNAL TYPE REFERENCES:"]+result["external_references"]
-          Path("output/sd-engine-dependency-closure.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
-          print("\n".join(lines[:2500]))
+                lines.append(f"  {m['name']}{m['descriptor']}"+(" [NATIVE]" if m["native"] else ""))
+                lines += ["    "+x for x in m["invokes"]]
+            lines += ["REVERSE CALLERS:"]+[f"  {x['caller']}->{x['method']}" for x in reverse[t]]+[""]
+          lines += ["DIRECT EXTERNAL CLASSES:"]+external
+          Path("output/sd-engine-focused-call-graph.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:2200]))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: mc210-native-sd-engine-integration-audit
+          name: mc210-native-sd-engine-focused-audit
           path: output/
           if-no-files-found: error
           retention-days: 30
