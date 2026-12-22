@@ -544,3 +544,59 @@
 - O workflow foi corrigido no commit `05296a3435034b0c943f1e1c4752c99420838c3d` para produzir um grafo focado de chamadas directas, referências inversas/callers, campos, métodos nativos e classes externas chamadas pelas classes-alvo.
 - Nova execução: Run `51075510522`, em curso no momento da actualização. O relatório anterior permanece diagnóstico preliminar e não é base suficiente para seleccionar classes a incorporar.
 - Não foram adicionadas dependências do SDK à aplicação nem criada uma implementação de exportação que não esteja sustentada pela análise. A próxima decisão depende do relatório focado.
+
+
+
+## 13.44 — grafo de chamadas refinado e classificação de componentes sem Activity (22-12-2026)
+
+### Resultado da auditoria
+- Workflow: `.github/workflows/mc210-sd-engine-integration-audit.yml`.
+- Run `51075510522`, commit de origem `05296a3435034b0c943f1e1c4752c99420838c3d`: completed / success.
+- Job `157706788314`: verificação do APKM, extracção dos DEX, instalação do parser DEX, construção do grafo focado e upload do relatório concluídos com sucesso.
+- Artefacto `17554252558`, `mc210-native-sd-engine-focused-audit`, ZIP SHA-256 `4dffd82258ed2f3d808aa6daec3b319c373dda00843634a24adc725fea1d68da`.
+- Relatório contém `sd-engine-focused-call-graph.json` e `sd-engine-focused-call-graph.txt`.
+- O grafo inclui 20 classes-alvo, todas encontradas (`20/20`), em APKM com 142 818 classes definidas. Não foram detectados métodos nativos nas 20 classes-alvo. Foram identificadas 55 classes directamente referenciadas fora do conjunto-alvo; «externas» significa externas às 20 classes-alvo, não necessariamente externas ao APK.
+- O relatório inclui chamadas directas, métodos/fields, referências inversas e callers. Não é uma closure completa de todas as dependências transitivas; não interpretar as 55 classes como lista final de dependências de build.
+
+### Grafo funcional confirmado
+1. Fachada/gestor de exportações: `Lwn/s`.
+2. Factory/selector: `Lpc1/g0.h(Lpc1/i0, Lpc1/a)`; consulta `Lh31/c.G(deviceId)` e escolhe `Lpc1/j` ou `Lpc1/f0`. Não forçar qualquer ramo.
+3. Workers SD: `Lpc1/j` e `Lpc1/f0`; ambos recebem `Lpc1/i0`, criam sink `Lwc1/b` e encaminham o fluxo para o broker.
+4. Broker/sessão: `Lnc1/b` gere sessões por câmara e executor; `Loc1/a` prepara e executa o pedido chamando `Lcb1/t1.t1(...)`.
+5. Pedido/protocolo: `Lcb1/t1` constrói o pedido GetDownload e gere comandos/respostas; `Lk41/i0` integra a preparação dos parâmetros e controlo do stream.
+6. Transporte: `Lrc1/b` executa a negociação e ligação; `Leb1/a` implementa socket TCP, leitura/escrita e protocolo HTTP.
+7. Media: `Lpc1/f0`/ `Lpc1/j` entregam dados ao sink `Lwc1/b`; este usa `Lzc1/e` para demux/processamento e `Lt71/a` para `MediaMuxer`.
+8. Resultado/publicação: `Liy0/a` e `Liy0/b` transportam estado/resultado; `Lwn/s.u()/E()` integra o resultado no gestor de downloads e publicação final.
+
+### Componentes que não exigem Activity por desenho
+- `Lpc1/i0`: DTO/parâmetros do pedido SD.
+- `Lpc1/a` e `Lpc1/h0`: contratos de callback/controlo usados pelo worker.
+- `Lpc1/g0`: factory e coordenação dos workers; não tem referência directa a Activity, mas consulta estado/capacidade global em `Lh31/c`.
+- `Lpc1/j` e `Lpc1/f0`: workers de transferência; não têm referência directa a Activity no grafo focado.
+- `Lnc1/b` e `Loc1/a`: broker e sessão assíncrona; não têm referência directa a Activity.
+- `Lrc1/b` e `Leb1/a`: negociação e transporte socket; não têm referência directa a Activity.
+- `Lwc1/b`, `Lzc1/e` e `Lt71/a`: pipeline de stream, demux e escrita MP4; não têm referência directa a Activity.
+- Estes componentes são candidatos a execução em serviço/worker de background. «Sem referência directa a Activity» não prova que sejam autónomos: ainda precisam de runtime, classes, estado, autenticação e dependências da plataforma oficial.
+
+### Componentes que não devem ser transplantados como ponto de entrada
+- `Lwn/s` é chamado por 19 classes distintas, incluindo `PlaybackClipPlayViewModel`, `PlayBackClipViewModel`, fragments de playback, Activities e gestores de downloads. Tem 51 referências inversas no grafo.
+- A fachada acede a `TPBaseDeviceContext`, `TPIoTClientManager`, repositórios de playback/câmara, GreenDAO/SnapshotBean, LiveData e utilitários globais; também gere estado e publicação da app. Embora não dependa necessariamente de Activity em cada método, depende fortemente do contexto inicializado pela aplicação oficial.
+- `Lcb1/t1` é um serviço central partilhado: 197 referências inversas, de 64 classes chamadoras. Não é um downloader isolado. Reutilizá-lo exige inicialização correcta do runtime IoT/stream, dependências e estado de sessão; não criar um singleton paralelo nem assumir que o construtor basta.
+- `Lk41/i0` também é amplamente partilhada (112 referências inversas, 33 classes chamadoras). Deve ser tratada como parte do protocolo/runtime comum, não como API autónoma.
+- `Liy0/a` contém callbacks de estado/erro e referências a Firebase/analytics; `Liy0/b` é resultado interno. Não os adoptar como contrato público da MC210 Alert. Definir DTOs/callbacks próprios e fazer um adaptador na fronteira.
+- A ausência de Activity nos workers não elimina dependências de `WifiCameraParam`, `TPMediaDevice`, `BaseConnection`, parâmetros de áudio/stream, DeviceClient e contexto IoT.
+
+### Decisão de reutilização
+- **Candidato a reutilização prioritária:** pipeline de recepção/demux/MP4 (`Lwc1/b` → `Lzc1/e` → `Lt71/a`), depois transporte (`Lrc1/b` → `Leb1/a`), por serem as camadas mais próximas de componentes técnicos e não mostrarem referências directas a Activity.
+- **Reutilização condicionada:** factory/workers/broker/sessão (`Lpc1/g0`, `Lpc1/j`, `Lpc1/f0`, `Lnc1/b`, `Loc1/a`). Dependem de `Lh31/c`, `Lcb1/t1`, configuração e contexto global.
+- **Não usar como API de entrada independente:** `Lwn/s`. Usar a análise da sua lógica de validação/publicação como referência e substituir a fachada por uma camada própria.
+- **Não instanciar directamente** `Lpc1/j` ou `Lpc1/f0`: a factory oficial `Lpc1/g0` selecciona o ramo a partir da capacidade real da câmara. O selector e os dados de runtime têm de ser preservados.
+- Nenhuma destas conclusões prova ainda que a MC210 possa exportar com a app oficial encerrada ou que o runtime seja redistribuível. A auditoria é estática e não prova comportamento de execução, compatibilidade binária, licenciamento ou sucesso de transferência.
+
+### Próximo passo técnico
+1. Auditar a inicialização do runtime que alimenta `Lh31/c`, `TPIoTClientManager`, `TPMediaDevice` e `BaseConnection`, identificando quais os componentes que podem ser inicializados legalmente e com segurança dentro da MC210 Alert.
+2. Seguir os callsites de `Lwn/s.h()` até à criação de `Lpc1/i0` e obtenção de `WifiCameraParam`, `deviceId`, channel, stream/audio config e intervalos; separar valores derivados de contexto oficial de valores persistidos pela nossa app.
+3. Verificar no APKM a origem e dependências transitivas de cada pacote, incluindo classes comuns, recursos, manifest, providers/services e bibliotecas nativas. O facto de as 20 classes-alvo não terem métodos nativos não exclui bibliotecas nativas em dependências.
+4. Criar uma interface própria `MercusysSdExportEngine` com DTO de pedido e callbacks próprios. Implementar primeiro adaptadores de runtime/selector e pipeline, sem Activity e sem ligar ainda a FCM.
+5. A primeira PoC deve aceitar um intervalo SD conhecido e produzir MP4 reproduzível em armazenamento privado; só depois implementar a publicação em `DCIM/Halo/` e ligar a fila persistente.
+6. Manter a versão 0.11.11 como fallback de regressão; não alterar a automatização de UI até a PoC directa passar testes end-to-end.
