@@ -325,3 +325,14 @@
 ### Estado
 - A regra de associação por intervalo está implementada no código-fonte, mas ainda não foi compilada nem testada no Pixel.
 - A 0.11.10 é uma candidata de automatização; não declarar exportação automática funcional até à validação end-to-end.
+
+
+### Resultado da build 0.11.10
+- GitHub Actions run `50950819880`, commit `8e121777b7e691708dced1dac9af4ba4eabeae59`: completed / success.
+- Job `157289462356`: todos os passos concluídos com sucesso, incluindo Build Debug APK e Build signed release APK.
+- Artefacto Release assinado: `17502447404`, nome `mc210-alert-release-signed`.
+- Artefacto Debug: `17501303767`.
+- APK Release descarregado e extraído no runtime: `/mnt/data/mc210-alert-0.11.10-release/app-release.apk`, 46 228 bytes.
+- SHA-256 APK Release: `7f3e578c114a65ab9d69013f28c440e30c1ec8d38052e930205886899dbfcde5`.
+- Run e artefactos confirmam a compilação assinada; ainda falta instalar e testar no Pixel.
+- Link local de entrega: `sandbox:/mnt/data/mc210-alert-0.11.10-release/app-release.apk`.
