@@ -1,0 +1,64 @@
+name: MC210 SD local transport and download runtime audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-local-transport-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Extract SD transport, connection and request graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=output/mc210-sd-local-transport-audit.txt
+          : > "$report"
+          echo "===== TARGET SD DOWNLOAD / TRANSPORT SOURCES =====" >> "$report"
+          find output -type f \( -name 'b.java' -o -name 'a.java' -o -name 'i0.java' -o -name 't1.java' -o -name 'f0.java' -o -name 'j.java' -o -name 'g0.java' -o -name 's.java' -o -name 'b.java' -o -name 'WifiCameraParam.java' -o -name 'BaseConnection.java' -o -name 'CameraRelayHelper.java' -o -name 'TPHttpStreamingClient.java' -o -name 'MediaStream.java' -o -name 'GetDownloadRequest.java' -o -name 'GetDownloadParams.java' -o -name 'StreamControlRequest.java' \) -print -exec sh -c 'cat "$1"' _ {} \; >> "$report"
+          echo "===== DOWNLOAD REQUEST AND SESSION CALLSITES =====" >> "$report"
+          grep -R -n -B 35 -A 55 -E 'GetDownloadRequest|GetDownloadParams|GetDownloadResponse|StatStreamType.DOWNLOAD_VIDEO|setDownloadPlayback|STREAM_TYPE_DOWNLOAD_VOD|STREAM_TYPE_DOWNLOAD' output --include='*.java' | head -n 120000 >> "$report" || true
+          echo "===== CONNECTION / AUTHENTICATION / SOCKET CALLSITES =====" >> "$report"
+          grep -R -n -B 30 -A 50 -E 'new Socket|Socket\(|BaseConnection|ConnectionType|Digest|Authorization|/stream|TPHttpStreamingClient|MediaStream' output --include='*.java' | head -n 120000 >> "$report" || true
+          echo "===== FACTORY / DEVICE CONTEXT DEPENDENCIES =====" >> "$report"
+          grep -R -n -B 30 -A 50 -E 'Lpc1/g0|Lpc1/j0|TPIoTClientManager.T1|WifiCameraParam|CameraComponent|getCameraComponent|GetDownload' output --include='*.java' | head -n 120000 >> "$report" || true
+          wc -l "$report"
+          sed -n '1,120000p' "$report"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-local-transport-audit
+          path: output/mc210-sd-local-transport-audit.txt
+          if-no-files-found: error
+          retention-days: 30
