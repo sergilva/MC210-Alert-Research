@@ -114,6 +114,77 @@ jobs:
           print("SUMMARY",json.dumps({"targets_found":len(classes),"target_methods":len(methods),
             "callsites":len(callsites),"lifecycle_methods":len(app_lifecycle)}))
           PY
+      - name: Trace SD device population and startup task implementations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets={"Lvq1/a$a;","Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/c;",
+            "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;",
+            "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;"}
+          needles=("TPHomeLoadingManager;->D","TPIoTClientManager;->W2","TPIoTClientManager;->F4",
+            "TPIoTClientManager;->d4","TPIoTClientManager;->f4","TPIoTClientManager;->w4",
+            "TPIoTClientManager;->V3","TPIoTClientManager;->T4","TPIoTClientManager;->X3",
+            "TPIoTClientManager;->L3","TPIoTClientManager;->U4","TPIoTClientManager;->w1",
+            "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
+            "AppStartUpTaskRegistry;->b","AppStartUpTaskExecutor;->j","CloudEnvironmentInitTask;->run")
+          classes={}; methods=[]; callsites=[]; implementers=[]; registry_refs=[]
+          for dp in sorted(Path("work").glob("split-*-classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: interfaces=list(c.get_interfaces())
+                  except Exception: interfaces=[]
+                  try: sup=c.get_superclassname()
+                  except Exception: sup=None
+                  if cn in targets:
+                      classes[cn]={"dex":dp.name,"super":sup,"interfaces":interfaces,
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]}
+                  if "Lcom/tplink/hellotp/service/appstartuptaskexecutor/c;" in interfaces:
+                      implementers.append({"dex":dp.name,"class":cn,"super":sup,"interfaces":interfaces})
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      if cn in targets: methods.append(item)
+                      refs=[x["out"] for x in ins if x["op"].startswith("invoke-")]
+                      hits=[n for n in needles if any(n in ref for ref in refs)]
+                      if hits:
+                          item["matched_needles"]=hits; callsites.append(item)
+                      if any("AppStartUpTaskRegistry;->b" in ref for ref in refs):
+                          registry_refs.append(item)
+          out=Path("output")
+          for name,data in [("device-population-classes.json",classes),
+            ("device-population-target-methods.json",methods),("device-population-callsites.json",callsites),
+            ("startup-task-implementers.json",implementers),("startup-registry-callers.json",registry_refs)]:
+              (out/name).write_text(json.dumps(data,indent=2),encoding="utf-8")
+          lines=["MC210 SD DEVICE POPULATION AUDIT","Static APK/DEX analysis only; no runtime invocation, login or network requests.",
+            f"Target classes found: {len(classes)}/{len(targets)}",f"Target methods: {len(methods)}",
+            f"Relevant callsites: {len(callsites)}",f"Startup task implementers: {len(implementers)}",
+            f"Registry callers: {len(registry_refs)}"]
+          for label,items in [("TARGET METHODS",methods),("CALLSITES",callsites),("STARTUP TASK IMPLEMENTERS",implementers)]:
+              lines += ["","=== "+label+" ==="]
+              for m in items:
+                  if "instructions" in m:
+                      lines.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                      if "matched_needles" in m: lines.append("MATCHES: "+", ".join(m["matched_needles"]))
+                      lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+                  else: lines.append(json.dumps(m))
+          (out/"device-population-audit.txt").write_text("\\n".join(lines),encoding="utf-8")
+          print("\\n".join(lines[:10000]))
+          print("SUMMARY",json.dumps({"targets_found":len(classes),"target_methods":len(methods),
+            "callsites":len(callsites),"startup_task_implementers":len(implementers),"registry_callers":len(registry_refs)}))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-sd-global-runtime-init-audit
