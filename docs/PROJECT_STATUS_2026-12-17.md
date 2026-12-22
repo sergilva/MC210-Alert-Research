@@ -460,7 +460,11 @@
 - Novo workflow: `.github/workflows/mc210-sd-connection-provenance-audit.yml`.
 - Commit de criação: `e86acb83cacc9a8b1647bb63f27c08f9b3d60000`.
 - Objectivo: rastrear os implementadores e fornecedores de `u91.a`/ligações, a origem de `WifiCameraParam`, o contexto `TPMediaDevice` e a dependência do selector SD relativamente ao `TPIoTClientManager`. A pergunta concreta é se existe uma API oficial sem Activity que entregue uma ligação SD autenticada e parâmetros completos.
-- A criação inicial do workflow não originou ainda uma execução visível na lista de runs. Será desencadeada uma segunda alteração ao próprio workflow; não assumir que a auditoria já arrancou.
+- A criação inicial do workflow não desencadeou a execução; uma segunda alteração ao próprio workflow activou-a.
 - O workflow verifica o SHA-256 do APKM já registado, extrai todos os APK splits e usa JADX. Não executa pedidos à câmara, não modifica dados e não gera APK.
 - A auditoria anterior, secção 13.45.22, mostrou que o gestor de stream resolve `TPMediaDevice` a partir do estado global e recebe `WifiCameraParam` e uma ligação já estabelecida, usando IP/porta, tipo de ligação e nonces. Esta nova extracção procura a origem desses objectos, não repetir a análise do payload GetDownload.
 - Estado da aplicação mantém-se: nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; integração directa não implementada nem testada no Pixel.
+
+- Activação: commit `c3c6eb967a7bc323f1c83847fb395b7dccdf0235` (alteração do próprio workflow).
+- Run criado: `51161820805`, job `158008819736`; estado no último poll: in_progress, checkout em curso. Ainda sem resultado de extracção ou artefacto.
+- Um novo run redundante da auditoria de recursos/menu, `51161780544`, também está em progresso devido à actualização documental; não é prioritário, pois os dois runs anteriores produziram artefactos idênticos.
