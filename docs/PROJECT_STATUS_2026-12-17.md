@@ -279,3 +279,18 @@
 **Próximo passo**
 - Inspeccionar a execução do commit `234fbdb3eccde9eee12ae5241f93acb48001c5bc` e fechar: construção de `lt.b`, provider `fx0.a`, configuração do cliente HTTP, autenticação efectiva do ThingApi e origem do contexto de conta.
 - Depois, avaliar se existe SDK/API oficialmente distribuível ou se a única via sustentável requer integração licenciada com os módulos oficiais. Só então desenhar a PoC do motor SD sem UI.
+
+
+### 13.45.17 — estado da aplicação independente e limites de integração (22-12-2026)
+
+- Inspeccionados `mc210-alert-poc/app/build.gradle.kts`, `build.gradle.kts`, `settings.gradle.kts` e `app/src/main/AndroidManifest.xml` no HEAD da branch.
+- A aplicação independente usa AGP 8.7.3, Java 17, minSdk 26, targetSdk 35 e applicationId próprio `org.mc210alert.poc`. O build.gradle.kts da app não declara dependências AndroidX/TP-Link/MERCUSYS nem módulos SDK externos.
+- A versão declarada no HEAD inspeccionado é `0.11.13` (versionCode 24). Isto é apenas o estado do código no repositório; não confirma a versão instalada no Pixel nem altera os resultados de teste 0.11.11 registados anteriormente.
+- O Manifest declara a app independente, o NotificationListenerService e o AccessibilityService; não usa `com.mercusys.halo` como Application nem partilha o UID/sandbox da app oficial.
+- Consequência: a integração directa do motor SD não pode ser feita simplesmente chamando classes da MERCUSYS por nome. É necessário identificar uma distribuição/SDK legalmente utilizável, dependências transitivas, Application/bootstrap e compatibilidade de runtime. O APKM de investigação é referência de análise, não dependência Gradle nem autorização de redistribuição.
+- Não foram alterados build files, Manifest, serviços, versão, fallback ou APK. Nenhuma dependência proprietária foi adicionada.
+
+**Auditoria complementar em curso**
+- Run `51155690518`, job `157987548220`, commit `234fbdb3eccde9eee12ae5241f93acb48001c5bc`.
+- Estado no último poll: checkout e verificação do APKM concluídos; JADX ainda em execução; extracção e artefacto pendentes.
+- Objectivo: incluir fontes integrais de `fx0.a`, classes de ambiente de conta, repositórios base e providers para fechar o grafo de bootstrap/auth. Não antecipar resultados.
