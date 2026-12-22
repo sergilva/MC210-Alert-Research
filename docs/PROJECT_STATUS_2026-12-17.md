@@ -559,3 +559,6 @@
 
 
 - Nova auditoria lançada: workflow `.github/workflows/mc210-sd-media-provider-registration-audit.yml`, commit `81f7902b5e5888702f7c7e65225b2908e88e93be`. Vai procurar implementadores/registo de `h31.a`, criação e registo de `TPMediaDevice`, fluxo de `WifiCameraParam` nos caminhos SD, mapeamento de tipo MERCUSYS e entrada no gestor de pré-conexão. O workflow foi criado; o run ainda não apareceu na consulta imediata por commit. Confirmar no próximo poll antes de considerar que iniciou.
+
+
+- Confirmação de activação: commit `81f7902b5e5888702f7c7e65225b2908e88e93be` desencadeou Run `51167742534`, job `158029335283`; estado queued. Ainda sem checkout, análise ou artefacto.
