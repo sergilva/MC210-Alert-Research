@@ -249,3 +249,14 @@
 4. Confirmar no log a linha FCM correspondente, o clique no overflow, a identificação `tv_action1=Download` e a aceitação do clique.
 5. Confirmar que surge um MP4 novo em `DCIM/Halo/`, com tamanho estável e reprodução integral.
 - Até ao teste real, a 0.11.8 é uma build candidata de automatização, não uma exportação end-to-end validada.
+
+
+### Resultado de compilação 0.11.8
+- Run principal com versão 0.11.8: `50946528358`, commit `0e50a727027034d6a5212c9bbe9c95aae0b5416b`, job `157275252149`: completed / success.
+- Build Debug APK e Release APK assinado concluídos com sucesso.
+- Artefacto Release assinado: `mc210-alert-release-signed`, ID `17499981975`.
+- Artefacto Debug: ID `17499482876`.
+- ZIP Release descarregado e extraído; APK verificado em `/mnt/data/mc210-alert-0.11.8/app-release.apk`, 45 300 bytes.
+- SHA-256 APK Release: `2c9c7eab505e4859ca8eb62f81bf78f181f8ee164b7d60070ad4c10cde12e8a9`.
+- A segunda execução `50946517655` também terminou success, mas a versão a instalar é a do run `50946528358`, que foi desencadeado pelo commit de bump para `versionName=0.11.8`, `versionCode=19`.
+- Estado: build assinada disponível; falta teste real no Pixel. A compilação não prova que o motor SD aceite a tarefa nem que o MP4 integral seja criado.
