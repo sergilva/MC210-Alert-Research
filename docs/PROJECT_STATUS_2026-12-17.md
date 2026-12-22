@@ -468,3 +468,40 @@
 - Activação: commit `c3c6eb967a7bc323f1c83847fb395b7dccdf0235` (alteração do próprio workflow).
 - Run criado: `51161820805`, job `158008819736`; estado no último poll: in_progress, checkout em curso. Ainda sem resultado de extracção ou artefacto.
 - Um novo run redundante da auditoria de recursos/menu, `51161780544`, também está em progresso devido à actualização documental; não é prioritário, pois os dois runs anteriores produziram artefactos idênticos.
+
+
+
+### 13.45.24 — resultados da proveniência da ligação e nova auditoria dos objectos runtime (22-12-2026)
+
+**Execuções e artefactos inspeccionados**
+- Run `51161820805`, job `158008819736`: completed/success. Artefacto `mc210-sd-connection-provenance-audit`, ID `17589943549`, ZIP SHA-256 `bf724cce77819b88bfb92a39d0d1ed954dfc91592cb1cac44b5d089c3b096999`; relatório 2 925 466 bytes.
+- Auditorias de menu: Runs `51159104527` e `51159199866`, ambos completed/success. Artefactos `17589284370` e `17589193862`; os ficheiros internos são byte-a-byte idênticos, pelo que são execuções redundantes, não confirmações independentes.
+- Os três artefactos foram descarregados e inspeccionados. A análise é estática (JADX/DEX); não houve execução do SDK, pedidos à câmara, alteração de conta nem teste no Pixel.
+
+**Resultados de proveniência**
+- `BaseConnection` contém o estado efectivo da ligação: tipo, IP, porta, flag local, estado de pré-ligação, nonces app/device, modelo, `WifiCameraParam`, parâmetros comuns e dados de transporte. A classe não cria nem descobre por si própria a ligação; recebe valores preenchidos por componentes de pré-conexão/gestão.
+- O caminho de controlo/stream resolve `TPMediaDevice` através de `h31.c.p(deviceId)`, isto é, consulta um registo global por identificador. O objecto multimédia é usado juntamente com `WifiCameraParam` e uma ligação já estabelecida. A auditoria anterior já tinha mostrado que o motor SD depende deste estado global.
+- `WifiCameraParam` é um contentor simples com deviceId, MAC, deviceType e flag DualShot. A sua simplicidade estrutural não significa que seja suficiente para exportar: o selector SD e os gestores usam-no em conjunto com o registo de dispositivo e a conexão autenticada.
+- Foram encontrados callsites de construção de `WifiCameraParam` em ecrãs/viewmodels de playback. Em particular, `PlaybackClipPlayViewModel` e `PlaybackClipPlayActivity` atribuem explicitamente `EnumDeviceType.TAPO_CAMERA` em caminhos de UI Tapo. **Não reutilizar esses callsites como construtor da MC210** nem inferir que esse deviceType representa a câmara MERCUSYS; é necessário localizar o caminho específico aplicável à MC210.
+- O relatório contém callsites de leitura/atribuição de `WifiCameraParam` e consultas globais, mas não fecha a origem final do fornecedor de conexão para a MC210 nem prova uma API pública que entregue `BaseConnection` autenticada sem o runtime oficial.
+- Consequentemente, não ficou demonstrado que possamos criar um `BaseConnection` a partir de IP/porta conhecidos, nem que a ligação possa ser obtida sem o gestor de pré-conexão, o estado IoT global e os nonces/negociação oficiais.
+
+**Menu Download — interpretação corrigida**
+- `SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean, position)` só inclui a acção Download se o predicado privado `J1(SnapshotBean)` devolver true.
+- O item Download recebe um callback específico para o SnapshotBean seleccionado. Isto confirma que a exportação é iniciada no contexto do evento SD individual e não através de um comando genérico do leitor.
+- Os dois relatórios DEX de menu são duplicados e não contêm, por si só, a implementação integral de `J1` e do callback associado. Não atribuir ao predicado critérios concretos ainda não lidos. A cadeia de exportação que se segue ao callback continua identificada nas secções anteriores.
+- Os dois testes end-to-end anteriores no Pixel continuam a ser a prova funcional do fallback 0.11.11; as auditorias estáticas não constituem novos testes.
+
+**Nova auditoria dirigida**
+- Criado workflow `.github/workflows/mc210-sd-runtime-object-origin-audit.yml`, commit `f8ccd5e5a6262da5c6301d422e9b4c67ee2e867a`.
+- Objectivo: extrair integralmente `h31/c` (origem de `TPMediaDevice`), os fornecedores/implementadores de conexão e pré-conexão, o selector SD, os viewmodels/adaptadores de playback SD, o predicado `J1` e o callback Download, e todos os callsites de construção de `WifiCameraParam` com contexto suficiente para distinguir MERCUSYS de Tapo.
+- O workflow usa o APKM 2.4.931 já verificado, descompila todos os splits e limita-se a análise estática. Não envia pedidos, não altera dados e não gera APK.
+- A execução é desencadeada pelo commit do workflow. Run/artefacto ainda por confirmar neste registo; consultar a execução associada ao commit antes de assumir estado.
+
+**Decisão e estado**
+- A evidência confirma que o transporte SD pode correr sem Activity durante a transferência, mas não revela ainda uma API independente para construir/obter os objectos oficiais que o motor exige.
+- Não fabricar `TPMediaDevice`, `WifiCameraParam`, nonces ou `BaseConnection`; não reproduzir o protocolo de ligação por tentativa.
+- Não copiar classes DEX proprietárias para a aplicação nem adicionar dependências ao APKM de investigação. A integração suportada continua dependente de SDK/API distribuível/licenciado ou de uma interface formal do fornecedor.
+- Nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; nenhuma APK nova. A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
+- O fallback 0.11.11 permanece intacto e com os dois testes reais de exportação anteriormente confirmados pelo utilizador.
+- Este documento continua a ser o único documento-mestre de retoma; não foi criado relatório autónomo.
