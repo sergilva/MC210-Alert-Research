@@ -1,0 +1,126 @@
+name: MC210 SD device population and startup task audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-device-population-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract all APK splits and DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              for i,name in enumerate(apks):
+                  p=Path("work",f"split-{i}.apk")
+                  p.write_bytes(z.read(name))
+                  with zipfile.ZipFile(p) as apk:
+                      for n in apk.namelist():
+                          if n.startswith("classes") and n.endswith(".dex"):
+                              Path("work",f"split-{i}-{Path(n).name}").write_bytes(apk.read(n))
+          print("APK splits:",len(apks),"DEX:",len(list(Path("work").glob("split-*-classes*.dex"))))
+          PY
+      - name: Trace account, startup registry, device cache and cloud refresh
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets={
+            "Lvq1/a$a;","Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/c;",
+            "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;",
+            "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;"
+          }
+          needles=(
+            "TPHomeLoadingManager;->D","TPIoTClientManager;->W2","TPIoTClientManager;->F4",
+            "TPIoTClientManager;->d4","TPIoTClientManager;->f4","TPIoTClientManager;->w4",
+            "TPIoTClientManager;->V3","TPIoTClientManager;->T4","TPIoTClientManager;->X3",
+            "TPIoTClientManager;->L3","TPIoTClientManager;->U4","TPIoTClientManager;->w1",
+            "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
+            "AppStartUpTaskRegistry;->b","AppStartUpTaskExecutor;->j",
+            "CloudEnvironmentInitTask;->run","vq1/a$a;->l"
+          )
+          classes={}; methods=[]; callsites=[]; implementers=[]; registry_refs=[]
+          for dp in sorted(Path("work").glob("split-*-classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: interfaces=list(c.get_interfaces())
+                  except Exception: interfaces=[]
+                  try: sup=c.get_superclassname()
+                  except Exception: sup=None
+                  if cn in targets:
+                      classes[cn]={"dex":dp.name,"super":sup,"interfaces":interfaces,
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]}
+                  if "Lcom/tplink/hellotp/service/appstartuptaskexecutor/c;" in interfaces:
+                      implementers.append({"dex":dp.name,"class":cn,"super":sup,"interfaces":interfaces})
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      if cn in targets: methods.append(item)
+                      refs=[x["out"] for x in ins if x["op"].startswith("invoke-")]
+                      hits=[n for n in needles if any(n in ref for ref in refs)]
+                      if hits:
+                          item["matched_needles"]=hits; callsites.append(item)
+                      if "AppStartUpTaskRegistry;->b" in " ".join(refs):
+                          registry_refs.append(item)
+          out=Path("output")
+          datasets=[
+            ("device-population-classes.json",classes),
+            ("device-population-target-methods.json",methods),
+            ("device-population-callsites.json",callsites),
+            ("startup-task-implementers.json",implementers),
+            ("startup-registry-callers.json",registry_refs)
+          ]
+          for name,data in datasets:
+              (out/name).write_text(json.dumps(data,indent=2),encoding="utf-8")
+          lines=["MC210 SD DEVICE POPULATION AUDIT","Static APK/DEX analysis only; no runtime invocation, login or network requests.",
+                 f"Target classes found: {len(classes)}/{len(targets)}",
+                 f"Target methods: {len(methods)}",f"Relevant callsites: {len(callsites)}",
+                 f"Startup task implementers: {len(implementers)}",f"Registry callers: {len(registry_refs)}"]
+          for label,items in [("TARGET METHODS",methods),("CALLSITES",callsites),("STARTUP TASK IMPLEMENTERS",implementers)]:
+              lines += ["","=== "+label+" ==="]
+              for m in items:
+                  if "instructions" in m:
+                      lines.append(f'\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                      if "matched_needles" in m: lines.append("MATCHES: "+", ".join(m["matched_needles"]))
+                      lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+                  else: lines.append(json.dumps(m))
+          (out/"device-population-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:10000]))
+          print("SUMMARY",json.dumps({"targets_found":len(classes),"target_methods":len(methods),
+            "callsites":len(callsites),"startup_task_implementers":len(implementers),"registry_callers":len(registry_refs)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-device-population-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
