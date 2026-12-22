@@ -179,3 +179,29 @@
 - APK Release SHA-256: `d00db0a2e3ac729bf3bdf68af1957cc9eea7352a1863f29ccecd80a1ddd4654a`.
 - Build Debug e Release assinado concluídos com sucesso. A build inicial 50930934323 falhou devido a literais de caracteres mal escapados; a correcção foi aplicada no commit `e857227...` e validada pelo run final acima.
 - A APK 0.11.6 está pronta para diagnóstico no Pixel; não executa cliques automáticos e não descarrega gravações.
+
+
+## 13.33 — diagnóstico da janela contextual SD (22-12-2026)
+
+### Resultado do teste real da versão 0.11.6 no Pixel
+- O utilizador limpou o logcat antes do teste e recolheu os registos MC210AutoDownload.
+- Às 01:06:28, a hierarquia Accessibility expôs quatro controlos com ID com.mercusys.halo:id/iv_more.
+- O primeiro estava dentro de uma linha cl_item com descrição «Tempo de acionamento do evento: 01:05:07, Duração: 1 minuto 12 segundos, Deteção». O controlo estava visível, activado e clicável.
+- O utilizador confirmou que tocou manualmente nesse primeiro botão.
+- Às 01:06:36, a janela activa passou de windowId=2945 para windowId=2946; na nova janela não foram encontrados iv_more nem tv_download.
+- A mudança de janela é compatível com a abertura de um menu contextual, mas os registos da 0.11.6 não mostram a árvore dessa janela. Não se pode concluir que tv_download esteja ausente nem que o pedido de download tenha sido executado.
+- A linha das 01:05:07 é a primeira candidata à associação com a detecção; a correspondência final deve continuar a ser validada com o timestamp da notificação FCM.
+
+### Alteração 0.11.7 — diagnóstico read-only da árvore da janela
+- versionCode=18, versionName=0.11.7.
+- Quando a janela MERCUSYS não contém iv_more nem tv_download, o serviço passa a registar uma árvore Accessibility limitada a 100 nós e profundidade máxima 7.
+- Cada nó inclui ID de recurso, classe, texto/descrição, visibilidade, estado enabled/clickable e limites no ecrã.
+- O relatório inclui o windowId, permitindo distinguir a lista SD da janela contextual.
+- Os separadores de linha são agora emitidos como quebras de linha reais, para facilitar a leitura do logcat.
+- Mantém-se a política read-only: a versão 0.11.7 não toca no overflow nem na opção Download, não inicia transferências e não altera ficheiros em DCIM/Halo.
+- Objectivo do próximo teste: tocar manualmente no overflow da linha da detecção e recolher a árvore da nova janela para identificar o item Download e o seu estado de clicabilidade.
+
+### Estado
+- **Confirmado no Pixel:** os quatro iv_more são expostos por Accessibility; a primeira linha tem timestamp e duração legíveis; o toque manual provoca a mudança para uma nova janela.
+- **Ainda por confirmar:** a árvore da janela contextual, a presença/ID exacto da acção Download, a associação definitiva da linha à notificação e qualquer MP4 exportado.
+- Não activar cliques automáticos antes de a árvore do menu ser identificada e validada.
