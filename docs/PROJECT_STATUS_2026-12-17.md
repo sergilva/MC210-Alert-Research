@@ -696,3 +696,27 @@
 - O workflow global foi também ampliado com o mesmo rastreio dirigido: Run `51100836320`, job `157795271253`; extracção concluída e análise global em curso.
 - Os três runs ainda não tinham publicado artefactos nem resultados finais no momento desta actualização. Não assumir sucesso nem inferir conclusões a partir de resultados parciais.
 - O objectivo é fechar a origem dos dados de `ALCameraDevice` e identificar a sequência mínima de inicialização suportada, antes de qualquer invocação do motor SD. Nenhum código de exportação foi alterado e nenhuma APK nova foi produzida.
+
+
+### 13.45.4 — auditorias dirigidas concluídas: tarefas de arranque e sincronização cloud (22-12-2026)
+
+#### Runs e artefactos
+- Run `51100725498`, commit `f5a801c9921e72e81ace639f721a754e8ce8e584`: success; job `157794881480`; artefacto `17566090964`, digest `sha256:823b0a328e41e26031426d986410b4d154182535bb69dca2b9bc4f36c14a08f3`.
+- Run duplicado `51100780376`, commit `cfd580ac17203893559a4ade5da82d9ca33fd634`: success; job `157795072870`; artefacto `17565626861`. Resultados equivalentes.
+- Run global ampliado `51100836320`, commit `8c758c491f1ce068bacda3a0abaf312dbc2f1119`: success; job `157795271253`; artefacto `17565976371`, digest `sha256:ceb40d10dad15ae8249087df02d47f17b6b8d42d39d93e1a52dd8d6c11d9268c`.
+- Auditoria dirigida encontrou 8/8 classes-alvo, 421 métodos-alvo, 36 callsites relevantes e quatro implementadores da interface de tarefas de arranque.
+
+#### O que ficou demonstrado
+- `AppStartUpTaskExecutor.h(Intent)` obtém a lista de `AppStartUpTaskRegistry.b(Context)` e executa as tarefas em executor. A classe Registry devolve uma lista lazy através de uma classe anónima.
+- Foram identificadas quatro classes que implementam a interface de tarefa: `com.tplink.hellotp.service.appstartuptaskexecutor.a`, `b`, `com.tplink.hellotp.service.c` e `d`. O relatório desta auditoria ainda não extraiu os métodos dessas quatro classes; não atribuir responsabilidades a nenhuma delas sem a análise seguinte.
+- `TPHomeLoadingManager` obtém `TCAccountRepository` e `TPIoTClientManager` do contentor de dependências. O seu fluxo de home/conta consulta o estado de login e, quando a conectividade está disponível, invoca o caminho de refresh/discovery.
+- `TPIoTClientManager` contém caminhos explícitos para sincronização cloud e descoberta TDP. `d4/f4` recebem opções de refresh; `X3` constrói o percurso de refresh; `V3` recebe o mapa descoberto por TDP. `L3(TCDeviceBean)` e `M3(ThingDevice)` são conversores de modelos cloud para dispositivos internos; `T4/U4` preparam contextos; `w1(ALCameraDevice)` converte para MediaDevice.
+- O método `vq1/a$a.n(discoverDevicesMap)` obtém o gestor global e chama `TPIoTClientManager.V3`; é um caminho de descoberta local. Não prova, por si só, a população cloud da MC210.
+- A sequência de alto nível fica mais estreita: bootstrap DI → contexto de conta válido → refresh cloud / cache de dispositivos → conversão para BaseALIoTDevice e ALCameraDevice → contexto de câmara → MediaDeviceAPI → selector SD. Ainda falta estabelecer a sequência exacta, os pré-requisitos de conta/cache e os tipos MERCUSYS efectivos.
+- A análise foi estática; não executou código proprietário, não iniciou sessão, não contactou a MC210 e não testou o motor.
+
+#### Próxima etapa
+- Auditar os quatro implementadores de startup e o corpo integral de `TPHomeLoadingManager.D/K/T/U`, `TPIoTClientManager.d4/f4/X3/L3/M3/T4/U4/w1`, além dos callsites externos que os invocam.
+- Seguir os DTOs de refresh até aos métodos cloud concretos e identificar onde são construídos `ALCameraDevice` e `CameraComponent` para o tipo MERCUSYS.
+- Com essa prova, decidir se é viável inicializar só o subconjunto de runtime em processo próprio ou se a alternativa mais segura é incorporar módulos oficiais distribuíveis. Não copiar nem redistribuir código/binários proprietários sem avaliar licença.
+- Nenhuma alteração à exportação 0.11.11/0.11.12; nenhuma APK de motor autónomo gerada nesta etapa.
