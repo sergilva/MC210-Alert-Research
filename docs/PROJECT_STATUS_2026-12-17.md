@@ -749,3 +749,29 @@
 - Criado workflow `.github/workflows/mc210-sd-cloud-population-deep-audit.yml` para rastrear os métodos `v4/B5/C5/d4/e4/f4/L3/M3/T4/U4/w1/W2/w4`, os seus chamadores e os DTOs de dispositivo. Commit `d9cc6da2faa9edbc287e44d7ab1e6c2aef23c2c5`.
 - A PoC autónoma continua bloqueada até estabelecer uma fonte legítima e completa de `ALCameraDevice`, `CameraComponent` e contexto IoT. Não criar objectos sintéticos a partir do catálogo REST.
 - Nenhuma alteração à exportação 0.11.11/0.11.12 e nenhuma APK de motor autónomo nesta etapa.
+
+
+### 13.45.6 — resultado da auditoria profunda de população cloud (22-12-2026)
+
+- Run `51105473303`, commit `d9cc6da2faa9edbc287e44d7ab1e6c2aef23c2c5`: success; job `157811606259`; artefacto `17568150164`, digest `sha256:c959f5b00211c1de6760576601ffe83de7302a3b6a6817ebb5785452ed40ceb3`.
+- Cobertura: 8/8 classes, 744 métodos e 42 callsites relevantes.
+
+#### Fluxo cloud demonstrado estaticamente
+- `TPHomeLoadingManager.K(...)` chama `TPIoTClientManager.v4(account, ...)`; a sequência de refresh passa por `X3`, que constrói `DeviceListRefreshOptions` e escolhe `e4` ou `d4` conforme o estado interno.
+- `d4` obtém a conta através de `TCAccountRepository.H0()`, encadeia `E5(account, ...)`, estado Wi-Fi/BLE e o callback `j0`.
+- `e4` coordena várias operações assíncronas: `L1`, `j4`, `S4`, `G1` e callbacks internos, antes de executar a fase de sincronização.
+- `f4(DeviceListRefreshOptions)` parte do mapa de dispositivos existente e delega a consulta por famílias/tipos a `g4(deviceTypes, refreshInfo)`. Não é um construtor de dispositivos.
+- `S2(...)` reconcilia listas cloud de `ThingDevice`, `TCDeviceBean` e dados locais/TDP. Converte os modelos através de `L3(TCDeviceBean)` e `M3(ThingDevice)`, associa os modelos correspondentes e actualiza o mapa de dispositivos.
+- `M3` cria `ALCameraDevice` quando `ThingDevice.isCameraObject()` é verdadeiro. `L3` é o conversor da família `TCDeviceBean`. A elegibilidade e os dados completos dependem dos modelos cloud originais; não se pode construir uma câmara válida só a partir do catálogo REST AccountV2.
+- `w4()` restaura cache local da conta. Para câmaras, instancia `ALCameraDevice(CameraDeviceCache)`, insere o objecto no mapa e chama `U4(ALCameraDevice)`.
+- `T4(BaseALIoTDevice)` selecciona o tipo de contexto e, para `ALCameraDevice`, constrói `TPCameraDeviceContext` associado ao `TCAccountContext`. `U4` encaminha para `V4(ALCameraDevice, accountContext)` e regista o contexto.
+- `W2` chama `w4()` e depois `T4()` para os dispositivos restaurados. Este é um caminho concreto de reconstrução a partir da cache oficial.
+- `w1(ALCameraDevice)` continua a ser a conversão para `MediaDevice`; não cria o objecto nem as suas capacidades.
+- A auditoria não prova que a MC210 da conta esteja presente na cache local nem que o refresh cloud possa ser reproduzido sem o contentor e os repositórios oficiais. A execução foi exclusivamente estática.
+
+#### Consequência arquitectural
+- Existem agora duas fontes oficiais identificadas para o objecto de câmara: resposta cloud reconciliada (`S2 → L3/M3`) e cache persistida (`w4 → CameraDeviceCache → ALCameraDevice`).
+- A cache parece o caminho de menor custo para uma primeira PoC, mas requer o formato e as preferências oficiais, além do contexto de conta e contentor DI. Não se deve ler nem fabricar os registos de cache por tentativa.
+- O caminho cloud requer a cadeia de repositórios e os DTOs completos. O catálogo AccountV2 já validado não substitui `ThingDevice`/ `TCDeviceBean`.
+- Próximo trabalho: identificar o endpoint e DTO exactos por trás de `g4`, confirmar se a MC210 aparece como `ThingDevice` ou `TCDeviceBean`, e mapear a construção de `CameraDeviceCache` e `CameraComponent`. Só depois escolher a menor via legítima de inicialização.
+- Nenhum código de motor autónomo nem APK foi criado; 0.11.11/0.11.12 mantêm-se inalteradas.
