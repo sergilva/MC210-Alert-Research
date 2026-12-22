@@ -380,3 +380,32 @@
 - APK Release descarregado e extraído no runtime: `/mnt/data/mc210-alert-0.11.11-release/app-release.apk`, 46 784 bytes; contém `classes.dex`.
 - SHA-256 APK: `a1563271366185d93c05d8bf881407303fdb3436595465bf635aa4876e743482`.
 - A versão 0.11.11 está compilada e assinada. Ainda não foi testada no Pixel; o polling do menu e a exportação integral permanecem por validar em execução real.
+
+## 13.38 — confirmação de conclusão do MP4 e testes end-to-end 0.11.11 (22-12-2026)
+
+### Validação real no Pixel 10 Pro
+- O utilizador confirmou dois testes consecutivos bem-sucedidos da exportação automática através da versão 0.11.11.
+- Em ambos os testes surgiu um MP4 novo em `DCIM/Halo/`, integral, estável e reproduzível.
+- No segundo teste, a notificação FCM correspondia a **02:26:56**. A linha SD seleccionada começava às **02:26:48**, tinha duração de **72 segundos** e continha o instante FCM ao segundo 8.
+- As outras três linhas SD foram correctamente excluídas; resultado `matching_rows=1`.
+- O overflow da linha correspondente foi aceite, o bottom sheet foi identificado na janela `windowId=3387`, e `tv_action1=Download` foi aceite pela Accessibility.
+- O registo confirmou a criação posterior do ficheiro `1797906488946_0.mp4` em `DCIM/Halo/`, mas a primeira leitura do MediaStore indicou `bytes=0`. O utilizador confirmou posteriormente que o ficheiro terminou integral, estável e reproduzível.
+- Conclusão: a versão 0.11.11 demonstrou exportação automática end-to-end em dois testes reais. O primeiro registo de tamanho zero é uma observação prematura, não uma falha da transferência.
+
+### Alteração 0.11.12 — confirmação de estabilidade do MP4
+- `versionCode=23`, `versionName=0.11.12`.
+- O observador continua exclusivamente read-only e limitado a `DCIM/Halo/`; não copia, move, renomeia, apaga nem republica ficheiros.
+- O inventário inicial de ficheiros preexistentes passa a ser persistido em SharedPreferences, para não confundir uma exportação em curso com um ficheiro antigo após reinício do processo.
+- Um novo identificador MediaStore deixa de ser marcado como concluído na primeira detecção.
+- Se o tamanho for zero, o observador regista que a exportação ainda está em curso e mantém o identificador pendente.
+- Para confirmar conclusão, exige tamanho positivo e igual em **três observações consecutivas**.
+- Enquanto houver candidatos incompletos, agenda novas leituras MediaStore a cada 2,5 segundos, até ao limite de observação de 120 segundos por candidato.
+- Se o ficheiro não estabilizar dentro desse limite, regista um aviso e não o declara concluído.
+- Só depois da estabilidade o ID é adicionado ao conjunto persistente de ficheiros vistos e é emitido o registo `EXPORTAÇÃO CONCLUÍDA`, com tamanho final e número de leituras estáveis.
+- A sequência comprovada de selecção FCM/SD, overflow e `tv_action1=Download` não foi alterada.
+
+### Validação pendente da 0.11.12
+- A alteração de observação está implementada no código e aguarda build assinada e teste no Pixel.
+- O teste deverá mostrar primeiro `NOVO MP4 DETECTADO` (possivelmente com zero bytes), depois leituras de estabilidade e finalmente `EXPORTAÇÃO CONCLUÍDA`.
+- A 0.11.12 não deve ser considerada validada em execução real até esse último registo ser observado no Pixel.
+
