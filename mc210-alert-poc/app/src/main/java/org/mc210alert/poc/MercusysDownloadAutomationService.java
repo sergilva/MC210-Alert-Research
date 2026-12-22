@@ -159,10 +159,22 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         String expectedTime = new SimpleDateFormat("HH:mm:ss", Locale.US)
             .format(new Date(eventEpoch * 1000L));
         if (overflowNodes != null) {
+            int rowIndex = 0;
             for (AccessibilityNodeInfo node : overflowNodes) {
                 if (node == null) continue;
                 AccessibilityNodeInfo parent = node.getParent();
                 try {
+                    StringBuilder rowReport = new StringBuilder("SD ROW CANDIDATE ")
+                        .append(rowIndex++).append(": expected=").append(expectedTime);
+                    int[] remaining = new int[] { 36 };
+                    appendNodeTree(rowReport, node, 0, 5, remaining);
+                    if (parent != null) {
+                        rowReport.append("\\nPARENT TREE");
+                        remaining[0] = 36;
+                        appendNodeTree(rowReport, parent, 0, 5, remaining);
+                    }
+                    Log.i(TAG, rowReport.toString());
+
                     if (parent == null || !parent.isVisibleToUser() || !parent.isEnabled()
                             || !parent.isClickable()) continue;
                     CharSequence description = parent.getContentDescription();
