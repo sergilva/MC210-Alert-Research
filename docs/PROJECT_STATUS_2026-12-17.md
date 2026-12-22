@@ -170,3 +170,10 @@
 - Depois desenhar PoC de runtime oficial mínimo: inicializar contentor/repositórios suportados, carregar ThingInfo da MC210, converter com M3, construir contexto por caminho oficial, obter CameraComponent via H3 e só então pedir um clip SD de teste.
 - Não implementar manualmente um `TPCameraDeviceContext` incompleto nem forçar capacidades/factory.
 - Documento-mestre actualizado como fonte única. Sem APK nova, sem alteração ao fallback 0.11.11 e sem teste runtime/Pixel nesta etapa.
+
+
+**Auditoria de seguimento — contexto e wiring (22-12-2026)**
+- Workflow criado: `.github/workflows/mc210-sd-camera-runtime-context-audit.yml`, commit `cb5b2d5f9a8937bc14ade33f04f279e9cd72cefe`.
+- Run `51141864493`, job `157939406235`: queued no último poll; ainda sem checkout/artefacto. Não assumir execução concluída.
+- Extracção prevista: fontes integrais de `ALCameraDevice`, `TPCameraDeviceContext`, `CameraDeviceCache`, `TPIoTClientManager`, `ThingCloudRepository`, `ThingApi`, `ThingInfo`, `ThingDevice`, `CameraBasicInfo`; callsites de construção de contexto, M3/T4/U4/V4, invocação H3, criação do repositório e interceptors de autenticação.
+- Próxima acção imediata: consultar run `51141864493`, descarregar artefacto quando concluído e fechar a origem de `thingUrl/thingName`, autenticação ThingApi e requisitos mínimos de `TPCameraDeviceContext`.
