@@ -89,6 +89,21 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         Log.i(TAG, "Automatização SD Download activada: correspondência exacta do timestamp FCM antes de abrir o menu.");
         mediaImporter = new MercusysMediaImporter(this);
         mediaImporter.start();
+
+        // The official PendingIntent may be deferred by Android while Keyguard
+        // is showing. Keep the persisted event alive for up to 15 minutes and
+        // resume inspection as soon as the Accessibility service is connected.
+        android.content.SharedPreferences prefs =
+            getSharedPreferences(MercusysDownloadAutomation.PREFS, MODE_PRIVATE);
+        MercusysDownloadAutomation.clearExpiredPending(this);
+        if (prefs.getBoolean(MercusysDownloadAutomation.KEY_PENDING, false)) {
+            Log.i(TAG, "Evento SD persistente recuperado ao ligar o serviço; "
+                + "a aguardar/inspeccionar a interface MERCUSYS sem desbloquear o dispositivo.");
+            handler.postDelayed(() -> {
+                lastScanAt = 0L;
+                scanPlaybackAndClickDownload();
+            }, 1000L);
+        }
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
