@@ -294,3 +294,34 @@
 - APK extraído e verificado no runtime em `/mnt/data/mc210-alert-0.11.9-release/app-release.apk`, 45 520 bytes.
 - SHA-256 do APK: `f73805ffb2d0680f7700745ae5cc142cd5692346766813688cb728b71cf1194a`.
 - Build concluída; teste real no Pixel ainda pendente. A versão 0.11.9 permanece diagnóstica e não executa exportação automática sem correspondência exacta.
+
+
+## 13.36 — correlação temporal por intervalo SD (22-12-2026)
+
+### Resultado do teste real 0.11.9 no Pixel
+- O PendingIntent oficial foi enviado após 65 000 ms.
+- A notificação FCM tinha timestamp local esperado **01:57:29**.
+- A primeira linha SD tinha início **01:57:20** e duração **01:12**; o instante FCM ocorre 9 segundos depois do início e, portanto, dentro do intervalo anunciado pela gravação.
+- As outras linhas visíveis começavam às 01:48:55, 01:44:13 e 01:42:51. Nenhuma corresponde ao intervalo do evento FCM.
+- A 0.11.9 exigia igualdade exacta entre a hora FCM e a hora de início da linha. Por isso devolveu zero correspondências e, correctamente, não abriu qualquer menu nem iniciou uma exportação.
+- O diagnóstico mostrou também que a duração está disponível no nó filho `tv_time_pic` (por exemplo, `01:12`), enquanto o início está na descrição do nó `cl_item`.
+
+### Alteração 0.11.10
+- A correspondência deixa de exigir igualdade exacta entre o timestamp FCM e o início da gravação.
+- Para cada linha SD, a app lê o início `HH:mm:ss` da descrição `cl_item` e a duração do nó `tv_time_pic`.
+- Constrói o instante de início na data local mais próxima do evento FCM e verifica se o timestamp FCM está dentro do intervalo inclusivo `[início, início + duração]`.
+- O overflow só é accionado quando existe exactamente uma linha cujo intervalo contém o instante FCM e cujo controlo continua visível, enabled e clickable.
+- Se a duração não estiver disponível, o formato não for reconhecido, ou houver zero/múltiplas correspondências, não há clique.
+- A opção **Download** continua limitada ao bottom sheet verificado (`design_bottom_sheet` + `tv_action1` com texto exacto Download). Não se usa `tool_clip`, coordenadas, nem o menu Cloud.
+- Corrigida a quebra de linha do relatório de hierarquia (`PARENT TREE`).
+- O observador de `DCIM/Halo/` continua exclusivamente read-only; não copia, move ou altera ficheiros.
+
+### Validação pendente
+1. Confirmar build assinada da 0.11.10.
+2. Instalar por cima da versão existente com `adb install -r`, sem desinstalar nem limpar dados.
+3. Provocar uma detecção nova e verificar no log que a linha correcta apresenta `contains_fcm_event=true`, `matching_rows=1`, seguida do clique no overflow e do menu Download.
+4. Confirmar a aceitação do pedido pelo motor SD e a criação de um MP4 novo, estável e reproduzível em `DCIM/Halo/`.
+
+### Estado
+- A regra de associação por intervalo está implementada no código-fonte, mas ainda não foi compilada nem testada no Pixel.
+- A 0.11.10 é uma candidata de automatização; não declarar exportação automática funcional até à validação end-to-end.
