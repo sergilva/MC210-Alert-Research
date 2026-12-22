@@ -1,0 +1,111 @@
+name: MC210 SD global runtime initialization audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-global-runtime-init-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract base APK and DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Trace global DI container and Android process bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from androguard.core.apk import APK
+          from pathlib import Path
+          import json,re
+          apk=APK("work/base.apk")
+          manifest={
+            "package":apk.get_package(),
+            "application":apk.get_attribute_value("application","name"),
+            "providers":apk.get_providers(),
+            "services":apk.get_services(),
+            "receivers":apk.get_receivers(),
+            "activities":apk.get_activities()
+          }
+          targets={"Lfx0/a;","Lqt/f;","Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
+                   "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;","Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;"}
+          needles=("Lfx0/a;->","Lqt/f;->","TPIoTClientManager;->T1","TPIoTClientManager;->W4",
+                   "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
+                   "MediaDeviceAPI;->createTpMediaDevice","Application;->onCreate","ContentProvider;->onCreate")
+          classes={}; methods=[]; callsites=[]; app_lifecycle=[]
+          for dp in sorted(Path("work").glob("classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: sup=c.get_superclassname()
+                  except Exception: sup=None
+                  if cn in targets:
+                      classes[cn]={"dex":dp.name,"super":sup,"interfaces":list(c.get_interfaces()),
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor(),"access":f.get_access_flags_string()} for f in c.get_fields()]}
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      if cn in targets: methods.append(item)
+                      refs=[x["out"] for x in ins if x["op"].startswith("invoke-")]
+                      hits=[n for n in needles if any(n in ref for ref in refs)]
+                      if hits:
+                          item["matched_needles"]=hits; callsites.append(item)
+                      if (sup and (sup.endswith("/Application;") or sup.endswith("/ContentProvider;"))) or m.get_name()=="onCreate" and any("Application;" in x["out"] or "ContentProvider;" in x["out"] for x in ins):
+                          if m.get_name() in ("<init>","onCreate","attachBaseContext"):
+                              app_lifecycle.append(item)
+          out=Path("output")
+          for n,v in [("runtime-manifest-components.json",manifest),("runtime-container-classes.json",classes),
+                      ("runtime-container-methods.json",methods),("runtime-container-callsites.json",callsites),
+                      ("runtime-app-lifecycle.json",app_lifecycle)]:
+              (out/n).write_text(json.dumps(v,indent=2),encoding="utf-8")
+          lines=["MC210 SD GLOBAL RUNTIME INITIALIZATION AUDIT","Static APK/DEX analysis only; no runtime invocation or network requests.",
+                 json.dumps(manifest,indent=2),f"Target classes found: {len(classes)}/{len(targets)}",
+                 f"Target methods: {len(methods)}",f"Relevant callsite methods: {len(callsites)}",
+                 f"Application/provider lifecycle methods: {len(app_lifecycle)}"]
+          for label,items in [("TARGET METHODS",methods),("CALLSITES",callsites),("APP / PROVIDER LIFECYCLE",app_lifecycle)]:
+              lines += ["","=== "+label+" ==="]
+              for m in items:
+                  lines.append(f'\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                  if "matched_needles" in m: lines.append("MATCHES: "+", ".join(m["matched_needles"]))
+                  lines.extend(f'{x["offset"]:04x} {x["op"]:<22} {x["out"]}' for x in m["instructions"])
+          (out/"global-runtime-init-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:12000]))
+          print("SUMMARY",json.dumps({"targets_found":len(classes),"target_methods":len(methods),
+            "callsites":len(callsites),"lifecycle_methods":len(app_lifecycle)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-global-runtime-init-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
