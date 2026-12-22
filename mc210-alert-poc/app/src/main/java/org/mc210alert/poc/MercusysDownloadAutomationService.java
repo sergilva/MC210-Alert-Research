@@ -36,6 +36,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean scanQueued;
     private long lastScanAt;
+    private int menuPollAttempts;
     private String lastDiagnosticSignature = "";
     private MercusysMediaImporter mediaImporter;
 
@@ -45,6 +46,42 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         if (now - lastScanAt < 1800L) return;
         lastScanAt = now;
         scanPlaybackAndClickDownload();
+    };
+
+    // The contextual bottom sheet can appear after the overflow click has
+    // returned. Accessibility may not emit another useful content event, so
+    // explicitly poll the MERCUSYS window for a short, bounded interval.
+    private final Runnable menuPollRunnable = new Runnable() {
+        @Override public void run() {
+            android.content.SharedPreferences prefs =
+                getSharedPreferences(MercusysDownloadAutomation.PREFS, MODE_PRIVATE);
+            long eventEpoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
+            if (!prefs.getBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
+                    || eventEpoch <= 0L
+                    || prefs.getLong(KEY_OVERFLOW_CLICKED_EPOCH, 0L) != eventEpoch) {
+                menuPollAttempts = 0;
+                return;
+            }
+
+            menuPollAttempts++;
+            // Bypass the ordinary scan throttle: this poll exists specifically
+            // to catch the popup window created by the just-accepted overflow.
+            lastScanAt = 0L;
+            scanPlaybackAndClickDownload();
+
+            if (!prefs.getBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
+                    || prefs.getLong(KEY_OVERFLOW_CLICKED_EPOCH, 0L) != eventEpoch) {
+                menuPollAttempts = 0;
+                return;
+            }
+            if (menuPollAttempts < 20) {
+                handler.postDelayed(this, 300L);
+            } else {
+                Log.w(TAG, "Timeout à espera do menu contextual SD Download após o overflow; "
+                    + "evento permanece pendente e nenhum outro item foi accionado.");
+                menuPollAttempts = 0;
+            }
+        }
     };
 
     @Override public void onServiceConnected() {
@@ -220,8 +257,11 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             try {
                 if (matchedOverflow.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                     prefs.edit().putLong(KEY_OVERFLOW_CLICKED_EPOCH, eventEpoch).apply();
+                    menuPollAttempts = 0;
+                    handler.removeCallbacks(menuPollRunnable);
+                    handler.postDelayed(menuPollRunnable, 250L);
                     report.append("\nOVERFLOW SD da linha FCM ").append(expectedTime)
-                        .append(" accionado; a aguardar o menu Download.");
+                        .append(" accionado; polling explícito do menu Download iniciado.");
                 } else { report.append("\nACTION_CLICK do overflow correspondente foi recusado."); }
             } finally { matchedOverflow.recycle(); }
         } else {
@@ -369,7 +409,9 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
     @Override public void onInterrupt() {
         handler.removeCallbacks(scanRunnable);
+        handler.removeCallbacks(menuPollRunnable);
         scanQueued = false;
+        menuPollAttempts = 0;
         if (mediaImporter != null) mediaImporter.stop();
         Log.w(TAG, "Serviço de diagnóstico Accessibility interrompido pelo Android.");
     }
