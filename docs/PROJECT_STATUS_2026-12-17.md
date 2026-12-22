@@ -508,3 +508,51 @@
 
 
 - Actualização de execução: commit do workflow `f8ccd5e5a6262da5c6301d422e9b4c67ee2e867a` desencadeou Run `51165498634`, job `158021566450`. No último poll, checkout concluído e verificação/extracção do APKM em curso; JADX e extracção dirigida ainda pendentes. Não há artefacto nem resultado técnico adicional até ao momento.
+
+
+### 13.45.25 — resultados da auditoria dos objectos runtime e ligação de vídeo SD (22-12-2026)
+
+**Execução e artefacto**
+- Workflow `.github/workflows/mc210-sd-runtime-object-origin-audit.yml`, commit `f8ccd5e5a6262da5c6301d422e9b4c67ee2e867a`.
+- Run `51165498634`, job `158021566450`: completed/success; todos os passos, incluindo JADX e upload, concluídos.
+- Artefacto `mc210-sd-runtime-object-origin-audit`, ID `17593367795`, ZIP SHA-256 `e7d820ebb3d2566aedfc5f741584fd9ff0d24e7b1960e23962d7e57833d60e4a`.
+- Relatório `mc210-sd-runtime-object-origin-audit.txt`, 34 802 571 bytes. Artefacto descarregado e inspeccionado. Análise estática JADX; sem execução do SDK, pedidos à câmara ou teste no Pixel.
+
+**TPMediaDevice — registo global**
+- `h31.b` é o `MediaDeviceStore`: mantém um provider estático `h31.a`, instalado por `h31.b.a(provider)`.
+- `h31.c.p(deviceId)` consulta esse provider e devolve `TPMediaDevice`; se o provider global não estiver instalado, devolve null. As funções de capacidades/modelo recorrem repetidamente a esta consulta.
+- A auditoria dirigida não identificou no conjunto extraído um implementador concreto de `h31.a` nem uma chamada inequívoca a `h31.b.a(...)`. Assim, o ponto de extensão é conhecido, mas a implementação e a sua instalação pelo runtime oficial continuam por localizar. Não assumir que basta instanciar `TPMediaDevice` manualmente.
+
+**Ligação de vídeo — distinção importante**
+- `rc1.b` é `VideoStreamConnection`, a classe associada a `StatStreamType.DOWNLOAD_VIDEO`; não confundir com `u91.a`/`v91.b`, que pertencem ao subsistema SplendidMoment/Image Download.
+- `rc1.b` estende `i41.c`, cria sessão de stream através de `eb1.a`, usa o ID do dispositivo para consultar `TPMediaDevice`, obtém parâmetros de autenticação/localização do runtime e trata mensagens de sessão/stream. O pedido de vídeo não se resume a construir `BaseConnection` com IP/porta.
+- `BaseConnection` é um contentor de estado, com IP/porta, tipo de ligação, estado de pré-conexão, nonces, `WifiCameraParam`, modelo, parâmetros comuns e tempos. O seu construtor inicializa apenas parte desse estado; o clone copia um subconjunto. A existência do construtor não representa uma ligação estabelecida.
+- `hb1.e0` é `PreConnectionStore`, indexa ligações por tipo, gere estados/erros e consulta novamente `TPMediaDevice`. Isto confirma que o ciclo de vida da ligação depende de um gestor de pré-conexão e de registo global, não de um objecto fabricado isoladamente.
+- A classe de stream de vídeo executa a negociação/autenticação e a troca de mensagens da sessão antes de receber o stream. Não reproduzir esta cadeia por tentativa nem preencher nonces/credenciais manualmente.
+
+**WifiCameraParam e tipos de dispositivo**
+- Os callsites de `PlaybackClipPlayActivity` e `SdPlayBackSnapshotNewViAdapter` que constam no relatório constroem parâmetros com `EnumDeviceType.TAPO_CAMERA`. São caminhos de UI Tapo e não demonstram o valor correcto para a MC210.
+- A presença de vários callsites de construção de `WifiCameraParam` em ecrãs diferentes reforça que a origem deve ser rastreada no contexto do dispositivo e do percurso concreto, e não copiada de uma classe de UI semelhante.
+- A consulta global `TPMediaDevice` fornece capacidades e classificação usadas por gestores e selector. O selector SD continua a depender do objecto registado e das flags/capacidades reais.
+
+**Predicado do menu Download**
+- O corpo de `SdPlayBackSnapshotNewViAdapter.J1(SnapshotBean)` foi finalmente extraído. Quando `SnapshotBean.q()` é nulo, avalia o campo de estado do adaptador e os métodos de classificação do evento; quando não é nulo, devolve o estado booleano do adaptador. O adapter de tablet tem uma variante mais simples.
+- Isto é uma condição de elegibilidade da acção contextual, não a implementação do motor de exportação. A acção continua associada ao SnapshotBean específico.
+- Ainda é necessário mapear os campos de SnapshotBean e o estado que inicializa o booleano do adapter para interpretar todos os ramos sem inferência. Não usar J1 como API de exportação.
+
+**Conclusão**
+- A auditoria reforça a separação entre UI e motor: o stream Download Video tem a sua própria classe de ligação e não requer, estruturalmente, que a Activity permaneça aberta durante a transferência.
+- Contudo, a obtenção de `TPMediaDevice`, `WifiCameraParam`, pré-conexão e sessão autenticada permanece dependente do runtime global. Não foi identificada uma API independente que entregue esses objectos para a MC210.
+- A investigação anterior de `ThingInfo`/Thing components não resolve por si só a instalação do provider `h31.a`, a população do `TPMediaDevice` nem o gestor de pré-conexão.
+- Não copiar classes DEX, não fabricar provider/contextos/conexões e não reutilizar os parâmetros Tapo como se fossem os da MC210.
+
+**Próxima acção**
+- Nova auditoria estreita para localizar, em todos os splits, implementadores e callsites de `h31.a`/`h31.b.a`, origem de `TPMediaDevice` e ligação ao `MediaDeviceAPI`/gestor de pré-conexão; seguir também a inicialização do `WifiCameraParam` a partir do contexto específico MERCUSYS.
+- Em paralelo, preparar a solicitação formal à MERCUSYS/TP-Link de SDK/API Android distribuível que exponha dispositivo, conexão autenticada e exportação SD em segundo plano.
+- Preservar o fallback 0.11.11 sem alterações.
+
+**Estado**
+- Auditoria 51165498634: concluída com sucesso e inspeccionada.
+- Integração directa: NÃO IMPLEMENTADA e NÃO TESTADA.
+- APK/Gradle/Manifest/fallback: sem alterações.
+- Documento-mestre único actualizado.
