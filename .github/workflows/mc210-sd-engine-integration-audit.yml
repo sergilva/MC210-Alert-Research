@@ -1,0 +1,124 @@
+name: MC210 native SD export engine integration audit
+
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-engine-integration-audit.yml"
+      - "docs/PROJECT_STATUS_2026-12-17.md"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify official APKM and extract DEX/native libraries
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum --check
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              bad=z.testzip()
+              if bad: raise SystemExit("Corrupt APKM member: "+bad)
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("work/base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("work/base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path("work",Path(n).name).write_bytes(z.read(n))
+                  if n.startswith("lib/") and n.endswith(".so"):
+                      p=Path("output/native-libraries.txt")
+                      p.open("a").write(n+"\n")
+          print("DEX files:",len(list(Path("work").glob("classes*.dex"))))
+          PY
+      - name: Install pinned DEX parser
+        run: python3 -m pip install --disable-pip-version-check androguard==4.1.3
+      - name: Trace native SD export engine dependency surface
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          targets=[
+            "Lwn/s;","Lpc1/g0;","Lpc1/j;","Lpc1/f0;","Lpc1/i0;","Lpc1/a;","Lpc1/h0;","Lpc1/j0;",
+            "Lnc1/b;","Loc1/a;","Lcb1/t1;","Lk41/i0;","Lrc1/b;","Leb1/a;","Lwc1/b;","Lzc1/e;",
+            "Lt71/a;","Liy0/a;","Liy0/b;","Lad1/b;","Lcom/tplink/libtpmediaother/database/model/SnapshotBean;",
+            "Lcom/tplink/libtpmediaother/database/model/VideoInfo;"
+          ]
+          defs={}; methods=[]; all_refs={}
+          for p in sorted(Path("work").glob("classes*.dex")):
+            d=DEX(p.read_bytes())
+            for c in d.get_classes():
+              name=c.get_name()
+              defs[name]={"dex":p.name,"super":c.get_superclassname(),"interfaces":list(c.get_interfaces()),"methods":[]}
+              for m in c.get_methods():
+                code=m.get_code()
+                item={"name":m.get_name(),"descriptor":m.get_descriptor(),"access":m.get_access_flags_string(),
+                      "native":bool(m.get_access_flags() & 0x100),"refs":[],"invokes":[]}
+                if code:
+                  for ins in code.get_bc().get_instructions():
+                    out=ins.get_output()
+                    for typ in re.findall(r"L[^;]+;",out):
+                      item["refs"].append(typ)
+                    if ins.get_name().startswith("invoke-"):
+                      item["invokes"].append(out[:500])
+                defs[name]["methods"].append(item)
+                methods.append((name,item))
+          for name,c in defs.items():
+            refs=set(c.get("interfaces") or [])
+            if c.get("super"): refs.add(c["super"])
+            for m in c["methods"]: refs.update(m["refs"])
+            all_refs[name]=refs
+          closure=set(); frontier=[x for x in targets if x in defs]
+          while frontier:
+            current=frontier.pop()
+            if current in closure: continue
+            closure.add(current)
+            for ref in all_refs.get(current,()):
+              if ref in defs and ref not in closure: frontier.append(ref)
+          result={
+            "targets":targets,
+            "target_classes_found":[x for x in targets if x in defs],
+            "target_classes_missing":[x for x in targets if x not in defs],
+            "transitive_defined_class_closure_count":len(closure),
+            "transitive_defined_class_closure":sorted(closure),
+            "classes":{x:defs[x] for x in sorted(closure)},
+            "native_methods":[{"class":cn,**m} for cn,m in methods if m["native"] and (cn in closure or cn in targets)],
+            "external_references":sorted({r for cn in closure for r in all_refs.get(cn,()) if r not in defs}),
+          }
+          Path("output/sd-engine-dependency-closure.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+          lines=["MC210 NATIVE SD EXPORT ENGINE — DEPENDENCY AUDIT",
+                 "Target classes found: "+str(len(result["target_classes_found"]))+"/"+str(len(targets)),
+                 "Transitive defined class closure: "+str(len(closure)),
+                 "Native methods in closure: "+str(len(result["native_methods"])),"",
+                 "TARGETS FOUND:"]+result["target_classes_found"]+["","TARGETS MISSING:"]+result["target_classes_missing"]+["","TRANSITIVE CLASS CLOSURE:"]
+          for cn in sorted(closure):
+            c=defs[cn]; lines.append("\n### "+cn+" ["+c["dex"]+"]")
+            lines.append("super="+str(c["super"])+" interfaces="+str(c["interfaces"]))
+            for m in c["methods"]:
+              if m["invokes"] or m["native"]:
+                lines.append("  "+m["name"]+m["descriptor"]+(" [NATIVE]" if m["native"] else ""))
+                lines.extend("    "+x for x in m["invokes"])
+          lines += ["","EXTERNAL TYPE REFERENCES:"]+result["external_references"]
+          Path("output/sd-engine-dependency-closure.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines[:2500]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-native-sd-engine-integration-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
