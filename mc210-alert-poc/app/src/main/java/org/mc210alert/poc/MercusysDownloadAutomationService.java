@@ -126,7 +126,8 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         int downloadCount = downloadNodes == null ? 0 : downloadNodes.size();
 
         StringBuilder report = new StringBuilder();
-        report.append("SD UI diagnóstico: class=").append(root.getClassName())
+        report.append("SD UI diagnóstico: windowId=").append(root.getWindowId())
+            .append(", class=").append(root.getClassName())
             .append(", iv_more_count=").append(overflowCount)
             .append(", tv_download_count=").append(downloadCount);
 
@@ -158,6 +159,16 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             }
         }
 
+        // Popup/context menus may be exposed as a new Accessibility window.
+        // If neither known SD control is present, dump a bounded tree to reveal
+        // the actual menu item IDs, labels and clickability on the Pixel.
+        if (overflowCount == 0 && downloadCount == 0) {
+            report.append("\\nWINDOW_TREE_BEGIN");
+            int[] remaining = new int[]{100};
+            appendNodeTree(report, root, 0, 7, remaining);
+            report.append("\\nWINDOW_TREE_END nodes_remaining=").append(remaining[0]);
+        }
+
         String signature = report.toString();
         if (!signature.equals(lastDiagnosticSignature)) {
             lastDiagnosticSignature = signature;
@@ -183,6 +194,25 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
         if (value == null) return "";
         String text = value.toString().replace('\n', ' ').replace('\r', ' ');
         return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    private void appendNodeTree(StringBuilder out, AccessibilityNodeInfo node,
+            int depth, int maxDepth, int[] remaining) {
+        if (node == null || remaining[0] <= 0) return;
+        remaining[0]--;
+        out.append("\\nTREE[").append(depth).append("] ");
+        appendNodeDescription(out, node);
+        if (depth >= maxDepth || remaining[0] <= 0) return;
+        int count = node.getChildCount();
+        for (int i = 0; i < count && remaining[0] > 0; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            try {
+                appendNodeTree(out, child, depth + 1, maxDepth, remaining);
+            } finally {
+                child.recycle();
+            }
+        }
     }
 
     private void appendDescendantText(StringBuilder out, AccessibilityNodeInfo node,
