@@ -8,3 +8,42 @@
 - Objectivo: obter o corpo de `Li81/o`, fechar a transformação de `deviceTypes` e `refreshInfo`, e ligar `ThingApi.getThingList` aos DTOs e à reconciliação em `TPIoTClientManager`.
 - **Documento único para retoma:** `docs/PROJECT_STATUS_2026-12-17.md`. Todo o contexto necessário para retomar o projecto deve ficar neste ficheiro: decisões, arquitectura, resultados, limitações, IDs dos runs/artefactos, estado da aplicação e próxima acção concreta. Não criar relatórios autónomos de progresso que fragmentem o histórico.
 - Nenhuma alteração ao código de exportação, nenhuma APK nova e nenhuma execução do motor SD autónomo.
+
+
+### 13.45.9 — análise do run 51128901690: API, DTOs e lambdas (22-12-2026)
+
+**Execução e artefacto**
+- Run 51128901690, job 157894065256: completed/success; checkout, verificação/extracção do APKM, análise DEX e upload concluídos.
+- Commit analisado: 0ca2785e8ac9f7a9dda187b666bd7dd95426c281.
+- Artefacto mc210-sd-repository-api-dto-lambda-callgraph, ID 17577006483, ZIP SHA-256 b457182854e39251310bf462adaa0ad6971cfb3ad11779a678dc6bc306eeab5f.
+- Conteúdo: JSON e TXT com 3 640 métodos extraídos. Auditoria estática DEX; não executou a app nem qualquer pedido cloud.
+
+**Resultado principal — a lambda em falta não é a origem dos dispositivos**
+- TPIoTClientManager.g4(List deviceTypes, List refreshInfo) chama A2(deviceTypes), que transforma a lista numa sequência Rx, e aplica o predicado Li81/o.test(...).
+- Li81/o guarda a segunda lista e chama TPIoTClientManager.y(refreshInfo, BaseALIoTDevice).
+- y(...) compara BaseALIoTDevice.getEnumDeviceType() com os elementos da lista; lista nula significa aceitar, lista vazia rejeitar, caso contrário exige contains(enumDeviceType).
+- Portanto, Li81/o é filtro de tipos de dispositivos já materializados. Não consulta ThingApi, não transforma DTO cloud e não cria a MC210. A pista anterior foi agora resolvida e deixa de ser uma lacuna.
+
+**Origem cloud e paginação**
+- ThingCloudRepository.L1(ThingListPageParams, String, boolean) constrói a cadeia assíncrona de consulta; a lambda ThingCloudRepository$v prepara o pedido a partir dos parâmetros de página, identificador de conta/contexto e flag booleana.
+- A lambda interna ThingCloudRepository$v$a obtém a instância de ThingApi do próprio repositório e chama:
+  getThingList(String accountOrContext, int page, int pageSize, String filter, boolean flagA, boolean flagB, boolean flagC).
+- Os três booleanos finais são obtidos de ThingCloudRepository.q0(), ThingCloudRepository.r0() e do campo v.c; o seu significado funcional ainda não está estabelecido. Não lhes atribuir semântica por inferência.
+- R0(...) e U0(...) usam L1 e agregam páginas/listas através de lambdas. Esta é a via de listagem Thing cloud já identificada; a análise presente não prova ainda quais os valores de parâmetros que o fluxo real de refresh fornece nem a resposta efectiva para a MC210.
+- O método da interface ThingApi.getThingList está identificado por callsite e assinatura; a extracção não devolveu a implementação Retrofit/annotations necessária para fixar aqui o URL HTTP, método e nomes dos parâmetros.
+
+**Conversão em objecto de câmara**
+- TPIoTClientManager.M3(ThingDevice) verifica ThingDevice.isCameraObject() e, quando verdadeiro, constrói ALCameraDevice(ThingDevice).
+- O caminho paralelo L3(TCDeviceBean) faz a mesma selecção por TCDeviceBean.isCameraObject() e constrói ALCameraDevice(TCDeviceBean).
+- S2(...) reconcilia dados Thing cloud, dados TC cloud e mapa de dispositivos existentes; converte por M3/L3 quando necessário, actualiza entradas existentes e trata a informação de descoberta local. A criação do objecto de câmara é assim uma consequência da sincronização oficial, não da lista REST AccountV2.
+- A conclusão anterior mantém-se: o catálogo AccountV2 validado (MC210 presente) não substitui os DTOs completos ThingDevice/TCDeviceBean, nem o contexto oficial e as capacidades da câmara exigidos pelo motor SD.
+
+**Implicações para a arquitectura**
+- A auditoria fecha a pergunta sobre Li81/o: não é um mecanismo para injectar a câmara; filtra o resultado de uma sequência de refresh já preparada.
+- A integração directa precisa de uma via suportada para obter ThingDevice/resposta completa de getThingList, deixar o SDK efectuar a conversão oficial M3, e completar a reconciliação/contexto. Não fabricar ThingDevice, ALCameraDevice, capacidades, flags ou registos globais.
+- A chamada depende do repositório e do contexto de conta do SDK. Reproduzir apenas a assinatura HTTP sem os DTOs, credenciais/contexto e inicialização oficial não equivale a inicializar o runtime SD.
+- Próxima investigação focada: (1) seguir ThingCloudRepository.L1/R0/U0 até à chamada real do refresh TPIoTClientManager.g4/f4; (2) obter a implementação Retrofit de ThingApi.getThingList e os DTOs de resposta ThingListPageResult/ThingDevice; (3) identificar como a resposta específica MERCUSYS popula CameraBasicInfo/CameraComponent e o registo usado pela factory SD; (4) avaliar se estes módulos SDK são distribuíveis/licenciados para integração numa app independente.
+- Não houve alterações ao motor de exportação, APK nova, nem teste runtime/Pixel. O fluxo Accessibility 0.11.11 continua a ser fallback comprovado, e a integração directa SD permanece por implementar.
+
+**Documento de retoma**
+- Esta secção foi acrescentada ao presente documento-mestre. Não foi criado relatório autónomo; o ficheiro docs/PROJECT_STATUS_2026-12-17.md continua a ser a fonte única de retoma.
