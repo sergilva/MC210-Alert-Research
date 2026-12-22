@@ -284,3 +284,13 @@
 - O objectivo é observar a descrição real da linha e localizar o timestamp sem pressupor que esteja no pai imediato.
 - A lógica de correspondência e de cliques não foi alargada: o overflow só poderá ser accionado se continuar a existir exactamente uma correspondência temporal segura; o item Download continua condicionado à janela contextual verificada.
 - A versão é diagnóstica e não deve ser considerada uma correcção funcional até novo teste no Pixel.
+
+
+### Resultado da build 0.11.9
+- GitHub Actions run `50948881637`, commit `3e68d6ce5b57d1ddebe79267c306784f3e49a9ea`: completed / success.
+- Job `157283042871`: todos os passos concluídos com sucesso, incluindo Build Debug APK e Build signed release APK.
+- Release assinado: artefacto `17502180356`, nome `mc210-alert-release-signed`.
+- SHA-256 do ZIP do artefacto, conforme metadados do GitHub: `71cf7e081e5b6d61b43797fca48cd764432ce2e92f237ad0d47551ce7f56e32b`.
+- APK extraído e verificado no runtime em `/mnt/data/mc210-alert-0.11.9-release/app-release.apk`, 45 520 bytes.
+- SHA-256 do APK: `f73805ffb2d0680f7700745ae5cc142cd5692346766813688cb728b71cf1194a`.
+- Build concluída; teste real no Pixel ainda pendente. A versão 0.11.9 permanece diagnóstica e não executa exportação automática sem correspondência exacta.
