@@ -4,15 +4,15 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
- // 0.11.6: read-only diagnostics for SD row overflow and Download menu.
+ // 0.11.7: bounded Accessibility tree diagnostics for SD context menu.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
   applicationId="org.mc210alert.poc"
   minSdk=26
   targetSdk=35
-  versionCode=17
-  versionName="0.11.6"
+  versionCode=18
+  versionName="0.11.7"
  }
  compileOptions {
   sourceCompatibility=JavaVersion.VERSION_17
