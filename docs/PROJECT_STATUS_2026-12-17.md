@@ -226,3 +226,15 @@
 - A integração directa do motor SD permanece não implementada e não testada.
 - Sem APK nova, sem alteração ao fallback, sem pedidos mutáveis à cloud e sem teste runtime/Pixel nesta etapa.
 - Este resultado e as próximas acções ficam registados neste documento-mestre único.
+
+
+### 13.45.15 — auditoria dirigida da autenticação Thing API e wiring de repositórios (22-12-2026)
+
+- Criado workflow `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml`.
+- Commit: `264b39b8ad9aa012c2066b460e1fa7ee78bc60c0`.
+- Run `51153139253`: estado `queued` no momento do registo; ainda sem job/logs/artefacto. **Não assumir que arrancou ou terminou.**
+- Artefacto esperado: `mc210-sd-thing-runtime-auth-wiring-audit`.
+- Objectivo: extrair fontes e callsites completos do CommonCameraRepository/ThingCloudRepository, origem de `h90.a`, criação do ThingApi, interceptors e autenticação, inicialização DI e relação entre Thing components, CameraComponent e o runtime de câmara.
+- O workflow usa exclusivamente o APKM MERCUSYS 2.4.931 já verificado por SHA-256 e JADX; não executa pedidos cloud nem altera dados da conta.
+- Próxima acção: consultar run `51153139253`; quando terminar, descarregar e inspeccionar o artefacto, validar as classes/callsites e registar resultados neste documento-mestre.
+- O commit documental imediatamente anterior foi `2a6e7546877d6d0fd19738e2940ede1b1ff553bc`, que acrescentou a secção 13.45.14. A nova secção regista apenas o workflow e o seu estado inicial; não antecipa resultados.
