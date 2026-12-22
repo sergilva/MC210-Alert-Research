@@ -8,6 +8,11 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.List;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Narrowly scoped UI bridge for the official MERCUSYS playback screen (0.11.5 gate).
@@ -18,6 +23,10 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     private static final String MERCUSYS_PACKAGE = "com.mercusys.halo";
     private static final String SD_OVERFLOW_ID = MERCUSYS_PACKAGE + ":id/iv_more";
     private static final String SD_DOWNLOAD_ID = MERCUSYS_PACKAGE + ":id/tv_download";
+    private static final String SD_MENU_ACTION_ID = MERCUSYS_PACKAGE + ":id/tv_action1";
+    private static final String SD_MENU_CONTAINER_ID = MERCUSYS_PACKAGE + ":id/design_bottom_sheet";
+    private static final Pattern EVENT_TIME_PATTERN = Pattern.compile("Tempo de acionamento do evento:\\s*(\\d{2}:\\d{2}:\\d{2})");
+    private static final String KEY_OVERFLOW_CLICKED_EPOCH = "overflow_clicked_event_epoch";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean scanQueued;
@@ -35,7 +44,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
     @Override public void onServiceConnected() {
         super.onServiceConnected();
-        Log.i(TAG, "Diagnóstico Accessibility SD Download activado (somente leitura; sem cliques).");
+        Log.i(TAG, "Automatização SD Download activada: correspondência exacta do timestamp FCM antes de abrir o menu.");
         mediaImporter = new MercusysMediaImporter(this);
         mediaImporter.start();
     }
@@ -108,67 +117,88 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     }
 
     /**
-     * Read-only diagnostic for the SD row overflow and its Download action.
-     * This build deliberately performs no UI click. We first need the Pixel's
-     * actual accessibility hierarchy to prove which iv_more belongs to the
-     * notification's SnapshotBean and that tv_download is the SD menu item.
+     * Executes only the official SD list-row overflow -> Download action.
+     * The row must match the pending FCM event timestamp exactly (local HH:mm:ss).
+     * The Download item must be the verified tv_action1 inside design_bottom_sheet.
      */
     private boolean scanRoot(AccessibilityNodeInfo root,
             android.content.SharedPreferences prefs) {
         if (root.getPackageName() == null
                 || !MERCUSYS_PACKAGE.contentEquals(root.getPackageName())) return false;
+        long eventEpoch = prefs.getLong(MercusysDownloadAutomation.KEY_PENDING_EPOCH, 0L);
+        if (eventEpoch <= 0L) return false;
 
-        List<AccessibilityNodeInfo> overflowNodes =
-            root.findAccessibilityNodeInfosByViewId(SD_OVERFLOW_ID);
-        List<AccessibilityNodeInfo> downloadNodes =
-            root.findAccessibilityNodeInfosByViewId(SD_DOWNLOAD_ID);
-        int overflowCount = overflowNodes == null ? 0 : overflowNodes.size();
-        int downloadCount = downloadNodes == null ? 0 : downloadNodes.size();
-
-        StringBuilder report = new StringBuilder();
-        report.append("SD UI diagnóstico: windowId=").append(root.getWindowId())
-            .append(", class=").append(root.getClassName())
-            .append(", iv_more_count=").append(overflowCount)
-            .append(", tv_download_count=").append(downloadCount);
-
-        if (overflowNodes != null) {
-            for (int i = 0; i < overflowNodes.size(); i++) {
-                AccessibilityNodeInfo node = overflowNodes.get(i);
-                if (node == null) continue;
-                report.append("\nOVERFLOW[").append(i).append("] ");
-                appendNodeDescription(report, node);
-                AccessibilityNodeInfo parent = node.getParent();
-                int depth = 0;
-                while (parent != null && depth < 4) {
-                    report.append("\n  PARENT[").append(depth).append("] ");
-                    appendNodeDescription(report, parent);
-                    if (depth == 0) {
-                        appendDescendantText(report, parent, 0, 2, new int[]{16});
+        List<AccessibilityNodeInfo> actions = root.findAccessibilityNodeInfosByViewId(SD_MENU_ACTION_ID);
+        List<AccessibilityNodeInfo> containers = root.findAccessibilityNodeInfosByViewId(SD_MENU_CONTAINER_ID);
+        if (actions != null && containers != null && !actions.isEmpty() && !containers.isEmpty()) {
+            for (AccessibilityNodeInfo action : actions) {
+                if (action == null) continue;
+                try {
+                    if (!"Download".contentEquals(action.getText()) || !action.isVisibleToUser()
+                            || !action.isEnabled() || !action.isClickable()) continue;
+                    Log.i(TAG, "Menu contextual SD confirmado: tv_action1=Download, windowId="
+                        + root.getWindowId() + "; a executar Download do evento FCM.");
+                    if (action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        prefs.edit().putLong(MercusysDownloadAutomation.KEY_LAST_CLICKED_EPOCH, eventEpoch)
+                            .putBoolean(MercusysDownloadAutomation.KEY_PENDING, false)
+                            .remove(KEY_OVERFLOW_CLICKED_EPOCH).apply();
+                        Log.i(TAG, "AÇÃO DOWNLOAD SD ACEITE pela Acessibilidade. EventoEpoch="
+                            + eventEpoch + "; aguardar confirmação de MP4 novo em DCIM/Halo.");
+                        MercusysMediaImporter.scanNow(this);
+                        return true;
                     }
-                    parent = parent.getParent();
-                    depth++;
+                    Log.w(TAG, "ACTION_CLICK recusado no botão Download; evento permanece pendente.");
+                } finally { action.recycle(); }
+            }
+        }
+
+        List<AccessibilityNodeInfo> overflowNodes = root.findAccessibilityNodeInfosByViewId(SD_OVERFLOW_ID);
+        int matches = 0;
+        AccessibilityNodeInfo matchedOverflow = null;
+        String expectedTime = new SimpleDateFormat("HH:mm:ss", Locale.US)
+            .format(new Date(eventEpoch * 1000L));
+        if (overflowNodes != null) {
+            for (AccessibilityNodeInfo node : overflowNodes) {
+                if (node == null) continue;
+                AccessibilityNodeInfo parent = node.getParent();
+                try {
+                    if (parent == null || !parent.isVisibleToUser() || !parent.isEnabled()
+                            || !parent.isClickable()) continue;
+                    CharSequence description = parent.getContentDescription();
+                    if (description == null) continue;
+                    Matcher matcher = EVENT_TIME_PATTERN.matcher(description);
+                    if (matcher.find() && expectedTime.equals(matcher.group(1))
+                            && node.isVisibleToUser() && node.isEnabled() && node.isClickable()) {
+                        matches++;
+                        if (matchedOverflow != null) matchedOverflow.recycle();
+                        matchedOverflow = AccessibilityNodeInfo.obtain(node);
+                    }
+                } finally {
+                    if (parent != null) parent.recycle();
+                    node.recycle();
                 }
             }
         }
-        if (downloadNodes != null) {
-            for (int i = 0; i < downloadNodes.size(); i++) {
-                AccessibilityNodeInfo node = downloadNodes.get(i);
-                if (node == null) continue;
-                report.append("\nDOWNLOAD[").append(i).append("] ");
-                appendNodeDescription(report, node);
-            }
-        }
 
-        // Popup/context menus may be exposed as a new Accessibility window.
-        // If neither known SD control is present, dump a bounded tree to reveal
-        // the actual menu item IDs, labels and clickability on the Pixel.
-        if (overflowCount == 0 && downloadCount == 0) {
-            report.append("\nWINDOW_TREE_BEGIN");
-            int[] remaining = new int[]{100};
-            appendNodeTree(report, root, 0, 7, remaining);
-            report.append("\nWINDOW_TREE_END nodes_remaining=").append(remaining[0]);
+        StringBuilder report = new StringBuilder();
+        report.append("SD UI: windowId=").append(root.getWindowId())
+            .append(", expected_event_time=").append(expectedTime)
+            .append(", matching_rows=").append(matches)
+            .append(", iv_more_count=").append(overflowNodes == null ? 0 : overflowNodes.size())
+            .append(", tv_action1_count=").append(actions == null ? 0 : actions.size());
+        if (matches == 1 && matchedOverflow != null
+                && prefs.getLong(KEY_OVERFLOW_CLICKED_EPOCH, 0L) != eventEpoch) {
+            try {
+                if (matchedOverflow.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    prefs.edit().putLong(KEY_OVERFLOW_CLICKED_EPOCH, eventEpoch).apply();
+                    report.append("\\nOVERFLOW SD da linha FCM ").append(expectedTime)
+                        .append(" accionado; a aguardar o menu Download.");
+                } else { report.append("\\nACTION_CLICK do overflow correspondente foi recusado."); }
+            } finally { matchedOverflow.recycle(); }
+        } else {
+            if (matchedOverflow != null) matchedOverflow.recycle();
+            if (matches > 1) report.append("\\nAmbiguidade: mais de uma linha corresponde; nenhum clique executado.");
         }
-
         String signature = report.toString();
         if (!signature.equals(lastDiagnosticSignature)) {
             lastDiagnosticSignature = signature;
