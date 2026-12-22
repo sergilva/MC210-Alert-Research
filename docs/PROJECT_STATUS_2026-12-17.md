@@ -454,3 +454,34 @@
 - A build/compilação não simula Keyguard, Doze, restrições de Activity launch nem políticas do Android no Pixel; o teste de ecrã bloqueado tem obrigatoriamente de ser executado no dispositivo real.
 - Um teste bloqueado só conta como sucesso se a exportação ocorrer sem interacção do utilizador durante o período de bloqueio. Se a MERCUSYS/Android bloquear a abertura da Activity, registar a falha sem contornar o Keyguard nem automatizar desbloqueio.
 - A 0.11.12 não deve ser promovida a referência funcional antes de passar os testes bloqueados e a confirmação estável do MP4.
+
+
+## 13.41 — retoma de exportação após atraso do Keyguard: 0.11.13 (22-12-2026)
+
+### Diagnóstico do teste bloqueado
+- No teste com a 0.11.12, a MERCUSYS só abriu quando o utilizador desbloqueou o Pixel, cerca de três minutos após a deteção.
+- A recolha Accessibility observou uma janela MERCUSYS, mas ainda sem linhas SD nem controlos de overflow.
+- A auditoria do código identificou um limite de 120 segundos para o estado `KEY_PENDING`, contado a partir do envio do PendingIntent oficial (65 segundos depois da deteção).
+- Assim, quando o Android adiou a abertura da Activity até ao desbloqueio, o evento podia expirar antes de a interface de reprodução ficar disponível. Esta é uma causa concreta e compatível com a cronologia; o teste não prova que seja a única restrição.
+
+### Alterações 0.11.13
+- `versionCode=24`, `versionName=0.11.13`.
+- A janela do evento pendente passa de 120 segundos para 15 minutos, permitindo que a Activity oficial seja adiada pelo Keyguard e que a interface seja inspeccionada depois do desbloqueio.
+- O limite do agendamento ainda não enviado mantém-se separado em 120 segundos. Se o processo morrer antes de enviar o PendingIntent original, a aplicação não inventa nem reconstrói uma acção oficial.
+- Quando o serviço de Acessibilidade se liga/religa, recupera o estado pendente persistido em SharedPreferences e agenda uma inspecção da janela MERCUSYS.
+- Os eventos Accessibility da MERCUSYS continuam a desencadear novas inspecções enquanto o evento estiver pendente.
+- Não se tenta desbloquear o dispositivo, contornar o Keyguard, iniciar uma Activity alternativa, nem accionar controlos fora da interface MERCUSYS.
+- A correlação FCM → intervalo SD, a regra de correspondência única, o overflow da linha, o menu contextual Download e o observador read-only de `DCIM/Halo/` permanecem inalterados.
+
+### Validação pendente
+1. Confirmar build Release assinada da 0.11.13.
+2. Instalar por cima da versão existente com `adb install -r`, sem desinstalar nem limpar dados.
+3. Repetir teste com ecrã bloqueado, sem tocar no Pixel durante pelo menos 4 minutos após a deteção.
+4. Confirmar no log que o evento permanece pendente após 120 segundos, que a Activity abre após desbloqueio e que a linha SD correspondente é identificada de forma inequívoca.
+5. Confirmar menu Download, novo MP4 em `DCIM/Halo/`, três leituras consecutivas de tamanho estável e reprodução integral.
+6. Repetir o teste. A 0.11.13 não é considerada validada com ecrã bloqueado até passar estes testes reais.
+
+### Commits
+- Aumento da janela persistente: `a37aeb682afbff43e57ab722d94c95c036eb7d71`.
+- Retoma de inspecção ao ligar o serviço: `cca4c3e861d81852cb49a9a59a4d167cb2911c19`.
+- Bump de versão: `6783e9a7b4b73214d6086a91da45667788fee5d0`.
