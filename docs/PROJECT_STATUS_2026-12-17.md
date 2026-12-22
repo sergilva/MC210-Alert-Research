@@ -494,3 +494,45 @@
 - APK extraído e verificado em `/mnt/data/mc210-alert-0.11.13-release/app-release.apk`, 48 600 bytes.
 - SHA-256 APK: `91f41639938d020a165bad0fa24cbcba085ab011efa7609ca3a59a1f55c143ab`.
 - Build concluída; teste real no Pixel ainda pendente. Não promover a baseline até validar a retoma após Keyguard e a confirmação estável do MP4.
+
+
+## 13.42 — mudança de arquitectura: exportação SD sem interface MERCUSYS (22-12-2026)
+
+### Decisão
+- A interface MERCUSYS deixa de ser considerada requisito da arquitectura-alvo. O teste com Pixel bloqueado mostrou que a Activity oficial não abre em tempo útil; sem a Activity de Reprodução, a ponte Accessibility não consegue seleccionar a linha SD nem accionar Download.
+- O percurso UI (PendingIntent → Activity MERCUSYS → Accessibility → overflow → Download) fica apenas como fallback de compatibilidade e baseline de regressão. Não é a solução de funcionamento bloqueado.
+- A arquitectura-alvo passa a invocar directamente o motor oficial SD, sem iniciar Activity da MERCUSYS:
+  FCM → fila persistente de eventos → resolução do dispositivo/câmara e intervalo SD → selector oficial de motor → sessão de download → recepção de stream → demux TS → MediaMuxer → publicação MediaStore em DCIM/Halo.
+- A exportação só é considerada concluída após callback de sucesso, MP4 válido, tamanho estável e reprodução integral. Não basta aceitar o pedido.
+
+### Factos técnicos já identificados
+- O percurso oficial SD é distinto do CloudVideo/HLS. A UI de clip chama PlaybackClipPlayViewModel.b2()/z2(), que constrói SnapshotBean e delega em wn/s.h().
+- O gestor wn/s.h() associa VideoInfo/callbacks e invoca Lpc1/j0.h(); a factory Lpc1/g0 escolhe Lpc1/j ou Lpc1/f0 segundo as capacidades reais da câmara.
+- A transferência usa o broker Lnc1/b, sessões Loc1/a, preparação GetDownload em Lk41/i0.z0(), e caminho de socket/HTTP em Lrc1/b → Leb1/a. O stream é entregue ao pipeline de demux/writer Lwc1/b → Lzc1/e → Lt71/a (MediaMuxer).
+- A gestão final passa por wn/s.u()/E() e os helpers de publicação do armazenamento. O motor não é setDownloadPlayback, tool_video nem o downloader CloudVideo HLS.
+- O selector de motor não deve ser forçado: a MC210 não consta da allowlist DualShot observada e as flags/capacidades do SDK têm de ser obtidas em runtime.
+- A autenticação AccountV2 e catálogo de dispositivos já validados não equivalem a uma sessão SD pronta. Falta integrar a inicialização do contexto oficial, a identidade interna do dispositivo, os parâmetros de stream e a negociação de ligação.
+- Não existe ainda prova de que o SDK/binários sejam redistribuíveis autonomamente. A integração deve respeitar licenças e termos; não copiar indiscriminadamente código proprietário nem contornar autenticação.
+
+### Trabalho iniciado
+- Adicionado .github/workflows/mc210-sd-engine-integration-audit.yml para calcular a superfície de dependências transitivas das classes do motor SD directamente a partir do APKM oficial, incluindo métodos nativos, referências externas e bibliotecas .so.
+- Workflow adicionado no commit 610c53c99798d6a1264eedbb5148b7f03f225fca; push para a branch activa deverá iniciar a auditoria.
+- O relatório do workflow será usado para decidir o menor conjunto de componentes que pode ser integrado e identificar dependências Android, nativas, de contexto, autenticação e inicialização.
+- Ainda não foi incorporado qualquer binário proprietário na MC210 Alert e ainda não existe implementação executável do motor directo. A alteração do workflow é auditoria, não exportação.
+
+### Plano de implementação por etapas
+1. Fechar a auditoria de dependências e separar componentes SDK reutilizáveis de estado/UI global da MERCUSYS.
+2. Criar uma interface interna MercusysSdExportEngine com contrato de pedido, callbacks de progresso/conclusão/erro/cancelamento e destino, sem dependência de Activity.
+3. Construir uma PoC isolada para exportação manual de um intervalo SD conhecido, sem FCM nem UI MERCUSYS.
+4. Validar o motor no Pixel desbloqueado e bloqueado; confirmar MP4 integral, estabilidade e publicação em DCIM/Halo.
+5. Só depois ligar a fila persistente FCM → resolução inequívoca do clip → engine. Manter a ponte Accessibility 0.11.11 como fallback até à equivalência funcional.
+6. Investigar licença/distribuição do SDK e necessidade de bibliotecas nativas antes de incluir dependências na aplicação.
+
+### Critérios de aceitação
+- Nenhuma Activity ou interface MERCUSYS necessária para a exportação.
+- Correlação inequívoca FCM → câmara → intervalo SD.
+- Selector oficial de motor e parâmetros obtidos sem valores inventados.
+- Transferência e callbacks de conclusão confirmados.
+- MP4 integral, válido, estável e reproduzível em DCIM/Halo.
+- Execução em segundo plano com ecrã bloqueado, recuperação após morte do processo e deduplicação.
+- Falhas explícitas e recuperáveis; nunca marcar como concluído um pedido apenas aceite.
