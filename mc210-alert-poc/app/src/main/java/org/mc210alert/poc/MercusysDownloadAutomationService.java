@@ -22,7 +22,6 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     private static final String TAG = "MC210AutoDownload";
     private static final String MERCUSYS_PACKAGE = "com.mercusys.halo";
     private static final String SD_OVERFLOW_ID = MERCUSYS_PACKAGE + ":id/iv_more";
-    private static final String SD_DOWNLOAD_ID = MERCUSYS_PACKAGE + ":id/tv_download";
     private static final String SD_MENU_ACTION_ID = MERCUSYS_PACKAGE + ":id/tv_action1";
     private static final String SD_MENU_CONTAINER_ID = MERCUSYS_PACKAGE + ":id/design_bottom_sheet";
     private static final Pattern EVENT_TIME_PATTERN = Pattern.compile("Tempo de acionamento do evento:\\s*(\\d{2}:\\d{2}:\\d{2})");
@@ -130,7 +129,9 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
         List<AccessibilityNodeInfo> actions = root.findAccessibilityNodeInfosByViewId(SD_MENU_ACTION_ID);
         List<AccessibilityNodeInfo> containers = root.findAccessibilityNodeInfosByViewId(SD_MENU_CONTAINER_ID);
-        if (actions != null && containers != null && !actions.isEmpty() && !containers.isEmpty()) {
+        if (actions != null && containers != null && !actions.isEmpty() && !containers.isEmpty()
+                && prefs.getLong(KEY_OVERFLOW_CLICKED_EPOCH, 0L) == eventEpoch
+                && containers.get(0) != null && containers.get(0).isVisibleToUser()) {
             for (AccessibilityNodeInfo action : actions) {
                 if (action == null) continue;
                 try {
@@ -191,13 +192,13 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             try {
                 if (matchedOverflow.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                     prefs.edit().putLong(KEY_OVERFLOW_CLICKED_EPOCH, eventEpoch).apply();
-                    report.append("\\nOVERFLOW SD da linha FCM ").append(expectedTime)
+                    report.append("\nOVERFLOW SD da linha FCM ").append(expectedTime)
                         .append(" accionado; a aguardar o menu Download.");
-                } else { report.append("\\nACTION_CLICK do overflow correspondente foi recusado."); }
+                } else { report.append("\nACTION_CLICK do overflow correspondente foi recusado."); }
             } finally { matchedOverflow.recycle(); }
         } else {
             if (matchedOverflow != null) matchedOverflow.recycle();
-            if (matches > 1) report.append("\\nAmbiguidade: mais de uma linha corresponde; nenhum clique executado.");
+            if (matches > 1) report.append("\nAmbiguidade: mais de uma linha corresponde; nenhum clique executado.");
         }
         String signature = report.toString();
         if (!signature.equals(lastDiagnosticSignature)) {
