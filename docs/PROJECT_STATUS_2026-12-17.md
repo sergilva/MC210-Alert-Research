@@ -294,3 +294,53 @@
 - Run `51155690518`, job `157987548220`, commit `234fbdb3eccde9eee12ae5241f93acb48001c5bc`.
 - Estado no último poll: checkout e verificação do APKM concluídos; JADX ainda em execução; extracção e artefacto pendentes.
 - Objectivo: incluir fontes integrais de `fx0.a`, classes de ambiente de conta, repositórios base e providers para fechar o grafo de bootstrap/auth. Não antecipar resultados.
+
+
+### 13.45.18 — resultado da auditoria complementar do bootstrap, contexto de conta e repositórios (22-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml`.
+- Commit auditado: `234fbdb3eccde9eee12ae5241f93acb48001c5bc`.
+- Run `51155690518`, job `157987548220`: completed/success; checkout, verificação do APKM, JADX, extracção e upload concluídos.
+- Artefacto `mc210-sd-thing-runtime-auth-wiring-audit`, ID `17587498823`, ZIP SHA-256 `92fab17d28c987f5b615138a520ee459ce4096928766c34db9f0cb7b38798007`.
+- Relatório `thing-runtime-auth-wiring-audit.txt`, 41 174 288 bytes. Descarregado e inspeccionado. Análise estática JADX; sem execução do SDK, pedidos Thing API ou teste no Pixel.
+
+**Criação do contexto oficial de conta**
+- `lt.b` é o `TCAccountContext`. O construtor recebe um `TCAccountBean` e `lt.a` (CloudEnvironmentParams); não recebe uma String de token isolada.
+- O construtor configura o token no componente interno de autenticação e completa o mapa de app-server a partir dos parâmetros cloud, se necessário.
+- O gestor global `b81.a` mantém contextos por utilizador. O método `l(InterfaceC0047a)` instala um provider oficial de configuração/conta; se já existir conta persistida, cria/obtém o contexto a partir desse `TCAccountBean`. Caso contrário, cria contexto sem conta autenticada e mantém também um contexto de teste.
+- `b81.a.d(TCAccountBean)` constrói `lt.b` usando a configuração cloud fornecida pelo provider; `b81.a.i()` devolve o contexto activo ou o contexto base. O `TCAccountBean` activo é portanto parte essencial da identidade e estado cloud oficial.
+- `AppContext.CloudEnvironmentInitTask` recebe um `lt.b` já existente. Copia os parâmetros de ambiente desse contexto para `lt.a`, configura pinning/interceptors e serviços cloud, chama `fx0.a.o(lt.b, lt.a, appServerBaseUrl, serviceIds)`, e só depois resolve o cliente `h90.a` e o `TPIoTClientManager` pelo contentor DI.
+- O fluxo de inicialização não fabrica uma sessão a partir de um token arbitrário: pressupõe que o provider de conta já tenha produzido um `TCAccountBean` coerente com a configuração cloud da app.
+
+**Provider HTTP e autenticação**
+- `fx0.a` é o provider global `TPAppCloudContext`. Mantém o ambiente cloud, a configuração de serviços e clientes `h90.a` por conta; `h90.a` é construído com `TCAccountBean`, `lt.a`, URL base e parâmetros de serviços.
+- `fx0.a.o(...)` instala a configuração global e cria clientes de base; quando recebe um `lt.b` com conta, resolve também o cliente dessa conta. `fx0.a.h()` devolve o cliente activo (ou o cliente de base, conforme o estado).
+- `ThingCloudRepository` obtém ThingApi/serviços do Retrofit contido em `h90.a`, e os seus repositórios associados são resolvidos pelo contentor da conta. Não há evidência de uma configuração pública/suportada para injectar apenas o token AccountV2 e obter o mesmo runtime.
+- A auditoria identificou a cadeia de contexto/provider, mas não demonstrou uma conversão suportada de `AccountV2`/token cifrado da MC210 Alert para `TCAccountBean` com os campos, endpoints e estado necessários. Não inferir equivalência entre os dois modelos de sessão.
+
+**CameraThingBaseRepository e enriquecimento da câmara**
+- `CameraThingBaseRepository(TPCameraDeviceContext)` extrai o contexto de conta do contexto da câmara, resolve `ThingCloudRepository` e `MqttRepository` no contentor associado a essa conta e cria o helper de subscrição/estado da câmara.
+- `CommonCameraRepository.H3()` primeiro verifica se o `ALCameraDevice` do contexto já tem `CameraComponent`. Se não tiver, usa `ThingCloudRepository.C1(thingUrl, thingName)`; o callback transforma a resposta oficial `ThingComponentResult` numa lista de `ComponentBean` e num `CameraComponent`, e aplica-a ao `ALCameraDevice`.
+- Isto fecha a origem de CameraComponent e confirma que o enriquecimento pode vir da Thing API sem ler a cache privada, mas apenas depois de existir um `TPCameraDeviceContext` e um repositório cloud válidos.
+- A presença de `H3()` não prova que o método seja invocado automaticamente para a MC210 no fluxo de arranque, nem que um contexto criado fora do runtime oficial contenha todos os campos necessários ao selector SD.
+
+**Conclusão e decisão de arquitectura**
+- A auditoria fecha a cadeia estrutural: provider de conta → `TCAccountBean` → `lt.b` → bootstrap cloud `lt.a`/`fx0.a` → cliente `h90.a`/Retrofit → DI de repositórios → `TPCameraDeviceContext` → enriquecimento `CameraComponent` → registo global e runtime SD.
+- Não fecha a ponte de autenticação: a MC210 Alert tem login AccountV2 validado, mas ainda não há prova de que possa criar legitimamente o `TCAccountBean`/contexto oficial ou inicializar o mesmo cliente cloud com suporte. A app independente também não tem o provider oficial, o bootstrap Application nem os módulos SDK no Gradle.
+- A arquitectura directa continua tecnicamente plausível no interior do runtime MERCUSYS, mas a integração numa app independente não está demonstrada nem pronta para implementação. O APKM de engenharia continua a ser material de análise, não um SDK redistribuível nem autorização para incorporar código/binários.
+- Não copiar classes ou módulos proprietários para a app, não tentar ler a sandbox privada, não fabricar `TCAccountBean`/`lt.b` incompletos, não reutilizar tokens fora do contrato oficial e não contornar autenticação/certificados.
+- Não houve alterações à aplicação, Gradle, Manifest, serviços, versão, fallback ou APK; não houve pedidos cloud nem operações mutáveis.
+
+**Próximo passo técnico**
+1. Identificar, na documentação pública/contratual da TP-Link/MERCUSYS ou por contacto com o fornecedor, se existe SDK Android oficial e redistribuível que exponha o runtime de câmaras, Thing API e exportação SD, incluindo dependências e condições de licença.
+2. Em paralelo, auditar a origem exacta do provider `b81.a.InterfaceC0047a` e a integração do login oficial com `TCAccountBean`, sem copiar dados privados nem credenciais. O objectivo é perceber se há API de sessão suportada, não reproduzir a implementação privada.
+3. Se não existir SDK/API autorizada, não avançar para uma integração baseada em cópia de DEX/classes proprietárias. Reavaliar uma integração licenciada com a MERCUSYS ou manter o fallback Accessibility como opção com limitações explícitas.
+4. Só com uma via autorizada e runtime completo preparar PoC isolada do motor SD; primeiro clip seleccionado manualmente, depois FCM→evento SD. Validar MP4 integral, reproduzível e publicação em DCIM/Halo, incluindo Pixel bloqueado.
+5. Manter intacto o fallback 0.11.11 e os dois testes end-to-end bem-sucedidos até existir alternativa comprovada.
+
+**Estado global após esta auditoria**
+- A pesquisa estática do motor SD está suficientemente detalhada para identificar os componentes e a sequência interna.
+- O bloqueio principal deixou de ser descobrir o motor de exportação: é obter legal e tecnicamente o runtime cloud oficial e o contexto de conta/dispositivo completo numa app independente.
+- A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA no Pixel. Não declarar sucesso.
+- Documento-mestre único actualizado; não criar novo relatório autónomo.
