@@ -616,3 +616,6 @@
 - A primeira consulta ao commit não devolveu ainda runs; confirmar activação e estado antes de considerar que a análise começou.
 - Sem alterações ao código Android, Gradle, Manifest, serviços, versão ou fallback. A integração directa SD permanece NÃO IMPLEMENTADA e NÃO TESTADA. O fallback 0.11.11 mantém-se intacto.
 - Próxima acção: confirmar o run do commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159`, inspeccionar o artefacto e actualizar este mesmo documento.
+
+
+- Actualização (22-12-2026 21:58 UTC): o commit `27187a0d461cf48dfbd31089e4626e4e6ff4b159` desencadeou Run `51180442984`, workflow `MC210 SD stream manager lifecycle audit`, estado `queued`. A execução foi localizada; ainda não há resultado técnico nem artefacto.
