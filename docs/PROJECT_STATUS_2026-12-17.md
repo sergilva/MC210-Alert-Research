@@ -409,3 +409,48 @@
 - O teste deverá mostrar primeiro `NOVO MP4 DETECTADO` (possivelmente com zero bytes), depois leituras de estabilidade e finalmente `EXPORTAÇÃO CONCLUÍDA`.
 - A 0.11.12 não deve ser considerada validada em execução real até esse último registo ser observado no Pixel.
 
+
+
+## 13.39 — referência funcional consolidada: 0.11.11 (22-12-2026)
+
+### Baseline funcional
+- A versão **0.11.11** fica identificada como referência funcional de exportação automática end-to-end.
+- Build de referência: GitHub Actions run `50952041834`, commit de versão `dc49900fa71f096a551e04ed4b44501649373d38`, artefacto Release assinado `17501473738`.
+- SHA-256 do APK Release: `a1563271366185d93c05d8bf881407303fdb3436595465bf635aa4876e743482`.
+- O utilizador confirmou dois testes reais consecutivos no Pixel 10 Pro: em ambos foi criado um MP4 novo em `DCIM/Halo/`, integral, estável e reproduzível.
+- O segundo teste confirmou FCM 02:26:56 → linha SD iniciada 02:26:48, duração 72 s, offset 8 s → uma única correspondência → overflow da linha correcta → bottom sheet `windowId=3387` → `tv_action1=Download` aceite → MP4 novo detectado.
+- Esta versão deve permanecer como baseline de regressão. Não substituir nem reescrever a sequência FCM/intervalo SD/overflow/Download sem testes comparativos.
+- O comportamento com o ecrã bloqueado **não está ainda validado**. Não inferir esse resultado a partir dos testes com o dispositivo desbloqueado.
+
+## 13.40 — confirmação de estabilidade MP4: 0.11.12 (22-12-2026)
+
+### Alteração
+- Versão `0.11.12`, `versionCode=23`; alteração confinada a `MercusysMediaImporter`.
+- A sequência de automatização SD da 0.11.11 foi preservada; a lógica de correlação FCM, selecção da linha, overflow e escolha de Download não foi alterada.
+- Um novo ID MediaStore é acompanhado como candidato e não marcado como concluído na primeira detecção.
+- Tamanho zero mantém o candidato pendente; tamanho positivo e inalterado em três observações consecutivas confirma estabilidade.
+- O observador agenda leituras adicionais a cada 2,5 s enquanto existirem candidatos pendentes, com limite de 120 s. Um candidato que exceda o limite não é declarado concluído.
+- O observador permanece read-only em `DCIM/Halo/`: não copia, move, renomeia, apaga nem republica ficheiros.
+- O inventário inicial de IDs preexistentes é persistido para evitar confundir ficheiros antigos com novas exportações após reinício.
+
+### Build
+- GitHub Actions run `50955351446`, commit `fdf87a24a656f2d081be072117c1679af3106454`: completed / success.
+- Job `157304557029`: Build Debug APK, upload Debug, preparação da chave, Build signed Release APK e upload Release concluídos com sucesso.
+- Artefacto Release assinado: `17503647999`, nome `mc210-alert-release-signed`.
+- SHA-256 do ZIP do artefacto: `ef7007ff81a1234b560f8d6ed69153365fd94b9855c737b6cd9dd83ff1777dc7`.
+- APK extraído e verificado: `app-release.apk`, 48 340 bytes; SHA-256 `a0c6fb0b73711a61cb92bbe2a8f81be44a44226322c6cd44c60c53463f7a86f7`.
+- A build está concluída e assinada; a confirmação de estabilidade ainda precisa de teste real no Pixel.
+
+### Plano de validação com ecrã bloqueado
+1. Instalar a 0.11.12 por cima da versão existente com `adb install -r app-release.apk`; não desinstalar nem limpar dados.
+2. Confirmar que o acesso às notificações e o serviço de Acessibilidade permanecem activados.
+3. Com o Pixel desbloqueado, executar `adb logcat -c` e, em seguida, bloquear o ecrã pelo botão de energia.
+4. Provocar uma detecção real e não tocar no telefone nem na notificação durante pelo menos 90 s.
+5. Desbloquear apenas depois desse período e recolher: `adb logcat -d -v time -s MC210Alert:I MC210AutoDownload:I MC210ExportObserver:I`.
+6. Confirmar que a notificação foi recebida enquanto bloqueado, que o PendingIntent oficial foi enviado, que o menu SD/Download foi accionado e que o MP4 foi confirmado com três leituras estáveis.
+7. Verificar manualmente que o MP4 final é integral e reproduzível. Repetir pelo menos uma vez.
+
+### Limites da validação
+- A build/compilação não simula Keyguard, Doze, restrições de Activity launch nem políticas do Android no Pixel; o teste de ecrã bloqueado tem obrigatoriamente de ser executado no dispositivo real.
+- Um teste bloqueado só conta como sucesso se a exportação ocorrer sem interacção do utilizador durante o período de bloqueio. Se a MERCUSYS/Android bloquear a abertura da Activity, registar a falha sem contornar o Keyguard nem automatizar desbloqueio.
+- A 0.11.12 não deve ser promovida a referência funcional antes de passar os testes bloqueados e a confirmação estável do MP4.
