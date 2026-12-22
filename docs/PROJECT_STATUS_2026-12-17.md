@@ -687,3 +687,12 @@
 5. Preservar a 0.11.11/0.11.12 como baseline funcional da ponte UI e observação de MP4; nenhuma alteração de exportação UI deve ser feita nesta fase.
 
 **Estado:** bootstrap DI global identificado e fluxo de preparação de dispositivos parcialmente mapeado. A sequência mínima, suportada e autónoma para carregar a MC210 ainda não está fechada. Não existe implementação `MercusysSdExportEngine`, APK de integração directa ou prova de exportação SD com a Activity MERCUSYS ausente.
+
+
+### 13.45.3 — rastreio dirigido da preparação da lista de dispositivos (22-12-2026)
+- Foi criado o workflow `.github/workflows/mc210-sd-device-population-audit.yml` para extrair a implementação de `vq1/a$a`, `TPHomeLoadingManager`, `AppStartUpTaskRegistry`, tarefas de arranque e métodos de sincronização/população de `TPIoTClientManager`.
+- Run `51100725498`, job `157794881480`: em execução; extracção dos APKs/DEX concluída, análise dirigida em curso.
+- Run `51100780376`, job `157795072870`: execução duplicada do workflow, ainda em checkout no último estado observado.
+- O workflow global foi também ampliado com o mesmo rastreio dirigido: Run `51100836320`, job `157795271253`; extracção concluída e análise global em curso.
+- Os três runs ainda não tinham publicado artefactos nem resultados finais no momento desta actualização. Não assumir sucesso nem inferir conclusões a partir de resultados parciais.
+- O objectivo é fechar a origem dos dados de `ALCameraDevice` e identificar a sequência mínima de inicialização suportada, antes de qualquer invocação do motor SD. Nenhum código de exportação foi alterado e nenhuma APK nova foi produzida.
