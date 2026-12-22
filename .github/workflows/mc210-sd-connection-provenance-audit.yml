@@ -1,0 +1,65 @@
+name: MC210 SD connection provenance and camera parameter audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-connection-provenance-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Trace connection providers, WifiCameraParam and SD selector
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=output/mc210-sd-connection-provenance-audit.txt
+          : > "$report"
+          echo "===== EXACT CONNECTION / PARAMETER / SELECTOR SOURCES =====" >> "$report"
+          find output -type f \( -name 'a.java' -o -name 'b.java' -o -name 'g0.java' -o -name 'f0.java' -o -name 'j.java' -o -name 'i0.java' -o -name 'WifiCameraParam.java' -o -name 'TPIoTClientManager.java' -o -name 'TPMediaDevice.java' -o -name 'CameraDeviceContext.java' -o -name 'TPCameraDeviceContext.java' -o -name 'BaseConnection.java' \) -print | grep -E '/(u91|v91|hb1|rc1|pc1|nc1|oc1|eb1|i41|h31|com/tplink/libtpappcommonmedia/bean|com/tplink/libtpstreampreconnect|com/tplink/libtpappcommonmedia/manager|com/tplink/libtpappcommonmedia/context)/' | while read f; do echo "===== $f =====" >> "$report"; cat "$f" >> "$report"; done
+          echo "===== CONNECTION PROVIDER / IMPLEMENTOR GRAPH =====" >> "$report"
+          grep -R -n -B 18 -A 35 -E 'implements u91\.a|implements u91\.b|new u91\.a|new u91\.b|u91\.a\(|u91\.b\(|getConnection\(|getConnections\(|onConnection|BaseConnection|PreConnection|ConnectionManager|ConnectionType|setWifiCameraParam|new WifiCameraParam|WifiCameraParam\(' output --include='*.java' | head -n 90000 >> "$report" || true
+          echo "===== CAMERA PARAMETER CONSTRUCTION / POPULATION =====" >> "$report"
+          grep -R -n -B 25 -A 45 -E 'WifiCameraParam|setCameraComponent|CameraComponent|CameraBasicInfo|setDeviceId\(|setMac\(|getCameraComponent\(' output --include='*.java' | head -n 90000 >> "$report" || true
+          echo "===== SD SELECTOR / DEVICE CONTEXT CALLSITES =====" >> "$report"
+          grep -R -n -B 25 -A 45 -E 'class g0|Lpc1/g0|pc1\.g0|TPIoTClientManager|TPCameraDeviceContext|TPMediaDevice|MediaDeviceAPI|GetDownloadParams|GetDownloadRequest' output --include='*.java' | head -n 90000 >> "$report" || true
+          echo "===== SOURCE COUNTS =====" >> "$report"
+          find output -type f -name '*.java' | wc -l >> "$report"
+          wc -l "$report"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-connection-provenance-audit
+          path: output/mc210-sd-connection-provenance-audit.txt
+          if-no-files-found: error
+          retention-days: 30
