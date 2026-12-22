@@ -11,6 +11,11 @@ import java.util.List;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,6 +29,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
     private static final String SD_OVERFLOW_ID = MERCUSYS_PACKAGE + ":id/iv_more";
     private static final String SD_MENU_ACTION_ID = MERCUSYS_PACKAGE + ":id/tv_action1";
     private static final String SD_MENU_CONTAINER_ID = MERCUSYS_PACKAGE + ":id/design_bottom_sheet";
+    private static final String SD_ROW_DURATION_ID = MERCUSYS_PACKAGE + ":id/tv_time_pic";
     private static final Pattern EVENT_TIME_PATTERN = Pattern.compile("Tempo de acionamento do evento:\\s*(\\d{2}:\\d{2}:\\d{2})");
     private static final String KEY_OVERFLOW_CLICKED_EPOCH = "overflow_clicked_event_epoch";
 
@@ -117,7 +123,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
     /**
      * Executes only the official SD list-row overflow -> Download action.
-     * The row must match the pending FCM event timestamp exactly (local HH:mm:ss).
+     * The pending FCM timestamp must fall inside exactly one SD row interval.
      * The Download item must be the verified tv_action1 inside design_bottom_sheet.
      */
     private boolean scanRoot(AccessibilityNodeInfo root,
@@ -169,7 +175,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
                     int[] remaining = new int[] { 36 };
                     appendNodeTree(rowReport, node, 0, 5, remaining);
                     if (parent != null) {
-                        rowReport.append("\\nPARENT TREE");
+                        rowReport.append("\nPARENT TREE");
                         remaining[0] = 36;
                         appendNodeTree(rowReport, parent, 0, 5, remaining);
                     }
@@ -180,8 +186,18 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
                     CharSequence description = parent.getContentDescription();
                     if (description == null) continue;
                     Matcher matcher = EVENT_TIME_PATTERN.matcher(description);
-                    if (matcher.find() && expectedTime.equals(matcher.group(1))
-                            && node.isVisibleToUser() && node.isEnabled() && node.isClickable()) {
+                    if (!matcher.find()) continue;
+                    long rowStartEpoch = nearestLocalTimeEpoch(matcher.group(1), eventEpoch);
+                    int durationSeconds = readRowDurationSeconds(parent);
+                    long offsetSeconds = eventEpoch - rowStartEpoch;
+                    boolean eventInsideRecording = rowStartEpoch > 0L && durationSeconds > 0
+                            && offsetSeconds >= 0L && offsetSeconds <= durationSeconds;
+                    Log.i(TAG, "SD interval: row_start=" + matcher.group(1)
+                        + ", duration_seconds=" + durationSeconds
+                        + ", fcm_offset_seconds=" + offsetSeconds
+                        + ", contains_fcm_event=" + eventInsideRecording);
+                    if (eventInsideRecording && node.isVisibleToUser()
+                            && node.isEnabled() && node.isClickable()) {
                         matches++;
                         if (matchedOverflow != null) matchedOverflow.recycle();
                         matchedOverflow = AccessibilityNodeInfo.obtain(node);
@@ -218,6 +234,68 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
             Log.i(TAG, signature);
         }
         return false;
+    }
+
+    private long nearestLocalTimeEpoch(String timeText, long referenceEpochSeconds) {
+        try {
+            String[] parts = timeText.split(":");
+            if (parts.length != 3) return -1L;
+            LocalTime localTime = LocalTime.of(Integer.parseInt(parts[0]),
+                    Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+            ZoneId zone = ZoneId.systemDefault();
+            LocalDate referenceDate = Instant.ofEpochSecond(referenceEpochSeconds)
+                    .atZone(zone).toLocalDate();
+            long bestEpoch = -1L;
+            long bestDistance = Long.MAX_VALUE;
+            for (int dayOffset = -1; dayOffset <= 1; dayOffset++) {
+                long candidate = LocalDateTime.of(referenceDate.plusDays(dayOffset), localTime)
+                        .atZone(zone).toEpochSecond();
+                long distance = Math.abs(candidate - referenceEpochSeconds);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestEpoch = candidate;
+                }
+            }
+            return bestEpoch;
+        } catch (RuntimeException e) {
+            return -1L;
+        }
+    }
+
+    private int readRowDurationSeconds(AccessibilityNodeInfo row) {
+        List<AccessibilityNodeInfo> durationNodes =
+                row.findAccessibilityNodeInfosByViewId(SD_ROW_DURATION_ID);
+        if (durationNodes == null || durationNodes.size() != 1) {
+            if (durationNodes != null) {
+                for (AccessibilityNodeInfo item : durationNodes) if (item != null) item.recycle();
+            }
+            return -1;
+        }
+        AccessibilityNodeInfo durationNode = durationNodes.get(0);
+        if (durationNode == null) return -1;
+        try {
+            CharSequence value = durationNode.getText();
+            if (value == null) return -1;
+            String[] parts = value.toString().trim().split(":");
+            if (parts.length == 2) {
+                int minutes = Integer.parseInt(parts[0]);
+                int seconds = Integer.parseInt(parts[1]);
+                if (minutes < 0 || seconds < 0 || seconds > 59) return -1;
+                return minutes * 60 + seconds;
+            }
+            if (parts.length == 3) {
+                int hours = Integer.parseInt(parts[0]);
+                int minutes = Integer.parseInt(parts[1]);
+                int seconds = Integer.parseInt(parts[2]);
+                if (hours < 0 || minutes < 0 || minutes > 59 || seconds < 0 || seconds > 59) return -1;
+                return hours * 3600 + minutes * 60 + seconds;
+            }
+            return -1;
+        } catch (RuntimeException e) {
+            return -1;
+        } finally {
+            durationNode.recycle();
+        }
     }
 
     private void appendNodeDescription(StringBuilder out, AccessibilityNodeInfo node) {
