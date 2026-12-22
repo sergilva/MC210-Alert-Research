@@ -369,3 +369,14 @@
 - Ajuste de comentário para identificar a versão: `831001e7d2fc4f5284b04c2a8483852008b3fd07`.
 - GitHub Actions run associado ao commit do bump: `50952041834`, run number 147; no momento desta actualização estava em execução.
 - A versão 0.11.11 só deve ser instalada depois de confirmar que o run final construiu e assinou o APK correspondente ao commit `dc49900...`.
+
+
+### Resultado da build 0.11.11
+- Run `50952041834`, job `157293560850`: **completed / success**.
+- Os passos Build debug APK, Upload debug APK, Prepare release signing key, Build signed release APK e Upload signed release APK terminaram todos com sucesso.
+- Commit de origem do run: `dc49900fa71f096a551e04ed4b44501649373d38`.
+- Artefacto Release assinado: ID `17501473738`, nome `mc210-alert-release-signed`, 43 721 bytes.
+- Artefacto Debug: ID `17501159368`.
+- APK Release descarregado e extraído no runtime: `/mnt/data/mc210-alert-0.11.11-release/app-release.apk`, 46 784 bytes; contém `classes.dex`.
+- SHA-256 APK: `a1563271366185d93c05d8bf881407303fdb3436595465bf635aa4876e743482`.
+- A versão 0.11.11 está compilada e assinada. Ainda não foi testada no Pixel; o polling do menu e a exportação integral permanecem por validar em execução real.
