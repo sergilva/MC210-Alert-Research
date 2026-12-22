@@ -485,3 +485,12 @@
 - Aumento da janela persistente: `a37aeb682afbff43e57ab722d94c95c036eb7d71`.
 - Retoma de inspecção ao ligar o serviço: `cca4c3e861d81852cb49a9a59a4d167cb2911c19`.
 - Bump de versão: `6783e9a7b4b73214d6086a91da45667788fee5d0`.
+
+
+### Build 0.11.13
+- GitHub Actions Run `51017489752`, commit `6783e9a7b4b73214d6086a91da45667788fee5d0`: completed/success.
+- Job `157508851987`: Build Debug APK, upload Debug, preparação da chave, Build signed Release APK e upload Release concluídos com sucesso.
+- Release artefacto `17530085227`, `mc210-alert-release-signed`.
+- APK extraído e verificado em `/mnt/data/mc210-alert-0.11.13-release/app-release.apk`, 48 600 bytes.
+- SHA-256 APK: `91f41639938d020a165bad0fa24cbcba085ab011efa7609ca3a59a1f55c143ab`.
+- Build concluída; teste real no Pixel ainda pendente. Não promover a baseline até validar a retoma após Keyguard e a confirmação estável do MP4.
