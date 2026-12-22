@@ -181,7 +181,7 @@ public final class MercusysDownloadAutomationService extends AccessibilityServic
 
     private String safeText(CharSequence value) {
         if (value == null) return "";
-        String text = value.toString().replace('\\n', ' ').replace('\\r', ' ');
+        String text = value.toString().replace('\n', ' ').replace('\r', ' ');
         return text.length() > 80 ? text.substring(0, 80) : text;
     }
 
