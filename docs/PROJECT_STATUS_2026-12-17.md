@@ -141,3 +141,32 @@
 - **Ainda não confirmado no Pixel:** a árvore Accessibility do overflow SD e a associação inequívoca da linha ao evento da notificação; a execução efectiva do pedido; o MP4 integral, reproduzível e publicado em `DCIM/Halo`.
 - Não foi alterada a aplicação nem produzida APK nesta etapa. A 0.11.5 continua sem exportação automática demonstrada.
 - O workflow de extracção complementar, commit `e63e893539a46ce6e5b46fda9540e0de87795c50`, está a gerar um relatório de fallback para os callbacks e fragments. Esse relatório é complementar; a cadeia de chamadas acima já foi identificada nos métodos DEX do artefacto 17487738339.
+
+
+
+## 13.32 — diagnóstico Accessibility do overflow SD (22-12-2026)
+
+### Alteração 0.11.6
+- Foi criada a versão de diagnóstico `0.11.6` (`versionCode=17`).
+- O serviço Accessibility deixou de accionar `tool_clip`; esse caminho foi desactivado porque abre o editor de recorte e não descarrega a gravação integral.
+- A versão 0.11.6 é exclusivamente diagnóstica e read-only: procura `com.mercusys.halo:id/iv_more` e `com.mercusys.halo:id/tv_download`, regista estado/visibilidade/clicabilidade, limites no ecrã e contexto textual limitado dos nós ascendentes da linha.
+- Não toca automaticamente no overflow nem na opção Download. Esta contenção evita seleccionar uma linha errada antes de validar a associação ao evento FCM.
+- A observação de `DCIM/Halo` continua read-only. Não copia nem move ficheiros.
+
+### Builds
+- Run de diagnóstico inicial: 50930934323 (commit efa09489029c09efe7e711c33046b345e429c36e).
+- Run com versão 0.11.6: 50930946284 (commit 0c3e7fa1f209311205f0b05df7dbcc2fd9ab7d34).
+- Run final após correcção de sanitização do texto Accessibility: 50930971679 (commit e8572279151ae9007ce7ed3b3480026308e23122).
+- No momento desta actualização, o run final está em execução; só o artefacto final assinado, se produzido, deve ser usado no Pixel.
+
+### Teste previsto no Pixel
+1. Instalar a versão 0.11.6 por cima da existente (`adb install -r`), sem desinstalar nem limpar dados.
+2. Confirmar que o serviço Accessibility da MC210 Alert continua activado.
+3. Provocar uma detecção e deixar a aplicação oficial abrir a gravação correspondente.
+4. O serviço regista a presença de `iv_more` e a hierarquia da linha. Para observar `tv_download`, tocar manualmente uma vez nos três pontos da linha correcta; a versão 0.11.6 não selecciona a opção.
+5. Recolher os registos `MC210AutoDownload` e confirmar se o nó `tv_download` aparece, se é visível/clicável e se a linha corresponde ao evento notificado.
+6. Só depois preparar a versão que automatiza a sequência overflow → Download. O sucesso final continua dependente de MP4 novo, estável e reproduzível em `DCIM/Halo`.
+
+### Estado
+- A ligação estática do menu SD ao gestor oficial de exportação está confirmada na secção 13.31.
+- A automatização ainda não foi ligada ao novo overflow. A 0.11.6 não faz downloads e não deve ser apresentada como versão funcional de exportação.
