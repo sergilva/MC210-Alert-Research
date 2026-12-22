@@ -600,3 +600,30 @@
 4. Criar uma interface própria `MercusysSdExportEngine` com DTO de pedido e callbacks próprios. Implementar primeiro adaptadores de runtime/selector e pipeline, sem Activity e sem ligar ainda a FCM.
 5. A primeira PoC deve aceitar um intervalo SD conhecido e produzir MP4 reproduzível em armazenamento privado; só depois implementar a publicação em `DCIM/Halo/` e ligar a fila persistente.
 6. Manter a versão 0.11.11 como fallback de regressão; não alterar a automatização de UI até a PoC directa passar testes end-to-end.
+
+
+
+## 13.45 — proveniência do runtime e dos parâmetros SD: resultados preliminares (22-12-2026)
+
+### Evidência adicional recuperada das auditorias DEX anteriores
+- A factory `Lpc1/g0.h(Lpc1/i0,Lpc1/a)` não escolhe o motor apenas pelo modelo. Consulta `WifiCameraParam.isDualShotCamera()` e `Lh31/c.G(deviceId)`; esta última consulta um registo global `Lh31/b.a` através da interface `Lh31/a.d(deviceId)`. Se qualquer condição relevante indicar DualShot, ou se a consulta global assim o determinar, o ramo é `Lpc1/f0`; caso contrário, `Lpc1/j`. A escolha deve permanecer na factory oficial.
+- `Lh31/c.G(deviceId)` chama `Lh31/c.p(deviceId)`; esta só devolve `TPMediaDevice` se o singleton global `Lh31/b.a` estiver inicializado. Não é uma função de classificação autónoma nem uma allowlist que possamos reproduzir com segurança.
+- `PlaybackClipPlayViewModel.z2(SnapshotBean)` constrói `Liy0/a` com os tempos, dados de evento, identificador e `WifiCameraParam`, e entrega-o a `Lwn/s.h()`. O código analisado preenche `deviceId`, MAC e `deviceType` através de `EnumDeviceType.TAPO_CAMERA`; este é o comportamento do APK partilhado e não deve ser copiado como valor literal para MC210 Alert sem validar o enum/identidade MERCUSYS em runtime.
+- `Lwn/s.j(Liy0/a)` transforma o DTO interno em `Lpc1/i0`: device ID, channel, start/end, flags, parâmetros auxiliares e `WifiCameraParam`. Isto confirma que o pedido SD necessita de mais do que timestamp e device ID.
+- `Lwn/s.l(deviceId)` e `Lwn/s.m(deviceId)` chamam `TPIoTClientManager.T1(deviceId)`, obtêm `TPCameraDeviceContext.getCameraDevice()` e lêem modelo/nome do dispositivo. O gestor de downloads não cria por si o contexto.
+- `TPIoTClientManager.T1(deviceId)` obtém primeiro o singleton `TPIoTClientManager` do contentor global de dependências (`fx0/a.h()` + `qt/f.a(...)`) e depois chama `W4(deviceId)`. Portanto, o acesso por ID depende do runtime DI e do mapa de dispositivos já carregado.
+- `TPIoTClientManager.l4()` constrói uma lista de `MediaDevice` a partir dos dispositivos `ALCameraDevice` que já estão no mapa interno, exclui subdispositivos Dual Lens e chama `MediaDeviceAPI.loadDeviceIntoSDK(list)`. `F4()` usa `MediaDeviceAPI.refreshDeviceList(...)`.
+- `TPIoTClientManager.w1(ALCameraDevice)` mapeia o estado real da câmara para `MediaDevice`: device ID, modelo, MAC, tipo, IP local, P2P, channel, AppServer URL, capacidades de firmware/componentes e flags de playback. `MediaDeviceAPI.createTpMediaDevice()` converte depois para `TPMediaDevice`, usado pelo selector de motor.
+- Conclusão: o AccountV2 `getDeviceListByPage` que já validámos não fornece, isoladamente, o objecto `ALCameraDevice` completo nem o estado `CameraComponent`/capabilities/connection usado pelo motor. Não construir `TPMediaDevice`, `ALCameraDevice` ou `WifiCameraParam` sintéticos com campos inventados.
+
+### Implicações de arquitectura
+- A chamada `TPIoTClientManager.T1(deviceId)` é uma consulta ao contexto já existente, não um bootstrap. A dependência mais importante é o contentor global e o fluxo de descoberta/sincronização que preenche o mapa de dispositivos.
+- A próxima auditoria tem de seguir a inicialização de `fx0/a`/ `qt/f`, o método `TPIoTClientManager.W4`, o povoamento do mapa interno e a inicialização de `MediaDeviceAPI`, incluindo componentes declarados no AndroidManifest e providers de startup.
+- Até se provar que esse runtime pode ser inicializado de forma suportada na MC210 Alert, não é seguro avançar para invocar `Lpc1/g0`/broker: a factory pode seleccionar incorrectamente o worker ou a sessão pode não ter contexto de dispositivo/ligação.
+- A arquitectura própria deve receber um identificador interno validado e um DTO de evento, mas obter `ALCameraDevice`, `CameraComponent`, `WifiCameraParam` e capacidades por uma fonte oficial/runtime validada. A conta AccountV2 e a lista REST são uma fonte de identidade/catálogo, não substituem o runtime IoT.
+
+### Auditorias em curso
+- Commit `ea15d90c9a573f9d4672bbe291ab4db7df51abd0`: workflow `.github/workflows/mc210-sd-runtime-bootstrap-audit.yml`, Run `51082656690`. Segue chamadas de bootstrap, identidade da câmara e proveniência dos parâmetros GetDownload.
+- Commit `59426f4135e206ebb24e5550153c8da444fc50b2`: workflow `.github/workflows/mc210-sd-global-runtime-init-audit.yml`, Run `51082894598`. Segue contentor DI, Application/providers e arranque global.
+- Ambas as análises são estáticas e não fazem login, pedidos de rede, ligações à câmara nem transferências de media.
+- Ainda não foi criada uma implementação de engine nem incluído SDK/binário proprietário na aplicação.
