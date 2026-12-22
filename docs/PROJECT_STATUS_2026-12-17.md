@@ -95,7 +95,7 @@
 ### O que o callback faz realmente
 - `Lgk/m0.onClick(View)` recupera o adapter e o `SnapshotBean` guardado no construtor e chama `SdPlayBackSnapshotNewViAdapter.l0(adapter, SnapshotBean, view)`.
 - `l0(...)` delega para `Y1(SnapshotBean, View)`.
-- `Y1(...)` não chama directamente `PlayBackClipViewModel.x2), `Lwn/s.h` nem o broker de exportação. Invoca apenas o callback de interface `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)`, se esse callback existir.
+- `Y1(...)` não chama directamente `PlayBackClipViewModel.x2`, `Lwn/s.h` nem o broker de exportação. Invoca apenas o callback de interface `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)`, se esse callback existir.
 - O callback tablet `o4.onClick` segue o mesmo padrão: delega para `PadSdPlayBackSnapshotNewViAdapter.d0`, que chama `W1`; `W1` invoca igualmente `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)`.
 - Portanto, os dois listeners confirmam que a acção Download entrega o SnapshotBean a um callback externo do adapter. A implementação concreta do callback é que contém a decisão efectiva de exportação e ainda não foi isolada.
 - O método `PlayBackClipViewModel.x2` não surge no relatório exacto por não pertencer às três classes alvo. O facto de existir noutro handler não prova que seja chamado pelo callback do menu.
@@ -105,3 +105,39 @@
 - Run lançado: 50917413481, commit 838645834d96a9df7e0167f5ac4f544054c373b9, job 157177273114. No momento desta actualização, o job está em execução.
 - O novo artefacto deverá permitir localizar a implementação concreta e seguir a chamada até ao gestor SD. Se o interface descriptor não for devolvido pelo parser, será necessário ajustar a descoberta por referências DEX.
 - Nenhuma alteração à aplicação e nenhuma APK nova. A 0.11.5 continua sem demonstrar exportação automática; não accionar novamente `tool_clip` como substituto do Download integral.
+
+
+
+## 13.31 — ligação confirmada entre SD Download e o motor oficial (22-12-2026)
+
+### Callback concreto — run 50917413481
+- Run 50917413481, commit 838645834d96a9df7e0167f5ac4f544054c373b9, job 157177273114: completed / success.
+- Artefacto `mc210-full-download-menu-audit`, ID 17487738339, ZIP SHA-256 823d44ec49413a69e3ac53698010a8568f1bcab77354cb668b45705227edc2cb.
+- O relatório de métodos já continha os corpos completos de `SdPlayBackSnapshotNewViAdapter.n2`, `PlayBackControlNewViFragment$e.c(SnapshotBean)`, `PadPlayBackControlNewViFragment$a.c(SnapshotBean)` e `PlayBackClipViewModel.x2(SnapshotBean)`. A extracção dirigida dos implementadores foi incompleta por uma limitação no reconhecimento de metadados de interfaces; a leitura dos corpos DEX e dos callsites directos permitiu, ainda assim, estabelecer a cadeia real.
+
+### Cadeia de execução confirmada
+1. `SdPlayBackSnapshotNewViAdapter.n2(SnapshotBean, int)` constrói o menu contextual SD. Quando `J1(SnapshotBean)` permite, acrescenta `memory_download` e cria `Lgk/m0(adapter, SnapshotBean)`.
+2. `Lgk/m0.onClick` encaminha o SnapshotBean para `SdPlayBackSnapshotNewViAdapter$a.c(SnapshotBean)).
+3. Os callbacks concretos instalados pelos ecrãs de Reprodução são:
+   - telefone: `PlayBackControlNewViFragment$e.c(SnapshotBean)`;
+   - tablet: `PadPlayBackControlNewViFragment$a.c(SnapshotBean)`.
+4. Ambos calculam/verificam o estado do evento, consultam `Lwn/s.t(SnapshotBean)` para evitar uma transferência já existente e, quando a verificação de elegibilidade/avisos permite, chamam `PlayBackClipViewModel.x2(SnapshotBean)`.
+5. `PlayBackClipViewModel.x2` constrói `Liy0/a` a partir do próprio SnapshotBean, acrescenta os parâmetros do dispositivo/stream e chama `Lwn/s.h(Liy0/a)`. Quando o gestor aceita o pedido, a ViewModel publica o estado de início de download.
+6. O gestor `Lwn/s` é o broker SD já dissecado: pedido GetDownload, sessão/socket de transferência, recepção de media, demux e geração MP4, seguida da gestão/publicação do ficheiro.
+
+### Semântica do Download
+- O callback recebe o SnapshotBean associado à linha escolhida e passa esse objecto, sem criar um intervalo manual de tesoura, para `PlayBackClipViewModel.x2`. A ViewModel usa os tempos do próprio SnapshotBean e encapsula-o no pedido oficial.
+- Isto confirma que o item **Download** usa o motor SD oficial para descarregar o registo seleccionado; não é o fluxo `tool_clip` nem uma exportação HLS Cloud.
+- A confirmação da duração exacta do ficheiro final e da sua integridade continua a exigir um teste real. A análise estática não substitui a validação de que o MP4 produzido corresponde à gravação integral pretendida.
+
+### Localização do botão de três pontos
+- O método `PlayBackControlNewViFragment$a.i()` encontra `iv_more` na primeira linha visível do RecyclerView e constrói o helper de menu contextual com o adapter SD.
+- O menu contextual é construído por `SdPlayBackSnapshotNewViAdapter.n2`; a opção Download é elegível apenas quando `J1(SnapshotBean)` devolve true.
+- O botão de três pontos a automatizar deve ser o `iv_more` da linha do evento SD correcto, e não um overflow genérico do leitor, o menu Cloud ou a tesoura `tool_clip`.
+- Próximo passo na app: diagnóstico Accessibility read-only para identificar `iv_more`, a linha/evento correspondente e o item `memory_download` no menu. Só depois ligar o clique ao gestor e aguardar confirmação do MP4 em `DCIM/Halo`.
+
+### Estado e limites
+- **Confirmado por análise DEX:** o menu SD Download chama `PlayBackClipViewModel.x2` e daí `Lwn/s.h`, nos callbacks de telefone e tablet.
+- **Ainda não confirmado no Pixel:** a árvore Accessibility do overflow SD e a associação inequívoca da linha ao evento da notificação; a execução efectiva do pedido; o MP4 integral, reproduzível e publicado em `DCIM/Halo`.
+- Não foi alterada a aplicação nem produzida APK nesta etapa. A 0.11.5 continua sem exportação automática demonstrada.
+- O workflow de extracção complementar, commit `e63e893539a46ce6e5b46fda9540e0de87795c50`, está a gerar um relatório de fallback para os callbacks e fragments. Esse relatório é complementar; a cadeia de chamadas acima já foi identificada nos métodos DEX do artefacto 17487738339.
