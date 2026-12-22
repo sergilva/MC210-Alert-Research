@@ -4,15 +4,15 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
- // 0.11.7: bounded Accessibility tree diagnostics for SD context menu.
+ // 0.11.8: exact FCM timestamp match and official SD Download menu automation.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
   applicationId="org.mc210alert.poc"
   minSdk=26
   targetSdk=35
-  versionCode=18
-  versionName="0.11.7"
+  versionCode=19
+  versionName="0.11.8"
  }
  compileOptions {
   sourceCompatibility=JavaVersion.VERSION_17
