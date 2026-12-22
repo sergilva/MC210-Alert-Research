@@ -205,3 +205,13 @@
 - **Confirmado no Pixel:** os quatro iv_more são expostos por Accessibility; a primeira linha tem timestamp e duração legíveis; o toque manual provoca a mudança para uma nova janela.
 - **Ainda por confirmar:** a árvore da janela contextual, a presença/ID exacto da acção Download, a associação definitiva da linha à notificação e qualquer MP4 exportado.
 - Não activar cliques automáticos antes de a árvore do menu ser identificada e validada.
+
+
+### Resultado da build 0.11.7
+- Run GitHub Actions: 50942262662 — completed / success.
+- Job build: 157261031074 — todos os passos concluídos com sucesso, incluindo Build Debug APK e Build signed release APK.
+- Artefacto Release assinado: 17497149080 (mc210-alert-release-signed).
+- APK extraído e verificado no runtime: app-release.apk, 44 480 bytes.
+- SHA-256 do APK: 1934d8c1499ce8acd37012132ea706bfe413f177219e40b6c440f7a0e68786f3.
+- Artefacto Debug: 17498202673.
+- A versão 0.11.7 mantém-se exclusivamente diagnóstica e read-only; não executa cliques nem inicia downloads.
