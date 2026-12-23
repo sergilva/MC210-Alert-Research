@@ -120,15 +120,17 @@ jobs:
                    "Lfx0/a;","Lb81/a;","Lcom/tplink/libtpappcommonmedia/sdk/TPAppCloudContext;")
           queue=collections.deque()
           seen=set()
+          # Start from the SD export coordinator/factory only. Do NOT seed every
+          # SD method: doing so marks all internal callees as already visited and
+          # silently prevents transitive traversal.
+          ROOT_CLASSES=("Lwn/s;","Lpc1/g0;")
           for idx,m in enumerate(methods):
-              if m["class"].startswith(SD_PREFIXES):
-                  key=(idx,)
-                  if key not in seen:
-                      seen.add(key); queue.append((idx,0,[]))
+              if m["class"] in ROOT_CLASSES:
+                  seen.add(idx); queue.append((idx,0,[]))
           hits=[]
           visited=0
-          max_depth=6
-          max_nodes=60000
+          max_depth=8
+          max_nodes=80000
           while queue and visited<max_nodes:
               idx,depth,path_so_far=queue.popleft()
               visited+=1
