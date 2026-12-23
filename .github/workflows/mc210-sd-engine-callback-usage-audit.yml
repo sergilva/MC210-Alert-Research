@@ -1,0 +1,115 @@
+name: MC210 SD engine MediaCallBack usage audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-engine-callback-usage-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Map MediaCallBack methods invoked by the SD download engine
+        run: |
+          set -euo pipefail
+          cat > /tmp/callback_audit.py <<'PY'
+          import re, collections
+          from pathlib import Path
+          roots=("pc1","nc1","oc1","rc1","k41","cb1","wc1","zc1","t71","wn","iy0","h31","h80","l90","com/tplink/libmediaapi")
+          files=list(Path("output").rglob("*.java"))
+          interface_files=[p for p in files if "MediaCallBack.java" in str(p)]
+          out=["MC210 SD engine → MediaCallBack usage audit","Static JADX source analysis only; no SDK execution or Pixel test.","No method bodies or proprietary source excerpts are included."]
+          iface_methods=set()
+          for p in interface_files:
+              s=p.read_text(errors="replace")
+              for m in re.finditer(r"(?m)^\\s*(?:public\\s+)?(?:default\\s+)?[A-Za-z0-9_.$<>?, \\[\\]]+\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*;",s):
+                  iface_methods.add(m.group(1))
+          out.append(f"MediaCallBack interface files: {len(interface_files)}; method names parsed: {len(iface_methods)}")
+          for p in interface_files:
+              out.append("INTERFACE: "+str(p))
+          call_hits=collections.Counter()
+          class_hits=collections.defaultdict(set)
+          ref_files=[]
+          for p in files:
+              rel=str(p).replace("output/","")
+              if not any(rel.startswith(root+"/") for root in roots): continue
+              s=p.read_text(errors="replace")
+              if "MediaCallBack" not in s: continue
+              ref_files.append(p)
+              # Capture only method identifiers invoked on an expression whose nearby declaration/type is MediaCallBack.
+              lines=s.splitlines()
+              for i,line in enumerate(lines):
+                  if "MediaCallBack" not in line: continue
+                  context=" ".join(lines[max(0,i-18):min(len(lines),i+45)])
+                  names=set()
+                  for m in re.finditer(r"(?:MediaCallBack|[A-Za-z_$][\\w$]*)\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\(",context):
+                      if m.group(1) in iface_methods: names.add(m.group(1))
+                  # Also collect exact interface override references where JADX annotates the implementation.
+                  for m in re.finditer(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",context):
+                      names.add(m.group(1))
+                  for name in names:
+                      call_hits[name]+=1; class_hits[name].add(rel)
+          out.append("")
+          out.append(f"SD/media-root source files referencing MediaCallBack: {len(ref_files)}")
+          for p in ref_files:
+              out.append("REFERENCE FILE: "+str(p))
+          out.append("")
+          out.append("CALLBACK METHOD CANDIDATES")
+          for name,count in call_hits.most_common():
+              out.append(f"{name}: contexts={count}; files="+", ".join(sorted(class_hits[name])[:20]))
+          out.append("")
+          out.append("IMPLEMENTATION OVERRIDES IN MERCUSYS INITIALIZER")
+          for p in files:
+              if "/l90/" not in str(p): continue
+              s=p.read_text(errors="replace")
+              if "MediaCallBack" not in s: continue
+              names=re.findall(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",s)
+              if names:
+                  out.append(str(p)+": "+", ".join(dict.fromkeys(names)))
+          out.append("")
+          out.append("LIMITATIONS")
+          out.append("- JADX text matching is a candidate finder, not a verified DEX call graph.")
+          out.append("- The listed methods must be cross-checked against exact invoke-interface instructions and their runtime branches.")
+          out.append("- Callback methods not reached by the SD engine may still be required during SDK initialization.")
+          Path("output/mc210-sd-engine-callback-usage-audit.txt").write_text(chr(10).join(out)+chr(10))
+          PY
+          python3 /tmp/callback_audit.py
+          wc -lc output/mc210-sd-engine-callback-usage-audit.txt
+          sed -n '1,1600p' output/mc210-sd-engine-callback-usage-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-engine-callback-usage-audit
+          path: output/mc210-sd-engine-callback-usage-audit.txt
+          if-no-files-found: error
+          retention-days: 30
