@@ -1586,3 +1586,9 @@
 - Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
 - A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
 - Este registo foi acrescentado ao único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
+
+
+**Execução da correcção (actualização operacional, 23-12-2026)**
+- O commit `5d91a0ae3ca638acdb2f00c9cc1e3a4408b6e5bd` desencadeou a run `51446572015`, run number 13, job `158977120175`.
+- Estado da última consulta: `in_progress`; setup concluído, checkout em execução, verificação do APKM, análise DEX e upload pendentes.
+- Não existe ainda resultado nem artefacto desta versão. A run só será aceite depois de confirmar o SHA, os três relatórios JSON, cobertura efectiva das três interfaces, queue exhaustion e análise das chamadas SD não resolvidas.
