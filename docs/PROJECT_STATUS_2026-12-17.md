@@ -1134,3 +1134,22 @@
 - Abrir MC210 Alert 0.11.14 e tocar em “Diagnosticar carregamento seguro do SDK MERCUSYS”.
 - Enviar o texto completo do diagnóstico. Não é necessário iniciar sessão, fornecer password, desbloquear a conta nem efectuar qualquer operação de exportação para este teste.
 - Se o Android recusar CONTEXT_INCLUDE_CODE, não activar automaticamente CONTEXT_IGNORE_SECURITY. O resultado será usado para decidir entre transplante mínimo e implementação independente.
+
+
+### 13.45.41 — auditoria JNI/native lançada e artefacto 0.11.14 validado (23-12-2026)
+
+**Auditoria JNI/native**
+- Workflow: .github/workflows/mc210-native-media-callback-audit.yml.
+- Commit inicial: e4405f91702be24b27f8d35cc9c624e052a6106a.
+- Correcção de regex: 413e0a30dea8b89621d723826268dda820a30adb.
+- Runs 51359509108 (primeira versão) e 51359539160 (versão corrigida), em execução no momento deste registo.
+- Extrai bibliotecas nativas de todos os splits, enumera DT_NEEDED e símbolos JNI, procura nomes dos 108 callbacks em strings e identifica declarações nativas/reflexivas no código Java.
+- A análise é estática e não executa bibliotecas nativas.
+
+**Artefacto 0.11.14**
+- Run 51358862745: completed/success.
+- Artefacto release assinado 17673307385, nome mc210-alert-release-signed.
+- APK extraído e verificado no ambiente de trabalho: /mnt/data/mc210_release_0114/app-release.apk.
+- SHA-256: 8966a6f34aa7483246a85fc16d05273b883428c821e0cdb66405517e9003356a.
+- Build contém o diagnóstico read-only de classloader. Não é uma versão com integração SD.
+- A instalação no Pixel e a execução do diagnóstico continuam pendentes do utilizador.
