@@ -207,19 +207,22 @@ jobs:
           # A smaller graph is expected after restricting virtual/interface
           # dispatch to the SD contracts. Validate the graph by concrete
           # implementor coverage and queue exhaustion, not an arbitrary node count.
+          methods_by_class=collections.defaultdict(list)
+          for m in methods:
+              methods_by_class[m["class"]].append(m)
           implementor_report={}
           for iface in sorted(SPECIAL_SD_DISPATCH_OWNERS):
               impls=[]
-              for cls,meta in class_meta.items():
+              iface_sigs={(m["name"],m["descriptor"]) for m in methods_by_class.get(iface,[])}
+              for cls in class_meta:
                   if cls != iface and is_subtype(cls,iface):
-                      declared=[m for m in methods if m["class"]==cls]
+                      declared=methods_by_class.get(cls,[])
                       if declared:
                           impls.append({"class":cls,"method_count":len(declared),
                                         "matching_methods":[
                                             {"name":m["name"],"descriptor":m["descriptor"]}
                                             for m in declared
-                                            if any(m["name"]==im["name"] and m["descriptor"]==im["descriptor"]
-                                                   for im in methods if im["class"]==iface)
+                                            if (m["name"],m["descriptor"]) in iface_sigs
                                         ]})
               implementor_report[iface]=impls
           (out/"mc210-sd-interface-implementors.json").write_text(
