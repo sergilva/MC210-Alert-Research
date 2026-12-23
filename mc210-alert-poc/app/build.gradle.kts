@@ -4,15 +4,15 @@ val releaseStorePassword=System.getenv("MC210_KEYSTORE_PASSWORD")
 val releaseKeyAlias=System.getenv("MC210_KEY_ALIAS")
 val releaseKeyPassword=System.getenv("MC210_KEY_PASSWORD")
 android {
- // 0.11.13: retain pending SD exports across Keyguard-delayed official Activity launches.
+ // 0.11.14: add signer-pinned, non-executing MERCUSYS runtime class-loading diagnostic.
  namespace="org.mc210alert.poc"
  compileSdk=35
  defaultConfig {
   applicationId="org.mc210alert.poc"
   minSdk=26
   targetSdk=35
-  versionCode=24
-  versionName="0.11.13"
+  versionCode=25
+  versionName="0.11.14"
  }
  compileOptions {
   sourceCompatibility=JavaVersion.VERSION_17
