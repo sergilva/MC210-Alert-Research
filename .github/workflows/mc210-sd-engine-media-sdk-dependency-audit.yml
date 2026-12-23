@@ -167,7 +167,7 @@ jobs:
                   # Androguard output is e.g. "v0, v1, Lowner;->method(descriptor)".
                   # Exclude '(' from the method-name capture; otherwise the descriptor
                   # is appended and internal callees never match method_by_owner_name.
-                  match=re.search(r'(L[^;]+;)->([^\s,(]+)(\(.*\))',val)
+                  match=re.search(r'(L[^;]+;)->([^\s,(]+)(\([^)]*\)\S+)',val)
                   if not match: continue
                   owner,callee,descriptor=match.group(1),match.group(2),re.sub(r'\s+','',match.group(3))
                   edge={"from":f'{m["class"]}->{m["name"]}{m["descriptor"]}',
@@ -195,6 +195,8 @@ jobs:
                        "unresolved_internal_calls":unresolved[:5000],
                        "truncated_paths":max(0,len(hits)-2000)}
           (out/"mc210-sd-engine-transitive-callgraph.json").write_text(json.dumps(graph_index,indent=2),encoding="utf-8")
+          if visited < 1000:
+              raise SystemExit(f"Transitive traversal validation failed: visited only {visited} methods; inspect descriptor parser/dispatch.")
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
