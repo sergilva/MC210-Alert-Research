@@ -1733,3 +1733,11 @@
 - O bootstrap l90.d é chamado pelo caminho de arranque MERCUSYS, mas o motor SD não tinha referências directas a TPMediaKit/MediaCallBack na auditoria transitiva. Não transplantar automaticamente l90.d nem a pipeline Media SDK de arranque; primeiro separar as responsabilidades e provar quais são realmente necessárias ao pedido SD.
 - O código de TPHomeLoadingManager.D/K e TPIoTClientManager.X3 mostra que o refresh da lista de câmaras usa tipos enumerados TAPO_CAMERA, TAPO_DOORBELL, KASA_CAMERA, MER_DOORBELL e MER_CAMERA e parâmetros de conectividade. A nossa enumeração REST MER.IPCAMERA é diferente; não assumir equivalência directa entre enums REST e SDK. O caminho cloud de refresh ainda precisa de revelar a resposta e a conversão exacta para ALCameraDevice.
 - Próximo passo refinado: auditoria DEX de todos os callsites de b81.a.l, b81.a.d, vq1.a.g/j, TCAccountRepository.b1 e das classes que constroem InterfaceC0047a; em paralelo, mapear a resposta cloud que alimenta d4/f4/X3 e a conversão para ALCameraDevice. Nenhuma alteração à app/APK nem execução de código MERCUSYS.
+
+
+### 13.45.58 — auditoria focada de provider e sincronização cloud iniciada (23-12-2026)
+- Criado workflow .github/workflows/mc210-account-provider-and-camera-sync-audit.yml, commit 9c4b48a2ccabd8d75663f7f58a37bc0af869a86d.
+- A auditoria indexa os 17 DEX e procura callsites directos para b81.a.l/d/i, vq1.a.g e vq1.a$a.j/q, TCAccountRepository.b1, e métodos cloud de TPIoTClientManager (d4/f4/e4/X3/Q2/U4/w4/T4/V3). Identifica também classes que implementam b81.a.InterfaceC0047a e extrai as assinaturas dos métodos/classes relevantes.
+- Run automática 51458991957, workflow run number a confirmar, estado queued na última consulta. Ainda sem resultados nem artefacto. Não assumir que os callsites ou implementadores foram encontrados até inspeccionar o JSON e os logs.
+- Objectivo: resolver a origem concreta do provider InterfaceC0047a e determinar se o caminho cloud de refresh constrói ALCameraDevice a partir de dados Thing que possamos obter através da sessão AccountV2 validada, sem recorrer à cache privada oficial.
+- Nenhuma alteração à aplicação/APK nem teste no Pixel. Fallback Accessibility 0.11.11 preservado.
