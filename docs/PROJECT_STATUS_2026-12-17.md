@@ -1315,3 +1315,12 @@
 4. Não sintetizar `TCAccountBean` com base apenas no login AccountV2; primeiro comparar a resposta real sanitizada com os campos e tipos de `LoginV2Result`.
 5. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado. Não alterar essa via nem criar APK de integração directa antes de haver um núcleo SD independente demonstrável e teste real no Pixel.
 6. Este documento continua a ser o único ficheiro-mestre de retoma; não criar relatórios autónomos de progresso.
+
+
+**Correcção necessária da auditoria DEX SD↔Media SDK (23-12-2026)**
+- Run inicial `51417385809`, job `158876834473`: completed/success; artefacto `17697389049`, ZIP SHA-256 `480e963e462104ee5f24fc8b3eda6cdffa0d81525875e29ba0de8483ac7eec51`.
+- A inspecção do artefacto revelou que o relatório continha `DEX files inspected: 0` e `methods with bytecode: 0`. A extracção dos APK splits ocorreu, mas o filtro de nomes dos ficheiros DEX estava mal escapado e não seleccionou nenhum `classes.dex`.
+- **Resultado científico: inconclusivo.** Os zeros de callsites, métodos SD e callbacks são consequência de não ter sido analisado qualquer DEX. Não constituem evidência de ausência de dependência.
+- Corrigido o matcher de ficheiros DEX no workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit `d748b4243c99e0d749cf1fadc1fc23bf1e26b303`: passa a reconhecer explicitamente `classes.dex`, `classes2.dex`, etc.
+- Aguardar a nova execução desencadeada pela correcção; validar primeiro que o relatório indica DEX files > 0 e métodos > 0, e só depois interpretar os callsites.
+- Não alterar a arquitectura nem concluir que o Media SDK pode ser omitido até a auditoria corrigida produzir resultados reais.
