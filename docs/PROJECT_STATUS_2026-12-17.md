@@ -1470,3 +1470,11 @@
 - Após essa resolução, desenhar uma PoC isolada para obter contexto oficial válido da MC210 e efectuar um único pedido SD seleccionado manualmente, sem UI MERCUSYS e sem alterar o fallback 0.11.11.
 - Nenhuma alteração à aplicação nem teste no Pixel nesta etapa. Exportação remota da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor na nossa app.
 - Esta actualização integra o ficheiro-mestre único `docs/PROJECT_STATUS_2026-12-17.md`.
+
+
+**Nova auditoria de resolução de dispatch — em execução**
+- Workflow actualizado no commit `6a8dd8e3e33aeca7c149e602f8cdcef04460128e`.
+- O parser passa a separar o descritor completo de cada método e a indexar por `(owner, name, descriptor)`, evitando misturar overloads.
+- O extractor recolhe superclass/interfaces de cada classe DEX e tenta resolver `invoke-interface` e `invoke-virtual` para implementações concretas, seguindo herança e interfaces; chamadas static/direct/super usam assinatura exacta.
+- Objectivo imediato: resolver as 18 chamadas não resolvidas, sobretudo `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`, e distinguir o motor concreto escolhido pela factory do simples conjunto de implementações possíveis.
+- A execução ainda tem de validar que Androguard expõe a hierarquia de classes no formato esperado e que o parser de descritores corresponde aos operandos reais. Não assumir sucesso até inspeccionar o artefacto.
