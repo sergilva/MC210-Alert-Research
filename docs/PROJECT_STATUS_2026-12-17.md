@@ -497,8 +497,7 @@
 - A evidência confirma que o transporte SD pode correr sem Activity durante a transferência, mas não revela ainda uma API independente para construir/obter os objectos oficiais que o motor exige.- Não fabricar `TPMediaDevice`, `WifiCameraParam`, nonces ou `BaseConnection`; não reproduzir o protocolo de ligação por tentativa.
 - Não copiar classes DEX proprietárias para a aplicação nem adicionar dependências ao APKM de investigação. A integração suportada continua dependente de SDK/API distribuível/licenciado ou de uma interface formal do fornecedor.
 - Nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; nenhuma APK nova. A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
-- O fallback 0.11.11 permanece intacto e com os dois testes reais de exportação anteriormente confirmados pelo utilizador.
-- Este documento continua a ser o único documento-mestre de retoma; não foi criado relatório autónomo.
+- O fallback 0.11.11 permanece intacto e com os dois testes reais de exportação anteriormente confirmados pelo utilizador.- Este documento continua a ser o único documento-mestre de retoma; não foi criado relatório autónomo.
 
 
 - Actualização de execução: commit do workflow `f8ccd5e5a6262da5c6301d422e9b4c67ee2e867a` desencadeou Run `51165498634`, job `158021566450`. No último poll, checkout concluído e verificação/extracção do APKM em curso; JADX e extracção dirigida ainda pendentes. Não há artefacto nem resultado técnico adicional até ao momento.
@@ -997,8 +996,7 @@
 **Nova auditoria de identidade do APKM oficial**
 - Workflow: .github/workflows/mc210-mercusys-apk-signer-audit.yml.
 - Commit: f6bdb1db014016266d6f69236438a9594b7f9a54.
-- Run: 51358114658, queued no momento deste registo.
-- Objectivo: obter fingerprints dos certificados de assinatura dos splits oficiais e confirmar se todos os splits partilham a mesma identidade. Isto é pré-requisito para avaliar, com controlo de integridade, uma eventual experiência de carregamento de classes do pacote MERCUSYS instalado.
+- Run: 51358114658, queued no momento deste registo.- Objectivo: obter fingerprints dos certificados de assinatura dos splits oficiais e confirmar se todos os splits partilham a mesma identidade. Isto é pré-requisito para avaliar, com controlo de integridade, uma eventual experiência de carregamento de classes do pacote MERCUSYS instalado.
 
 **Nova hipótese técnica sob avaliação**
 - Antes de copiar classes para dentro da MC210 Alert, avaliar uma prova de conceito limitada de Context.createPackageContext("com.mercusys.halo", CONTEXT_INCLUDE_CODE) e ClassLoader.loadClass(...), sem CONTEXT_IGNORE_SECURITY, sem instanciar classes e sem executar inicializadores.
@@ -1497,8 +1495,7 @@
 
 - Identificador da execução desencadeada pela correcção: run `51431602808`, job `158925687849`, workflow run number 9. Estado na última consulta: `in_progress`; checkout em execução, extracção/análise/upload pendentes. Não há ainda artefacto nem resultado válido da BFS.
 
-**Actualização operacional da run corrigida (23-12-2026)**
-- Run `51431602808`, job `158925687849`: continua `in_progress`.
+**Actualização operacional da run corrigida (23-12-2026)**- Run `51431602808`, job `158925687849`: continua `in_progress`.
 - Checkout e verificação/extracção do APKM oficial concluídos com sucesso; análise DEX em execução; artefacto ainda não publicado.
 - Inspecção adicional do workflow no commit `56bef7c9a4d1b021dce5b2fe124852f54f4d0689` confirmou que o parser agora captura `(parâmetros)tipo-de-retorno` e que existe gate de qualidade `visited_methods >= 1000`. A travessia só será aceite depois de validar o JSON e os dispatch targets, não apenas a conclusão do job.
 
@@ -1802,3 +1799,71 @@
 - A alteração desencadeou a run automática `51466672476`, workflow run #2, workflow “MC210 account provider and camera cloud-sync audit”.
 - Estado inicial confirmado pela API GitHub: `queued`; ainda sem job executado, artefacto ou resultado. Não usar como evidência até terminar.
 - O ficheiro-mestre foi actualizado no commit `462fb10c7374c23492d47ca4ddfad502b9ce801e`; esta adenda regista a identificação da nova run para retoma exacta.
+
+
+### 13.45.61 — run 51466672476: provider concreto MERCUSYS identificado (23-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-account-provider-and-camera-sync-audit.yml`.
+- Run `51466672476`, job `159045228399`: completed/success; checkout, validação/extracção APKM, análise DEX e upload concluídos.
+- Commit analisado: `f198fc330929fd546daa4f156f142298919a391b`, contendo o filtro corrigido para `Lb81/a$a;`.
+- APKM oficial 2.4.931 validado pelo SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`; 17 DEX.
+- Artefacto `mc210-account-provider-camera-sync-audit`, ID `17718514654`, 147 955 bytes; ZIP SHA-256 `1dce751d8d58f699cb5aae6a647d32cde1237f06a5ad726e866976c0b11d980d`. Checksum local coincide com o digest publicado.
+- ZIP contém JSON (1 289 868 bytes) e TXT (632 767 bytes); ambos inspeccionados.
+- Análise estática DEX, sem executar código MERCUSYS, sem sessão real e sem teste no Pixel.
+
+**Resultado corrigido do provider**
+- 17 DEX, 185 métodos chamadores e 7 classes-alvo no inventário.
+- `provider_interface_implementors=1`.
+- Única classe concreta encontrada: `Lcom/tplink/mercusys/component/core/lifecycle/k0;`, no `split-0-classes4.dex`.
+- Nome Java: `com.tplink.mercusys.component.core.lifecycle.k0`.
+- Implementa directamente `Lb81/a$a;`, a interface efectiva que a classe singleton `b81/a` recebe em `b81/a.l(Lb81/a$a;)V`.
+- O relatório apresenta os métodos abstractos da interface: `a()S`, `b()Llt/a;`, `c()Lcom/tplink/cloud/context/TCAccountBean;`, `d()Lcom/tplink/libtpnetwork/TPEnum/EnumMsgSubscribeType;`, `e()Ljava/util/List;` e `f()Ljava/util/List;`.
+- A classe `k0` implementa todos estes métodos. O método `b()` fornece `lt.a` (parâmetros de ambiente cloud); `c()` fornece `TCAccountBean`. Os restantes métodos fornecem versão/tipo de subscrição/listas de componentes/serviços segundo os contratos da interface. Não assumir ainda o conteúdo exacto de cada valor sem análise dos corpos e respectivos campos.
+
+**Ponto de registo e inicialização**
+- O método `k0.u(Context)` contém a chamada `b81/a.l(provider)`.
+- Antes do registo, `k0.u` constrói `lt.a` e preenche parâmetros através de métodos do próprio `k0`, utilitários de contexto, `SP.O(Context)`, propriedades de terminal e métodos de `vq1/a$a`.
+- A sequência observada termina com `vq1/a$a.k(lt.a)` e, em seguida, `b81/a.l(k0)`.
+- Isto identifica o provider e o ponto de registo, mas ainda não identifica com segurança o callsite que invoca `k0.u(Context)` nem o momento exacto relativamente a `Application.attachBaseContext/onCreate`, `CloudEnvironmentInitTask` e bootstrap DI.
+- O método `b81/a.l(provider)` confirma que guarda a implementação no campo `c`, recupera o bean persistido via `SP.L()` e constrói contextos `lt.b` a partir do provider. Se não existir bean persistido, chama `provider.b()` e `provider.c()` para construir os dois contextos.
+
+**Relação com login AccountV2**
+- O repositório de conta observado é `com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository`; o método `p0(...)` chama `b1(username,password,LoginV2Result)` quando a resposta cloud é bem-sucedida.
+- O método `b1` continua a ser o conversor oficial LoginV2Result → TCAccountBean já mapeado nas auditorias anteriores.
+- A classe provider `k0` não é, por si só, o conversor de login. Ela fornece o contexto/configuração de ambiente e o bean inicial devolvido por `c()`; o repositório de login actualiza a conta através do seu fluxo próprio.
+- A nossa sessão AccountV2 validada não deve ser injectada directamente no provider sem confirmar estrutura de LoginV2Result, campos obrigatórios, estado de refresh e persistência. A descoberta do provider remove uma incógnita importante, mas não prova compatibilidade da nossa sessão.
+
+**Sincronização de câmaras — chamadas confirmadas**
+- `TPIoTClientManager.X3(...)` cria opções de refresh com os tipos SDK `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA`, `MER_DOORBELL`, `MER_CAMERA`; consoante `c3()`, chama `e4(...)` ou `d4(...)`.
+- O método `HomeMainViewModel.n.e(Long)` contém chamadas aos caminhos `e4(...)) e `d4(...)`, mostrando que o refresh da lista é accionado pelo fluxo da página Home e condicionado pelo estado/opções de refresh.
+- Existem ainda callsites de `e4` em ViewModels de dispositivos, hub, relay e homebase. Não são, por si só, prova de que a sincronização cloud seja automaticamente executada no arranque sem o ciclo Home.
+- A enumeração SDK continua distinta da enumeração REST `MER.IPCAMERA`; a conversão exacta para `ThingDevice`/`TCDeviceBean`/`ALCameraDevice` ainda precisa de ser fechada.
+
+**Auditoria complementar lançada**
+- Novo workflow: `.github/workflows/mc210-provider-lifecycle-wiring-audit.yml`.
+- Commit inicial: `c568ecad29a792d58686283c7ddaf9d3039e2e16`.
+- Correcção do descritor AppContext: `37f157151390d1f0444f837b5acec959ba681978`.
+- Objectivo: mapear os callsites de `k0.u(Context)`, construtores da classe provider, métodos `b()/c()`, `b81/a.l`, `vq1/a$a.k), e as classes/callsites do ciclo de vida AppContext. O relatório limita-se a assinaturas e destinos de invocações, sem publicar corpos de código decompilado.
+- A primeira pesquisa de runs para o commit inicial não encontrou execução. O commit correctivo foi feito; a run correspondente ainda tem de ser localizada/confirmada. Não assumir que o workflow já executou.
+- O primeiro YAML usava um descritor incorrecto para AppContext; corrigido para `Lcom/tplink/mercusys/component/core/lifecycle/AppContext;`. Validar o caminho real pelo inventário do artefacto quando a run terminar.
+
+**Conclusão e próximos passos**
+- Provider oficial: IDENTIFICADO estaticamente (`com.tplink.mercusys.component.core.lifecycle.k0`).
+- Interface efectiva: IDENTIFICADA (`b81/a$a`).
+- Método de registo: IDENTIFICADO (`k0.u(Context) → b81/a.l(provider)`).
+- Origem e sequência de chamada de `k0.u): AINDA POR FECHAR.
+- Compatibilidade do nosso AccountV2 com `TCAccountBean`/provider oficial: NÃO PROVADA.
+- Conversão de resposta AccountV2 para ThingDevice/ALCameraDevice e contexto: NÃO PROVADA.
+- Runtime independente e exportação SD sem UI: NÃO IMPLEMENTADOS/NÃO TESTADOS.
+- Não executar provider nem classes MERCUSYS por classloader, não usar `CONTEXT_IGNORE_SECURITY`, não ler cache privada, não fabricar beans/contextos/dispositivos.
+- Nenhuma alteração à MC210 Alert ou APK. Fallback Accessibility 0.11.11 preservado e comprovado end-to-end.
+- A exportação remota SD da MC210 permanece confirmada pelo utilizador.
+
+**Retoma**
+1. Localizar e validar a run do workflow `mc210-provider-lifecycle-wiring-audit.yml` após commit `37f157151390d1f0444f837b5acec959ba681978`.
+2. Identificar callsite(s) de `k0.u(Context)`, construtores de `k0`, e se `u(Context)` é chamado pelo Application, startup task, DI ou outro lifecycle component.
+3. Mapear campos e semântica de `k0.b()` e `k0.c()` sem expor credenciais/segredos.
+4. Seguir o fluxo oficial `LoginV2Result → TCAccountRepository.b1 → persistência SP → TCAccountBean → TCAccountContext` e comparar estruturalmente com a resposta AccountV2 já validada.
+5. Seguir `TPIoTClientManager.d4/e4/f4` até ao DTO de resposta e à construção de `BaseALIoTDevice/ALCameraDevice/TPCameraDeviceContext`; determinar a fonte cloud/Thing necessária para a MC210.
+6. Só depois desenhar uma PoC isolada e reversível do pedido SD. Não alterar fallback nem produzir APK antes de haver sequência fundamentada.
