@@ -1684,3 +1684,41 @@
 - Foi também actualizado `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml` para voltar a extrair, numa só auditoria, o wiring Thing API, AccountContext, provider HTTP/auth, construção de `TCAccountBean`, `CloudEnvironmentInitTask` e `TPIoTClientManager`. Commit `6049914010db96f117b63dffacd9c94743df0ad3`. A API de Actions ainda não apresentou uma run correspondente na última consulta; não presumir que tenha arrancado.
 - Ambas são auditorias estáticas do APKM oficial 2.4.931, sem executar código MERCUSYS nem aceder à conta real.
 - Próximo critério: identificar a sequência mínima suportada de criação do contexto de conta e dispositivo, com separação explícita entre os dados que o nosso login AccountV2 já fornece e os serviços/estado oficial ainda em falta. Não iniciar PoC runtime até essa sequência estar fundamentada em métodos concretos e campos obrigatórios.
+
+
+### 13.45.57 — runtime bootstrap audits concluídas; sequência de conta e runtime IoT clarificada (23-12-2026)
+
+**Execução e integridade dos artefactos**
+- Auditoria .github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml: run 51453750559, job 159001483970, completed/success; commit analisado 79dd06b5b3d47d31e9761cb49c6069160a3b55b3.
+- Artefacto 17714300840, mc210-sd-minimal-runtime-sequence-audit, ZIP SHA-256 cdc318195a2783273e89c17667ee20759877b85766ae95a6e43f28676506fbc0. Checksum local coincide com o digest publicado. Cinco ficheiros: relatório TXT, callers JSON, classes-alvo JSON, métodos-alvo JSON e referências de startup registry.
+- Auditoria .github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml: run 51453762661, job 159001521135, completed/success; commit analisado 6049914010db96f117b63dffacd9c94743df0ad3.
+- Artefacto 17714191287, mc210-sd-thing-runtime-auth-wiring-audit, ZIP SHA-256 04b09ed9c854f7ae28b9467f01b4ff913db6a971f7134ef2f440cc016f789cd4. Checksum local coincide com o digest publicado. O ZIP contém o relatório de fontes descompiladas, com 41 158 925 caracteres de texto.
+- Ambos os workflows validaram e extraíram o APKM oficial; análise estática apenas, sem executar código MERCUSYS nem aceder à conta real.
+
+**Sequência de inicialização efectivamente observada**
+1. O caminho de arranque observado em vq1/a$a.d() obtém o contexto cloud corrente através de fx0/a.h(), extrai o TCAccountBean do TCAccountContext e resolve TPHomeLoadingManager no contentor DI; chama depois TPHomeLoadingManager.D(bean, connectivityStatus, ...).
+2. CloudEnvironmentInitTask.run() constrói lt.a (CloudEnvironmentParams), copia para esse objecto os parâmetros do lt.b (TCAccountContext), configura pinning/serviços cloud e chama fx0/a.o(context, cloudParams, appServerUrl, IoTWebServiceIdParams). Em seguida resolve TPIoTClientManager no contentor global.
+3. O construtor de lt.b recebe um TCAccountBean e um lt.a; configura o provider HTTP interno com bean.getToken(), completa appServerUrl se necessário e instala o mapa de app servers. O contexto não é equivalente a guardar apenas uma string de token.
+4. TPHomeLoadingManager resolve, a partir do mesmo contexto, TCAccountRepository e TPIoTClientManager. A chamada observada recebe o bean e parâmetros de conectividade; não é uma simples instanciação isolada do manager.
+5. TPIoTClientManager.w4() restaura cache local por cloud username e reconstrói dispositivos/câmaras e respectivos contextos. Se o cloud username estiver vazio, sai sem restaurar. TPIoTClientManager.l4() percorre os dispositivos já existentes, cria MediaDevice a partir de ALCameraDevice e chama MediaDeviceAPI.loadDeviceIntoSDK(). Logo, l4() não cria a lista de dispositivos; pressupõe que o mapa já esteja povoado.
+6. O contexto de câmara TPCameraDeviceContext contém o TCAccountContext e um ALCameraDevice; os getters Thing URL/name/model/gateway delegam no dispositivo. Um contexto criado com bean/contexto mas sem dispositivo real não basta para o motor SD.
+
+**Thing API e capacidades da câmara**
+- ThingCloudRepository.C1(url, thingName) delega em ThingApi.getThingComponent(url, thingName); o endpoint fornece ThingComponentResult.
+- O caminho da câmara converte a lista component_list em ComponentBean(id, verCode) e cria CameraComponent, posteriormente instalado em ALCameraDevice.
+- Isto confirma a origem cloud oficial das capacidades da câmara e que o componente tem de ser obtido a partir de Thing URL/name válidos. O catálogo REST AccountV2 que já validámos (MER.IPCAMERA, MC210, alias Hall, região eu-west-1) não foi demonstrado como fonte directa de todos estes campos.
+- A auditoria identifica APIs e métodos, mas não prova que o resultado AccountV2 usado pela MC210 Alert possa ser convertido directamente num ThingDevice/ALCameraDevice com todos os campos exigidos, nem que a sessão AccountV2 já validada seja aceite sem adaptação pelo provider Thing/IoT.
+
+**O que fica estabelecido e o que continua em aberto**
+- Está agora demonstrado estaticamente o esqueleto: TCAccountBean → TCAccountContext → configuração cloud/DI fx0/a → TPIoTClientManager → restauração/sincronização de dispositivos → ALCameraDevice + TPCameraDeviceContext + CameraComponent → WifiCameraParam/motor SD.
+- A auditoria anterior identificou TCAccountRepository.b1(String,String,LoginV2Result) como conversor oficial de LoginV2Result para TCAccountBean, com setters para token, refresh token, cloud username, accountId, email, password, appServerUrl/appServerUrlV2, countryCode, nickname, avatar, regTime e accountStatus. Este método pertence a com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository; não confundir com com.tplink.libcloud.repository.TCAccountRepository que o runtime IoT também resolve.
+- Não está provado que a resposta JSON do login AccountV2 da MC210 Alert seja estruturalmente equivalente a LoginV2Result, nem que chamar esse conversor privado sem o fluxo oficial de repositório/contexto/persistência seja seguro ou suficiente.
+- Também não está fechado o percurso de população do mapa de dispositivos a partir do catálogo cloud para esta MC210. A restauração local w4() usa cache privada oficial, que não vamos ler directamente; o caminho cloud de refresh/sync e o DTO que produz ALCameraDevice ainda precisam de ser mapeados para a nossa fonte AccountV2.
+- A chamada de TPHomeLoadingManager recebe um ConnectivityStatus; há ramos de comportamento que consultam Wi-Fi. Não concluir que o motor SD exija a mesma LAN: a exportação remota SD da MC210 já foi testada e confirmada pelo utilizador. A questão é como criar o contexto e a sessão IoT autónomos sem depender da UI MERCUSYS.
+- Nenhuma alteração à aplicação, APK ou teste no Pixel nesta etapa. Fallback Accessibility 0.11.11 permanece intacto.
+
+**Próxima auditoria técnica**
+- Seguir os callsites concretos de TPHomeLoadingManager.D/K e os caminhos cloud de TPIoTClientManager.d4/f4/X3, incluindo o DTO de câmara recebido e a conversão para ALCameraDevice.
+- Identificar onde a app regista o provider de conta em b81.a, como recupera TCAccountBean e de que forma LoginV2Result é criado/persistido no fluxo real.
+- Comparar campo a campo a resposta do login AccountV2 já observada com LoginV2Result, sem expor credenciais, tokens ou identificadores privados.
+- Só depois decidir se é viável um adaptador autónomo mínimo para contexto de conta/dispositivo; não invocar métodos privados via classloader, não usar CONTEXT_IGNORE_SECURITY, não ler cache privada e não fabricar objectos SDK.
