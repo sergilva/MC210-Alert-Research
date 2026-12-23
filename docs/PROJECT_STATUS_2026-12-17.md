@@ -1365,3 +1365,25 @@
 - Parser corrigido no commit `8e24d03909f86c32652939da647e687c4fc8330a`; a expressão regular foi verificada no ficheiro do workflow e reconhece separadores de espaço nos operandos DEX.
 - Run válido esperado: `51421988798`, job `158892661486`; estado na última consulta: `in_progress`, ainda no checkout. A run `51421918228` corresponde ao commit anterior com o parser defeituoso e deve ser ignorada.
 - Próxima acção: monitorizar exclusivamente `51421988798`; validar artefacto e contagens, inspeccionar caminhos até aos serviços partilhados e só então actualizar conclusões. A auditoria continua estática e não autoriza por si só inicializar ou transplantar o runtime oficial.
+
+
+### Auditoria transitiva SD — resultado e correcção metodológica (23-12-2026)
+
+**Execução concluída**
+- Run `51421988798`, job `158892661486`: completed/success.
+- Artefacto `17699324514`, ZIP SHA-256 `a0deec4ed730d218d8551288e48cde7364ca1a6b4c0dddc90fbe4382d09ddd14`.
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos do motor SD; 116 métodos em `l90.d$e$b`.
+- O JSON de grafo reportou 39 referências directas: 30 a `WifiCameraParam`, 6 a `TPIoTClientManager` e 3 a `ALCameraDevice`. As 9 últimas referências partem de `Lwn/s`, a classe de gestão/publicação de ficheiros; as referências a `WifiCameraParam` surgem em classes de selecção, controlo e pedido de transferência.
+- Zero referências directas a `TPMediaKit`/`MediaCallBack` nos métodos SD continua confirmado pela análise de bytecode.
+
+**Limitação descoberta na própria auditoria**
+- A primeira versão do grafo inicializava a fila BFS com todos os 1 367 métodos SD e marcava-os logo como visitados. Consequentemente, não podia seguir chamadas internas entre esses métodos e os 39 resultados eram apenas arestas directas (profundidade 1), apesar de o limite anunciado ser 6/8.
+- Portanto, a execução é válida para contagens e referências directas, mas **não é uma auditoria transitiva completa**. Não usar os 39 resultados para concluir que as dependências indirectas foram resolvidas.
+- A lista `callback_methods` no JSON confirma 116 métodos exactos de `Ll90/d$e$b;`; um número diferente apresentado no texto agregado não deve substituir esta lista estruturada.
+
+**Correcção aplicada**
+- Workflow corrigido no commit `d7bd580e4fee74d797175b5db35ee5d72570bab9`.
+- A BFS passa a iniciar apenas nas classes-raiz `Lwn/s;` (coordenador/publicador do export) e `Lpc1/g0;` (factory do motor), seguindo chamadas internas por owner/método até profundidade 8, limite 80 000 métodos.
+- A versão corrigida ainda não tinha uma run identificada na última consulta à API Actions; não há resultados desta versão. Não assumir que foi executada.
+- Próximo passo: confirmar a execução do workflow corrigido; se não tiver sido desencadeado pelo push, fazer nova alteração mínima no próprio workflow para disparar Actions (não reutilizar artefactos antigos como se fossem novos), e validar que o grafo contém caminhos com profundidade superior a 1 quando existam.
+- A auditoria permanece estática. Não inicializar `TPMediaKit`, não contornar isolamento Android, não fabricar contexto IoT nem alterar o mecanismo funcional 0.11.11.
