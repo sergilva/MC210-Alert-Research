@@ -47,7 +47,7 @@ jobs:
                    "Lb81/a;->l",
                    "Lvq1/a;->g",
                    "Lvq1/a$a;->k",
-                   "Lcom/tplink/mercusys/mercusys/component/core/lifecycle/AppContext;->onCreate",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;->onCreate",
                    "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;->l")
           classes=[]; callers=[]; counts={x:0 for x in targets}
           for dp in sorted(Path("work").glob("*.dex")):
