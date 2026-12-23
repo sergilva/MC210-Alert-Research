@@ -51,7 +51,7 @@ jobs:
           for apk in sorted(Path("work").glob("*.apk")):
               with __import__("zipfile").ZipFile(apk) as z:
                   for name in z.namelist():
-                      if re.fullmatch(r"classes(?:[0-9]+)?\\.dex",Path(name).name):
+                      if re.fullmatch(r"classes(?:[0-9]+)?[.]dex",Path(name).name):
                           p=out/(apk.stem+"-"+Path(name).name)
                           p.write_bytes(z.read(name)); dex_files.append(p)
           methods=[]
