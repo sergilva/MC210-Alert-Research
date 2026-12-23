@@ -981,7 +981,7 @@
 - Não foram extraídos nem publicados corpos de código proprietário.
 
 **Auditoria da origem de TCAccountBean e TCAccountContext**
-- Workflow: .github/workflows/mc210-sd-account-bean-origin-audit.yml.
+- Workflow: .github/workflows/mc210-tc-account-bean-origin-audit.yml.
 - Run 51347140110, concluído com sucesso; artefacto 17673350593, mc210-tc-account-bean-origin-audit; SHA-256 ZIP 38d37713ecee53229b3ff68786ef8969f5227e8393f865efdfbe98fa92001b37.
 - APKM 2.4.931, todos os splits, JADX; análise estática.
 - TCAccountBean é referenciado em 272 ficheiros-fonte; TCAccountRepository em 63. Isto confirma que o modelo de conta não é uma pequena classe isolada.
