@@ -1,0 +1,104 @@
+name: MC210 native media callback and JNI linkage audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-native-media-callback-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK splits and native libraries
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output/native
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  data=z.read(n)
+                  apk=Path("work",f"split-{i}.apk")
+                  apk.write_bytes(data)
+                  with zipfile.ZipFile(apk) as az:
+                      for so in (x for x in az.namelist() if x.endswith(".so")):
+                          target=Path("output/native",Path(so).name)
+                          # Preserve same-name variants under architecture-specific subfolders.
+                          target=Path("output/native",Path(so).parent.name,Path(so).name)
+                          target.parent.mkdir(parents=True,exist_ok=True)
+                          target.write_bytes(az.read(so))
+          PY
+      - name: Decompile APK splits and locate JNI declarations and callback signatures
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+          cat > /tmp/native_audit.py <<'PY'
+          import re, subprocess, collections
+          from pathlib import Path
+          files=list(Path("output").rglob("*.java"))
+          callback_methods=set()
+          impl_files=[]
+          for p in files:
+              s=p.read_text(errors="replace")
+              if "implements com.tplink.libmediaapi.init.apicallback.MediaCallBack" not in s: continue
+              impl_files.append(p)
+              for m in re.finditer(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",s):
+                  callback_methods.add(m.group(1))
+          out=["MC210 native media callback / JNI linkage audit","Static binary metadata and string analysis only; no native code execution.","No native code or proprietary source bodies are included."]
+          out.append(f"Callback implementation source files: {len(impl_files)}; override names parsed: {len(callback_methods)}")
+          for p in impl_files: out.append("IMPLEMENTATION: "+str(p))
+          sofiles=list(Path("output/native").rglob("*.so"))
+          out.append(f"Native shared libraries: {len(sofiles)}")
+          for so in sofiles:
+              out.append("")
+              out.append("LIBRARY: "+str(so))
+              try:
+                  dyn=subprocess.run(["readelf","-d",str(so)],capture_output=True,text=True,timeout=20).stdout
+                  needed=re.findall(r"Shared library: \\[([^]]+)\\]",dyn)
+                  out.append("DT_NEEDED: "+", ".join(needed[:80]))
+                  syms=subprocess.run(["readelf","-Ws",str(so)],capture_output=True,text=True,timeout=30).stdout
+                  jni=sorted(set(re.findall(r"Java_[A-Za-z0-9_]+",syms)))
+                  out.append("JNI exports: "+(", ".join(jni[:100]) if jni else "none found in dynamic symbol table"))
+                  strings=subprocess.run(["strings","-a",str(so)],capture_output=True,text=True,timeout=30).stdout
+                  found=sorted(m for m in callback_methods if m in strings)
+                  out.append("Callback method-name strings present: "+(", ".join(found) if found else "none"))
+                  out.append(f"Callback names matched: {len(found)}/{len(callback_methods)}")
+              except Exception as e:
+                  out.append("Binary metadata error: "+type(e).__name__)
+          out.append("")
+          out.append("JAVA/KOTLIN JNI AND REFLECTION REFERENCES")
+          for p in files:
+              s=p.read_text(errors="replace")
+              if not any(x in s for x in ("System.loadLibrary","native ","getMethod(","getDeclaredMethod(","Method.invoke")): continue
+              if any(x in str(p) for x in ("libmediaapi","libtpappcommonmedia","pc1/","rc1/","k41/","l90/","t31/","h31/")):
+                  for line_no,line in enumerate(s.splitlines(),1):
+                      if any(x in line for x in ("System.loadLibrary"," native ","getMethod(","getDeclaredMethod(","Method.invoke")):
+                          out.append(f"{p}:{line_no}: {line.strip()[:300]}")
+          Path("output/mc210-native-media-callback-audit.txt").write_text(chr(10).join(out)+chr(10))
+          PY
+          python3 /tmp/native_audit.py
+          wc -lc output/mc210-native-media-callback-audit.txt
+          sed -n '1,1600p' output/mc210-native-media-callback-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-native-media-callback-audit
+          path: output/mc210-native-media-callback-audit.txt
+          if-no-files-found: error
+          retention-days: 30
