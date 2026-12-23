@@ -72,7 +72,7 @@ jobs:
                       ch=s[end]
                       if quote:
                           if esc: esc=False
-                          elif ch=="\\\\": esc=True
+                          elif ch=="\\": esc=True
                           elif ch==quote: quote=None
                       else:
                           if ch in ('"',"'"): quote=ch
@@ -83,9 +83,6 @@ jobs:
                       end+=1
                   body=s[brace+1:end]
                   interesting=(name in {"b1","F0","L","U2"} or re.search(r"\bb1\s*\(",body) or "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body or "LoginV2Result" in body or "TCAccountBean" in body)
-                    re.search(r"\\bb1\\s*\\(",body) or
-                    "new com.tplink.cloud.context.TCAccountBean" in body or
-                    "LoginV2Result" in body or "TCAccountBean" in body)
                   if not interesting: continue
                   header=" ".join(s[start:brace].split())
                   out.append("METHOD: "+header[:600])
