@@ -140,9 +140,23 @@ jobs:
                   return direct
               if owner in SPECIAL_SD_DISPATCH_OWNERS:
                   candidates=[]
+                  seen_candidates=set()
                   for cls in class_meta:
-                      if cls==owner or is_subtype(cls,owner):
-                          candidates.extend(method_by_sig.get((cls,name,descriptor),[]))
+                      if cls==owner or not is_subtype(cls,owner):
+                          continue
+                      # Resolve effective implementation, including inherited methods.
+                      cur=cls
+                      chain_seen=set()
+                      while cur and cur not in chain_seen:
+                          chain_seen.add(cur)
+                          matches=method_by_sig.get((cur,name,descriptor),[])
+                          if matches:
+                              for idx in matches:
+                                  if idx not in seen_candidates:
+                                      seen_candidates.add(idx)
+                                      candidates.append(idx)
+                              break
+                          cur=class_meta.get(cur,{}).get("super")
                   return candidates
               return direct
           targets=("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
@@ -212,18 +226,27 @@ jobs:
               methods_by_class[m["class"]].append(m)
           implementor_report={}
           for iface in sorted(SPECIAL_SD_DISPATCH_OWNERS):
-              impls=[]
               iface_sigs={(m["name"],m["descriptor"]) for m in methods_by_class.get(iface,[])}
+              impls=[]
               for cls in class_meta:
-                  if cls != iface and is_subtype(cls,iface):
-                      declared=methods_by_class.get(cls,[])
-                      if declared:
-                          impls.append({"class":cls,"method_count":len(declared),
-                                        "matching_methods":[
-                                            {"name":m["name"],"descriptor":m["descriptor"]}
-                                            for m in declared
-                                            if (m["name"],m["descriptor"]) in iface_sigs
-                                        ]})
+                  if cls == iface or not is_subtype(cls,iface):
+                      continue
+                  effective=[]
+                  for name,descriptor in sorted(iface_sigs):
+                      cur=cls
+                      chain_seen=set()
+                      while cur and cur not in chain_seen:
+                          chain_seen.add(cur)
+                          matches=method_by_sig.get((cur,name,descriptor),[])
+                          if matches:
+                              effective.append({"name":name,"descriptor":descriptor,
+                                                "implementation_class":cur,
+                                                "method_indices":matches})
+                              break
+                          cur=class_meta.get(cur,{}).get("super")
+                  if effective:
+                      impls.append({"class":cls,"effective_method_count":len(effective),
+                                    "effective_methods":effective})
               implementor_report[iface]=impls
           (out/"mc210-sd-interface-implementors.json").write_text(
               json.dumps(implementor_report,indent=2),encoding="utf-8")
@@ -231,8 +254,18 @@ jobs:
               raise SystemExit("Transitive traversal validation failed: no methods visited.")
           if queue:
               raise SystemExit(f"Transitive traversal incomplete: node cap reached ({visited}/{max_nodes}); {len(queue)} methods remain queued.")
-          if not any(implementor_report.values()):
-              raise SystemExit("SD dispatch validation failed: no concrete implementors found for the targeted interfaces.")
+          missing_interfaces=[iface for iface,impls in implementor_report.items()
+                              if not any(x["effective_method_count"] > 0 for x in impls)]
+          if missing_interfaces:
+              raise SystemExit("SD dispatch validation failed: no effective concrete implementation for: "+", ".join(missing_interfaces))
+          dispatch_summary={iface:{"implementor_classes":len(impls),
+                                   "effective_methods":sum(x["effective_method_count"] for x in impls)}
+                            for iface,impls in implementor_report.items()}
+          (out/"mc210-sd-dispatch-validation.json").write_text(
+              json.dumps({"interfaces":dispatch_summary,
+                          "unresolved_sd_calls":len(unresolved),
+                          "visited_methods":visited,"queued_methods":len(seen),
+                          "queue_exhausted":not bool(queue)},indent=2),encoding="utf-8")
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
@@ -252,6 +285,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-sd-engine-media-sdk-dependency-audit
-          path: output/mc210-sd-engine-*
+          path: |
+            output/mc210-sd-engine-*
+            output/mc210-sd-interface-implementors.json
+            output/mc210-sd-dispatch-validation.json
           if-no-files-found: error
           retention-days: 30
