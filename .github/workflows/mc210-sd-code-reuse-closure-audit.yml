@@ -44,15 +44,16 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/closure.py <<'PY'
-          import re, os, collections
+          import re, collections
           from pathlib import Path
-          roots = [Path("output")]
           files = list(Path("output").rglob("*.java"))
-          class_re = re.compile(r'\\b(?:class|interface|enum|record)\\s+([A-Za-z_$][\\w$]*)')
-          pkg_re = re.compile(r'^\\s*package\\s+([\\w.]+)\\s*;', re.M)
-          import_re = re.compile(r'^\\s*import\\s+(?:static\\s+)?([\\w.*]+)\\s*;', re.M)
+          class_re = re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record)[ \\t]+([A-Za-z_$][A-Za-z0-9_$]*)")
+          pkg_re = re.compile(r"(?m)^ *package +([A-Za-z0-9_.]+) *;")
+          import_re = re.compile(r"(?m)^ *import *(?:static *)?([A-Za-z0-9_.*]+) *;")
+          token_re = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
           decls = collections.defaultdict(list)
           source_info = {}
+          simple = collections.defaultdict(set)
           for p in files:
               s = p.read_text(errors="replace")
               pm = pkg_re.search(s)
@@ -61,9 +62,9 @@ jobs:
               if not names: continue
               fq = [pkg+"."+n if pkg else n for n in names]
               source_info[p] = (s,pkg,names,fq)
-              for q in fq: decls[q].append(p)
-          simple = collections.defaultdict(list)
-          for q, ps in decls.items(): simple[q.rsplit(".",1)[-1]].extend((q,p) for p in ps)
+              for q in fq:
+                  decls[q].append(p)
+                  simple[q.rsplit(".",1)[-1]].add(q)
           targets = [
             "l90.d",
             "com.tplink.libmediaapi.init.TPMediaKit",
@@ -81,31 +82,28 @@ jobs:
               else: missing.append(t)
           def deps_for(p):
               s,pkg,names,fq = source_info[p]
-              out=set()
+              imports = set()
+              wildcards = set()
               for imp in import_re.findall(s):
-                  if imp.endswith(".*"): continue
-                  if imp in decls: out.add(imp)
-              # same-package references, including nested/obfuscated sibling classes
-              for q, candidates in decls.items():
-                  if q.rpartition(".")[0] != pkg: continue
-                  n=q.rsplit(".",1)[-1]
-                  if re.search(r'(?<![\\w$])'+re.escape(n)+r'(?![\\w$])',s): out.add(q)
-              # explicitly-qualified references
-              for q in decls:
-                  if "." in q and q in s: out.add(q)
+                  if imp.endswith(".*"): wildcards.add(imp[:-2])
+                  elif imp in decls: imports.add(imp)
+              out=set(imports)
+              for token in set(token_re.findall(s)):
+                  for q in simple.get(token,()):
+                      qpkg=q.rpartition(".")[0]
+                      if qpkg==pkg or q in imports or qpkg in wildcards:
+                          out.add(q)
               return out
-          graph={}
-          for p in source_info: graph[p]=deps_for(p)
-          queue=collections.deque((t,p) for t,p in resolved.items())
+          graph={p:deps_for(p) for p in source_info}
+          queue=collections.deque(resolved.values())
           visited=set()
-          owner=collections.defaultdict(set)
           while queue and len(visited)<12000:
-              t,p=queue.popleft()
+              p=queue.popleft()
               if p in visited: continue
-              visited.add(p); owner[t].add(p)
+              visited.add(p)
               for q in graph.get(p,()):
                   for dp in decls.get(q,()):
-                      if dp not in visited: queue.append((q,dp))
+                      if dp not in visited: queue.append(dp)
           out=[]
           out.append("MC210 OFFICIAL-CODE REUSE / DEPENDENCY-CLOSURE AUDIT")
           out.append("Static JADX source analysis only; no SDK execution, network requests or Pixel test.")
@@ -142,7 +140,7 @@ jobs:
           out.append("- Reflection, JNI, service loading, resources, manifest components, DI bindings, generated code and dynamic feature splits may be missed.")
           out.append("- A large closure or references to private cloud/account/media services indicate that transplanting source classes is unlikely to be robust.")
           out.append("- This report contains class names and paths only; it does not export or publish decompiled source bodies.")
-          Path("output/mc210-sd-code-reuse-closure-audit.txt").write_text("\\n".join(out)+"\\n")
+          Path("output/mc210-sd-code-reuse-closure-audit.txt").write_text(chr(10).join(out)+chr(10))
           PY
           python3 /tmp/closure.py
           wc -lc output/mc210-sd-code-reuse-closure-audit.txt
