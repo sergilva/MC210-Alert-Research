@@ -133,7 +133,7 @@ jobs:
                   # Androguard output is e.g. "v0, v1, Lowner;->method(descriptor)".
                   # Exclude '(' from the method-name capture; otherwise the descriptor
                   # is appended and internal callees never match method_by_owner_name.
-                  match=re.search(r'(L[^;]+;)->([^\\s,(]+)',val)
+                  match=re.search(r'(L[^;]+;)->([^\s,(]+)',val)
                   if not match: continue
                   owner,callee=match.group(1),match.group(2)
                   edge={"from":f'{m["class"]}->{m["name"]}{m["descriptor"]}',
