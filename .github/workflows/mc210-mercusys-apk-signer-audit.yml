@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;35.0.0"
       - name: Verify APKM and extract APK splits
         run: |
           set -euo pipefail
