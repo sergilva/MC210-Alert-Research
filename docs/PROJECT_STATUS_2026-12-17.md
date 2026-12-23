@@ -1502,3 +1502,8 @@
 - Esta secção foi acrescentada ao único documento-mestre de retoma.
 
 - Identificador da execução desencadeada pela correcção: run `51431602808`, job `158925687849`, workflow run number 9. Estado na última consulta: `in_progress`; checkout em execução, extracção/análise/upload pendentes. Não há ainda artefacto nem resultado válido da BFS.
+
+**Actualização operacional da run corrigida (23-12-2026)**
+- Run `51431602808`, job `158925687849`: continua `in_progress`.
+- Checkout e verificação/extracção do APKM oficial concluídos com sucesso; análise DEX em execução; artefacto ainda não publicado.
+- Inspecção adicional do workflow no commit `56bef7c9a4d1b021dce5b2fe124852f54f4d0689` confirmou que o parser agora captura `(parâmetros)tipo-de-retorno` e que existe gate de qualidade `visited_methods >= 1000`. A travessia só será aceite depois de validar o JSON e os dispatch targets, não apenas a conclusão do job.
