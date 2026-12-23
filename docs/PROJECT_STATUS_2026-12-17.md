@@ -1393,3 +1393,30 @@
 - O push do workflow corrigido desencadeou a run `51426287008`, job `158907355804`, commit `d7bd580e4fee74d797175b5db35ee5d72570bab9`.
 - Última consulta: job `in_progress`, ainda no checkout; os passos de verificação APKM, análise DEX e upload de artefacto estavam pendentes.
 - Esta é a primeira execução que pode validar a BFS com raízes limitadas; aguardar o artefacto antes de interpretar profundidade ou dependências.
+
+
+### 13.45.47 — BFS corrigida executou, mas o parser ainda bloqueava a travessia (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`.
+- Commit da BFS com raízes limitadas: `d7bd580e4fee74d797175b5db35ee5d72570bab9`.
+- Run `51426287008`, job `158907355804`: completed/success.
+- Artefacto `17703435012`, ZIP SHA-256 `f1be3653db7e87657c12b2640533105b947939d5565785398adc1dae5b5a6c3f`; checksum local coincide com o digest publicado pelo GitHub.
+- O relatório confirmou 17 DEX e 819 073 métodos; 1 367 métodos do motor SD.
+
+**Resultado e limitação**
+- A BFS iniciou nas classes `Lwn/s;` e `Lpc1/g0;`, mas visitou apenas 46 métodos (os métodos das duas classes-raiz); os 11 caminhos reportados para serviços partilhados tinham todos profundidade 1.
+- Inspecção do workflow revelou um erro no parser: a regex capturava o nome do método juntamente com o início do descritor, por exemplo `h(Lpc1/i0;`, enquanto o índice interno usa apenas `h`. Assim, as chamadas internas não correspondiam a `method_by_owner_name` e a BFS não avançava para os métodos chamados.
+- **Conclusão: a run é válida para as referências directas das classes-raiz, mas não é uma auditoria transitiva.** Não usar os 46 métodos como prova de independência nem os 11 caminhos como grafo completo.
+
+**Correcção aplicada**
+- Commit `322ed1f7dca641428e3dab408b5c101c9f091746`: primeira alteração do parser, ainda com escape de regex incorrecto.
+- Commit `a21feb8bcbb6e014933266337bf4ad26f9b441df`: corrigido o escape; a regex passa a excluir parênteses do nome do método e separar o descritor.
+- O novo push deve desencadear outra run. Aguardar o artefacto e validar que o número de métodos visitados excede claramente 46, que existem caminhos com profundidade >1 e que as chamadas internas SD são efectivamente resolvidas.
+- O workflow também regista chamadas internas SD não resolvidas para diagnóstico. A análise continua estática e não resolve automaticamente dispatch virtual/interface, reflexão ou callbacks.
+
+**Estado operacional**
+- Nenhuma alteração à MC210 Alert nem teste no Pixel nesta etapa.
+- Manter intacta a exportação Accessibility 0.11.11, comprovada end-to-end.
+- Próxima acção: monitorizar a execução desencadeada pelo commit `a21feb8bcbb6e014933266337bf4ad26f9b441df`; validar primeiro a profundidade real, antes de interpretar dependências do runtime.
+- Esta actualização integra o único ficheiro-mestre de retoma; não criar documentação paralela.
