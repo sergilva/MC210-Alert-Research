@@ -1,0 +1,117 @@
+name: MC210 LoginV2Result to TCAccountBean field mapping audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Emit account field mapping and callsite metadata only
+        run: |
+          set -euo pipefail
+          cat > /tmp/mapping.py <<'PY'
+          import re
+          from pathlib import Path
+          root=Path("output/split-0/sources")
+          targets=[
+            root/"com/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository.java",
+            root/"com/tplink/libtpnetwork/Utils/SP.java",
+            root/"com/tplink/mercusys/component/more/manager/viewmodel/BindCloudOwnerViewModel.java",
+            root/"com/tplink/cloud/context/TCAccountBean.java"
+          ]
+          out=["MC210 LoginV2Result → TCAccountBean field mapping audit","Static JADX metadata only; no runtime or network calls.","No source method bodies or credential values are emitted."]
+          method_re=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\s+)*(?:<[^>{}]+>\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \[\]]*\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^;{}]*\)\s*(?:throws [^{]+)?\{")
+          for p in targets:
+              if not p.exists():
+                  out.extend(["","MISSING FILE: "+str(p)])
+                  continue
+              s=p.read_text(errors="replace")
+              out.extend(["","FILE: "+str(p)])
+              matches=list(method_re.finditer(s))
+              for idx,m in enumerate(matches):
+                  name=m.group(1)
+                  start=m.start()
+                  brace=s.find("{",m.start(),m.end())
+                  if brace<0: continue
+                  depth=0; end=brace; quote=None; esc=False
+                  while end<len(s):
+                      ch=s[end]
+                      if quote:
+                          if esc: esc=False
+                          elif ch=="\\\\": esc=True
+                          elif ch==quote: quote=None
+                      else:
+                          if ch in ('"',"'"): quote=ch
+                          elif ch=="{": depth+=1
+                          elif ch=="}":
+                              depth-=1
+                              if depth==0: break
+                      end+=1
+                  body=s[brace+1:end]
+                  interesting=(name in {"b1","F0","L","U2"} or
+                    re.search(r"\\bb1\\s*\\(",body) or
+                    "new com.tplink.cloud.context.TCAccountBean" in body or
+                    "LoginV2Result" in body or "TCAccountBean" in body)
+                  if not interesting: continue
+                  header=" ".join(s[start:brace].split())
+                  out.append("METHOD: "+header[:600])
+                  if "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body:
+                      out.append("CONSTRUCTION: creates TCAccountBean")
+                  setters=[]
+                  for sm in re.finditer(r"\\b([A-Za-z_$][\\w$]*)\\.set([A-Z][A-Za-z0-9_$]*)\\s*\\(([^;]*)\\)",body):
+                      arg=sm.group(3)
+                      getters=re.findall(r"\\.?(get[A-Z][A-Za-z0-9_$]*)\\s*\\(",arg)
+                      jsonkeys=re.findall(r"(?:optString|optInt|optLong|optBoolean)\\s*\\(\\s*[\"']([A-Za-z0-9_]+)[\"']",arg)
+                      sources=getters+["json:"+x for x in jsonkeys]
+                      setters.append(sm.group(2)+" <- "+(", ".join(sources) if sources else "argument/derived value"))
+                  if setters: out.append("FIELD MAPPINGS: "+"; ".join(setters[:100]))
+                  calls=sorted(set(re.findall(r"\\b([A-Za-z_$][\\w$]*)\\s*\\(",body)))
+                  if name=="b1" or re.search(r"\\bb1\\s*\\(",body):
+                      out.append("RELEVANT CALL NAMES: "+", ".join(calls[:100]))
+                  if name=="L" and "SP.java" in str(p):
+                      out.append("PERSISTENCE JSON KEYS: "+", ".join(sorted(set(re.findall(r"[\"']([A-Za-z0-9_]+)[\"']\\s*\\)",body)))))
+          Path("output/mc210-loginv2-tcaccountbean-mapping-audit.txt").write_text(chr(10).join(out)+chr(10))
+          PY
+          python3 /tmp/mapping.py
+          wc -lc output/mc210-loginv2-tcaccountbean-mapping-audit.txt
+          sed -n '1,1600p' output/mc210-loginv2-tcaccountbean-mapping-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-loginv2-tcaccountbean-mapping-audit
+          path: output/mc210-loginv2-tcaccountbean-mapping-audit.txt
+          if-no-files-found: error
+          retention-days: 30
