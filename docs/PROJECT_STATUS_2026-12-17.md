@@ -720,3 +720,32 @@
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
 - Próximo build APK: não autorizado nem necessário nesta fase.
+
+
+### 13.45.30 — disponibilidade oficial de SDK e auditoria complementar lançada (23-12-2026)
+
+**Pesquisa em documentação oficial TP-Link/MERCUSYS**
+- O portal oficial TP-LINK Developer Platform (https://open.tp-link.com.cn/) declara uma oferta de SDKs Android/iOS/Windows para capacidades de equipamento, incluindo inicialização de câmaras de rede/NVR, preview, playback de gravações e download de gravações. A plataforma também separa explicitamente Cloud Platform, TUMS e Device Capability Open SDK.
+- O portal disponibiliza contacto de suporte a developers: `dev-support@tp-link.com.cn`. O portal refere também um formulário de cooperação de projecto. Isto constitui um canal oficial para confirmar elegibilidade, documentação, acesso e licenciamento.
+- O portal não identifica na informação pública consultada a MC210, a linha de câmaras domésticas MERCUSYS, nem a compatibilidade do SDK com o fluxo de Playback SD da MC210. Não assumir que o SDK comercial TP-LINK é compatível com este modelo.
+- A página oficial da MC210 confirma armazenamento microSD local, RTSP e ONVIF; estes protocolos não demonstram por si só uma API de consulta/download de gravações históricas SD.
+- A documentação oficial MERCUSYS para a MC210 mantém o percurso de download de eventos SD dentro da aplicação MERCUSYS e indica ligação à mesma rede Wi-Fi. O portal developer TP-LINK e o fluxo de exportação da MC210 podem pertencer a famílias de produto e protocolos distintos.
+- Fontes consultadas:
+  - TP-LINK Developer Platform: https://open.tp-link.com.cn/ — SDK de capacidades de dispositivo e funções de download/playback.
+  - SDK de capacidades de dispositivo: https://open.tp-link.com.cn/sdk?type=%E8%AE%BE%E5%A4%87%E8%83%BD%E5%8A%9B%E5%BC%80%E放 — página de distribuição/contacto.
+  - Produto MC210: https://www.mercusys.com/pt/product/smart-camera/mc210/ — microSD, RTSP e ONVIF.
+  - FAQ oficial de exportação SD: https://www.mercusys.com/sg/faq-1180/ — percurso oficial pela app e mesma rede Wi-Fi.
+- Decisão: contactar a equipa developer para perguntar explicitamente se existe SDK Android licenciável para aplicações de terceiros, compatível com MERCUSYS MC210 V1, com API de playback SD histórico e download de clip integral em background, sem abrir a UI oficial. Perguntar também se a integração exige TUMS/cloud empresarial, firmware especial, whitelist de modelos ou contrato de parceiro.
+
+**Auditoria complementar em curso**
+- Criado workflow `.github/workflows/mc210-sd-media-sdk-initializer-audit.yml`, commit `27a9941edbc3af015d94f489b3d7402396afa792`.
+- Run `51314458624`, job `158521718013`: in_progress; checkout iniciado, APKM ainda não verificado/extractado no último poll.
+- Objectivo: extrair integralmente o inicializador `l90.d`, a classe concreta de callback, referências e registo da tarefa, definição de `AppType`, e mapeamento completo `ALCameraDevice → MediaDevice`; verificar a ordenação e dependências do runtime sem revelar dados sensíveis.
+- A auditoria é estática e não executa pedidos cloud/SD, não modifica dispositivos e não gera APK.
+
+**Estado**
+- Oferta oficial de SDK de vídeo/download existe para certos produtos TP-LINK; compatibilidade com MC210/MERCUSYS doméstico NÃO CONFIRMADA.
+- Contacto developer oficial identificado: `dev-support@tp-link.com.cn`.
+- Callsite `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` no APKM confirmado na secção 13.45.29.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
+- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
