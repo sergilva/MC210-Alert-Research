@@ -1,0 +1,54 @@
+name: MC210 MERCUSYS APK signer and split identity audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-mercusys-apk-signer-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Verify APKM and extract APK splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Verify each APK signature and report certificate fingerprints
+        run: |
+          set -euo pipefail
+          sdkmanager "build-tools;35.0.0" >/dev/null
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          : > output/mercusys-apk-signer-audit.txt
+          for apk in work/*.apk; do
+            echo "### $(basename "$apk")" | tee -a output/mercusys-apk-signer-audit.txt
+            "$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1 | tee -a output/mercusys-apk-signer-audit.txt
+            echo | tee -a output/mercusys-apk-signer-audit.txt
+          done
+          echo "### SHA-256 of report" >> output/mercusys-apk-signer-audit.txt
+          sha256sum output/mercusys-apk-signer-audit.txt >> output/mercusys-apk-signer-audit.txt
+          cat output/mercusys-apk-signer-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-mercusys-apk-signer-audit
+          path: output/mercusys-apk-signer-audit.txt
+          if-no-files-found: error
+          retention-days: 30
