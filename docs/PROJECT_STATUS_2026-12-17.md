@@ -247,8 +247,7 @@
 - Run `51153139253`, job `157978650852`: completed/success; todos os passos, incluindo extracção e upload, concluídos.
 - Artefacto `17586139561`, `mc210-sd-thing-runtime-auth-wiring-audit`, ZIP SHA-256 `3ea1155e63919fc12d02da14238664b14cbb5335642ae86807824cbf45c023d2`.
 - Relatório `thing-runtime-auth-wiring-audit.txt`, 23 590 048 bytes / 194 733 linhas. Análise estática JADX, sem chamadas cloud nem execução do SDK.
-**CloudEnvironmentInitTask / cliente cloud**
-- `CloudEnvironmentInitTask.run()` prepara `lt.a` a partir do contexto de conta `lt.b` e dos parâmetros de ambiente cloud; aplica configuração de ambiente, pinning e interceptors, constrói parâmetros de serviço e chama `fx0.a.o(accountContext, cloudEnvironment, appServerBaseUrl, serviceIds)`.
+**CloudEnvironmentInitTask / cliente cloud**- `CloudEnvironmentInitTask.run()` prepara `lt.a` a partir do contexto de conta `lt.b` e dos parâmetros de ambiente cloud; aplica configuração de ambiente, pinning e interceptors, constrói parâmetros de serviço e chama `fx0.a.o(accountContext, cloudEnvironment, appServerBaseUrl, serviceIds)`.
 - Só depois resolve `h90.a` por `fx0.a.h()` e obtém `TPIoTClientManager` através do contentor `qt.f`.
 - Isto confirma que o cliente HTTP usado pelo ThingApi é parte de um ambiente cloud inicializado com `lt.b`, não um Retrofit autónomo configurável apenas com token e URL.
 - O relatório contém referências aos interceptors de base e à configuração, mas não permite ainda fechar, sem ambiguidade, a implementação concreta de cada interceptor do ThingApi nem provar que a sessão AccountV2 criada pela MC210 Alert pode alimentar este contentor.
@@ -497,8 +496,7 @@
 - O workflow usa o APKM 2.4.931 já verificado, descompila todos os splits e limita-se a análise estática. Não envia pedidos, não altera dados e não gera APK.
 - A execução é desencadeada pelo commit do workflow. Run/artefacto ainda por confirmar neste registo; consultar a execução associada ao commit antes de assumir estado.
 **Decisão e estado**
-- A evidência confirma que o transporte SD pode correr sem Activity durante a transferência, mas não revela ainda uma API independente para construir/obter os objectos oficiais que o motor exige.
-- Não fabricar `TPMediaDevice`, `WifiCameraParam`, nonces ou `BaseConnection`; não reproduzir o protocolo de ligação por tentativa.
+- A evidência confirma que o transporte SD pode correr sem Activity durante a transferência, mas não revela ainda uma API independente para construir/obter os objectos oficiais que o motor exige.- Não fabricar `TPMediaDevice`, `WifiCameraParam`, nonces ou `BaseConnection`; não reproduzir o protocolo de ligação por tentativa.
 - Não copiar classes DEX proprietárias para a aplicação nem adicionar dependências ao APKM de investigação. A integração suportada continua dependente de SDK/API distribuível/licenciado ou de uma interface formal do fornecedor.
 - Nenhuma alteração ao código Android, Gradle, Manifest, serviços, versão ou fallback; nenhuma APK nova. A exportação directa continua NÃO IMPLEMENTADA e NÃO TESTADA.
 - O fallback 0.11.11 permanece intacto e com os dois testes reais de exportação anteriormente confirmados pelo utilizador.
@@ -746,7 +744,6 @@
 - Contacto developer oficial identificado: `dev-support@tp-link.com.cn`.
 - Callsite `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` no APKM confirmado na secção 13.45.29.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
-
 
 **Nota de rede para o critério de aceitação**
 - A FAQ oficial MERCUSYS 1180 diz explicitamente que, para descarregar eventos gravados no cartão SD, o telemóvel deve estar ligado à mesma rede Wi-Fi da câmara. A FAQ 1397 repete a mesma condição para resolver falhas de download de playback SD.
@@ -997,8 +994,7 @@
 - Objectivo: emitir apenas assinaturas de métodos, tipos construídos e nomes de métodos chamados nos pontos que mencionam TCAccountBean, LoginV2Result, LoginV2Params e TCAccountRepository; sem corpos de código.
 **Nova auditoria dos callbacks usados pelo motor SD**
 - Workflow: .github/workflows/mc210-sd-engine-callback-usage-audit.yml.
-- Commit inicial: 972f8799aad8e941695c019c14b6dbfdbf8d7a2b.
-- Correcção do parser: commit 169e62c9167b4f2a218fade5d45d44a5d7af7474.
+- Commit inicial: 972f8799aad8e941695c019c14b6dbfdbf8d7a2b.- Correcção do parser: commit 169e62c9167b4f2a218fade5d45d44a5d7af7474.
 - Runs: 51357915103 (primeira versão) e 51357941443 (versão corrigida), em execução no momento deste registo.
 - Objectivo: identificar os métodos da interface MediaCallBack efectivamente referenciados pelo conjunto de classes do motor SD e distingui-los dos callbacks que são necessários apenas no bootstrap/preview/streaming. O relatório é um localizador de candidatos, não prova final de chamadas runtime.
 
@@ -1192,3 +1188,8 @@
 - Priorizar uma PoC independente que invoque o pedido SD através de contexto de conta/dispositivo coerente, sem UI e sem classloader cruzado. Não fabricar TCAccountBean, ALCameraDevice, TPCameraDeviceContext, WifiCameraParam ou capacidades.
 - Continuar a actualizar exclusivamente este documento-mestre como registo de retoma.
 
+
+**Actualização operacional — nova auditoria de mapeamento**
+- Após a correcção do workflow, o commit f43164c31190da7ad008ca141b0d359b39b50c6d desencadeou o run 51393250564 (execução n.º 3), job 158793116973.
+- Estado verificado: in_progress; checkout em curso, sem artefacto ainda.
+- Aguardar conclusão e validar o relatório antes de concluir o mapeamento AccountV2→TCAccountBean.
