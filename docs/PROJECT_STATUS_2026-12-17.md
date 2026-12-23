@@ -598,7 +598,6 @@
 - Integração directa SD: NÃO IMPLEMENTADA e NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes reais bem-sucedidos anteriormente confirmados pelo utilizador.
 - Este ficheiro continua a ser o único documento-mestre de retoma.
-
 ### 13.45.27 — auditoria do ciclo de vida do gestor de streams lançada (22-12-2026)
 
 - A secção 13.45.26 corrigiu a conclusão anterior: foi encontrado o implementador concreto `cb1.v1.a` de `h31.a`, que é instalado por `cb1.v1.a() → h31.b.a(provider)`.
@@ -1197,8 +1196,7 @@
 - **Limitação importante:** a saída do extractor v1 agrega vários getters numa única associação ao campo `AccountId`. Não fornece um mapeamento fiável setter→argumento e não deve ser usada para sintetizar um bean, nem para afirmar que os campos obrigatórios estão reproduzidos.
 - A auditoria v1 não altera a conclusão arquitectural: o conversor oficial existe, mas a sua chamada isolada não prova que o contexto `TCAccountContext`, provider de conta, ambiente cloud e dependências do SDK estejam inicializados.
 **Correcção do extractor**
-- Workflow `.github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml` revisto no commit `432a652735a840066ff6b031a7d0822cb1aa76f3`.
-- A versão v2 regista cada invocação `setX(...)` separadamente, extrai os getters apenas do argumento dessa chamada, enumera accessors/campos de `TCAccountBean` e procura callsites globais de `b1(...)`.
+- Workflow `.github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml` revisto no commit `432a652735a840066ff6b031a7d0822cb1aa76f3`.- A versão v2 regista cada invocação `setX(...)` separadamente, extrai os getters apenas do argumento dessa chamada, enumera accessors/campos de `TCAccountBean` e procura callsites globais de `b1(...)`.
 - Novo run: `51394894618`, job `158798838179`; estado observado na última consulta: `in_progress`, ainda no checkout. Artefacto ainda não disponível. Validar o resultado e o relatório antes de aceitar o mapeamento.
 - Não usar a auditoria v1 como fonte de correspondências campo-a-campo.
 
@@ -1797,7 +1795,6 @@
 - A alteração desencadeou a run automática `51466672476`, workflow run #2, workflow “MC210 account provider and camera cloud-sync audit”.
 - Estado inicial confirmado pela API GitHub: `queued`; ainda sem job executado, artefacto ou resultado. Não usar como evidência até terminar.- O ficheiro-mestre foi actualizado no commit `462fb10c7374c23492d47ca4ddfad502b9ce801e`; esta adenda regista a identificação da nova run para retoma exacta.
 
-
 ### 13.45.61 — run 51466672476: provider concreto MERCUSYS identificado (23-12-2026)
 
 **Execução e integridade**
@@ -1871,3 +1868,9 @@
 - Commit analisado: `37f157151390d1f0444f837b5acec959ba681978`.
 - Estado inicial: `queued`; ainda sem job, artefacto ou resultado. Esta é a run correcta para retomar a auditoria do ciclo de vida do provider.
 - Ficheiro-mestre actualizado no commit `6ad43425a2ff4e534ad7b39dc4e83bc59f2680d1`; conteúdo blob `3d50911fe614975ad83f2aac1f016ba26ab9e5be`.
+
+
+**Actualização de execução — 51468611519**
+- Job `159051805595`: `in_progress`.
+- Checkout em execução; validação/extracção dos DEX, análise de callsites e upload ainda pendentes.
+- Não existem resultados parciais de análise. A próxima conversa deve consultar primeiro esta run/job antes de lançar auditorias duplicadas.
