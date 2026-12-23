@@ -1,0 +1,99 @@
+name: MC210 MediaCallBack registration and adapter audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-media-callback-registration-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Map callback interface, implementations, registration and references
+        run: |
+          set -euo pipefail
+          cat > /tmp/callback_registration.py <<'PY'
+          import re
+          from pathlib import Path
+          files=list(Path("output").rglob("*.java"))
+          out=[
+            "MC210 MediaCallBack registration/adapter audit",
+            "Static JADX source metadata only; no SDK execution or network calls.",
+            "No method bodies, credentials, tokens, device identifiers or URL values are emitted."
+          ]
+          terms=("MediaCallBack","l90.d","TPMediaKit","initSDK","setMediaCallBack","setMediaCallback","registerMedia")
+          hits=[]
+          for p in files:
+              s=p.read_text(errors="replace")
+              if not any(t in s for t in terms): continue
+              rel=str(p).replace("output/","")
+              lines=s.splitlines()
+              relevant=[]
+              for i,line in enumerate(lines):
+                  if any(t in line for t in terms):
+                      clean=line.strip()
+                      clean=re.sub(r'"(?:\\.|[^"\\])*"', '"<literal>"', clean)
+                      clean=re.sub(r"'(?:\\.|[^'\\])*'", "'<literal>'", clean)
+                      clean=re.sub(r'(?i)\b[0-9a-f]{24,}\b', '<hex>', clean)
+                      clean=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b', '<ip>', clean)
+                      if len(clean)>260: clean=clean[:260]
+                      relevant.append((i+1,clean))
+              if relevant: hits.append((rel,relevant))
+          out.append(f"Java source files scanned: {len(files)}")
+          out.append(f"Files with callback/bootstrap references: {len(hits)}")
+          for rel,rows in hits:
+              out.append("\nFILE: "+rel)
+              for line,clean in rows[:80]:
+                  out.append(f"  L{line}: {clean}")
+          out.append("\nINTERFACE / IMPLEMENTATION DECLARATIONS")
+          for p in files:
+              s=p.read_text(errors="replace")
+              if "MediaCallBack" not in s: continue
+              for i,line in enumerate(s.splitlines(),1):
+                  if re.search(r'\b(class|interface|enum)\b',line) and "MediaCallBack" in line:
+                      out.append(f"{str(p).replace('output/','')}:{i}: declaration references MediaCallBack")
+          out.append("\nLIMITATIONS")
+          out.append("- Source-text matches are candidate references, not a verified DEX call graph.")
+          out.append("- A reference may be a type declaration, adapter, registration, or unrelated use; validate each candidate against bytecode and runtime control flow.")
+          Path("output/mc210-media-callback-registration-audit.txt").write_text("\n".join(out)+"\n")
+          PY
+          python3 /tmp/callback_registration.py
+          wc -lc output/mc210-media-callback-registration-audit.txt
+          sed -n '1,2000p' output/mc210-media-callback-registration-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-callback-registration-audit
+          path: output/mc210-media-callback-registration-audit.txt
+          if-no-files-found: error
+          retention-days: 30
