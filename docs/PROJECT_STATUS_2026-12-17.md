@@ -861,3 +861,27 @@
 - Modalidade de transporte efectivamente usada pela MC210 no teste remoto: NÃO IDENTIFICADA.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+
+
+### 13.45.34 — delimitação do SDK TP-LINK público face à MC210 doméstica (23-12-2026)
+
+**Fontes oficiais reavaliadas**
+- Portal TP-LINK Developer Platform: https://open.tp-link.com.cn/ — descreve Device Capability Open SDK para Android/iOS/Windows, com inicialização, preview, playback, intercomunicação, download de gravações, controlo remoto e configuração de câmaras de rede e NVR.
+- Página de SDK do Commercial Cloud: https://open.tp-link.com.cn/sdk?type=%E5%95%86%E7%94%A8%E4%BA%91%E5%B9%B3%E5%8F%B0 — lista Android SDK actualizado em 2026-10-28, mas pertence à área de Commercial Cloud; não é, por si só, a página de distribuição de um SDK para a aplicação doméstica MERCUSYS.
+- Documentação TUMS: https://open.tp-link.com.cn/tums/?item=-6 — descreve onboarding empresarial, criação de empresa/projecto/subconta e autenticação de API por AK/SK. O catálogo de tipos inclui SURVEILLANCECAMERA e NETWORKVIDEORECORDER. É um ecossistema de gestão comercial/empresarial, distinto do login MERCUSYS ID/AccountV2 usado pela MC210.
+- A página TUMS descreve reprodução através de URLs/relay de plataforma e credenciais de integrador. Não há evidência de que estes endpoints ou credenciais aceitem uma MC210 doméstica.
+- A página oficial MC210 identifica-a como câmara doméstica MERCUSYS, Wi-Fi, sem porta Ethernet, com microSD até 512 GB, RTSP e ONVIF. Não anuncia integração TUMS, Device Capability Open SDK nem suporte de inventário comercial.
+- Fonte de produto: https://www.mercusys.com/pt/product/smart-camera/mc210/
+- A página oficial de suporte TP-LINK descreve a app TP-LINK IoT e cenários de câmaras/NVR profissionais, mas não estabelece compatibilidade com MERCUSYS MC210.
+- O contacto developer continua a ser `dev-support@tp-link.com.cn`.
+
+**Conclusão de compatibilidade**
+- A existência de um SDK Android para câmaras de rede/NVR é real, mas a evidência pública consultada aponta para um produto de integração comercial, com autenticação AK/SK e gestão empresarial.
+- Não se deve confundir o SDK comercial/TUMS com o SDK multimédia privado incluído na app MERCUSYS 2.4.931, nem presumir que um SDK seja compatível com o outro.
+- A MC210 não aparece na lista pública de modelos suportados consultada. Isto NÃO prova que seja tecnicamente impossível ou que não exista programa privado para parceiros; significa que a compatibilidade continua por confirmar directamente com a TP-LINK/MERCUSYS.
+- A pergunta de suporte deve ser encaminhada explicitamente para a equipa de câmaras domésticas/MERCUSYS, e não apenas para a equipa TUMS/comercial. Pedir confirmação por escrito de suporte MC210 V1 e acesso/licença a um SDK específico para aplicações de terceiros.
+- Não descarregar, integrar ou testar artefactos comerciais com a conta pessoal como se fossem SDK MERCUSYS; não criar conta empresarial, provisionar dispositivos ou alterar serviços cloud sem instrução e autorização claras.
+
+**Acção seguinte**
+- Actualizar o pedido técnico para separar três hipóteses: (A) SDK doméstico MERCUSYS/Tapo com suporte MC210; (B) SDK multimédia TP-Link distribuível, cuja API é semelhante a TPMediaKit mas com contrato/documentação externa; (C) SDK comercial TUMS/Device Capability Open SDK. Perguntar qual, se algum, suporta a MC210.
+- Manter o projecto sem alteração de código até receber resposta ou documentação oficial verificável.
