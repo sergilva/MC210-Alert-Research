@@ -1261,3 +1261,57 @@
 - O commit `1f0fff9501a90af5710bbc53364c931f0000f6d0` desencadeou a run `51414664448`, job `158867513569`.
 - Estado verificado: `in_progress`; verificação/extracção do APKM concluída com sucesso; JADX ainda a descompilar os splits. O passo de emissão do relatório ainda não começou e não existe artefacto.
 - Não interpretar o estado intermédio como resultado. Aguardar o fim do JADX e validar o artefacto antes de concluir o fluxo de inicialização ou o dataflow de `TCAccountRepository.b1`.
+
+
+### 13.45.45 — bootstrap Media SDK confirmado; dependência do motor SD ainda por provar (23-12-2026)
+
+**Auditoria de fluxo SDK — run 51414664448**
+- Workflow `.github/workflows/mc210-sdk-bootstrap-callback-flow-audit.yml`, commit `1f0fff9501a90af5710bbc53364c931f0000f6d0`.
+- Run `51414664448`, job `158867513569`: completed/success; APKM verificado, splits descompilados e relatório emitido.
+- Artefacto `17695954951`, `mc210-sdk-bootstrap-callback-flow-audit`; ZIP SHA-256 `d217061a10fff0127774fa7918a9541f2b5c44ad4f830fde72cf65050fc3ff3b`.
+- Relatório analisado directamente. A auditoria é estática JADX; não executou o SDK.
+
+**Cadeia efectiva de inicialização**
+- `vq1.a.c()` consulta o singleton `l90.d`; se ainda não existir, cria `new l90.d()` e guarda-o.
+- `l90.d.l(Application, lt.b)` regista várias tarefas no executor de arranque. Entre elas está `l90.d$e`.
+- O `run()` de `l90.d$e` obtém a Application global, define `AppType.MERCUSYS`, constrói `l90.d$e$b` e chama efectivamente `TPMediaKit.initSDK(Application, AppType.MERCUSYS, boolean, MediaCallBack)`.
+- `TPMediaKit.initSDK` executa inicializações globais de media (configuração, callback wrapper, server URL e inicializadores internos). Portanto, a ligação `l90.d → tarefa l90.d$e → TPMediaKit.initSDK` está agora confirmada por bytecode decompilado, não é apenas uma hipótese baseada em referências de nomes.
+- `vq1.a.c()` por si só apenas obtém/cria o gestor `l90.d`; não é correcto tratá-lo como uma chamada autónoma a `initSDK`. A inicialização acontece na tarefa registada por `l90.d.l(...)`.
+- O callback concreto passado ao SDK é `l90.d$e$b`, que implementa `MediaCallBack`.
+
+**O que isto ainda não prova**
+- O motor SD continua a ter o caminho já reconstruído: `SnapshotBean → Lwn/s → Lpc1/g0 → Lpc1/f0/Lpc1/j → Lnc1/b → Loc1/a → Lcb1/t1 → GetDownload/StreamControlRequest → socket TCP/HTTP /stream → demux TS → MediaMuxer → MP4 temporário → DCIM/Halo`.
+- O grafo SD previamente extraído não mostrou `MediaCallBack` ou `TPMediaKit` como callback/chamada directa do motor. A auditoria actual confirma o bootstrap do SDK de media, mas não demonstra que o downloader SD precise dele indirectamente.
+- A inicialização oficial depende de Application global, tarefas de arranque, contexto `lt.b`, configuração cloud e estado interno. Não copiar apenas `TPMediaKit.initSDK` nem criar uma segunda Application/DI na MC210 Alert.
+- A auditoria de JNI não encontrou evidência de implementação nativa dos callbacks; a cadeia Java agora identificada é a referência primária, mas a necessidade dos callbacks para SD continua por determinar.
+
+**Mapeamento AccountV2 → TCAccountBean**
+- O corpo de `TCAccountRepository.b1(String,String,LoginV2Result)` foi finalmente extraído sem ambiguidade:
+  - `accountId ← LoginV2Result.getAccountId()`
+  - `email ← getEmail()`
+  - `token ← getToken()`
+  - `userName ← getUsername()`
+  - `nickName ← getNickname()`
+  - `regTime ← getRegTime()`
+  - `refreshToken ← getRefreshToken()`
+  - `avatarUrl ← getAvatarUrl()` (fallback literal quando null)
+  - `countryCode ← getRegionCode()`
+  - `appServerUrl ← getAppServerUrl()`
+  - `appServerUrlV2 ← getAppServerUrlV2()`
+  - `cloudUserName ← getEmail()` se o username de entrada coincide com o email; caso contrário usa o username de entrada.
+  - `password ←` password de entrada; `accountStatus ← ACCOUNT_STATUS_NORMAL`.
+- Depois actualiza o `TCAccountContext`, guarda preferências e publica o bean em LiveData. Isto confirma o mapeamento do conversor oficial; não demonstra que a resposta JSON do login AccountV2 da MC210 Alert seja directamente compatível com `LoginV2Result`, nem que chamar este método privado isoladamente inicialize o runtime.
+
+**Nova auditoria de dependências directas**
+- Criado workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit `37747d0aaeaecb58099613396a4db99920a8c89a`.
+- O workflow extrai todos os DEX de todos os APK splits, enumera callsites com `TPMediaKit`, `MediaCallBack` e `l90.d`, inspecciona os corpos de métodos das classes do motor SD e recolhe a implementação concreta `l90.d$e$b`.
+- Objectivo: confirmar por referências DEX se existe dependência directa entre o motor SD e o bootstrap Media SDK e identificar os pontos de contacto reais. Um resultado sem referências directas não exclui dependências indirectas por DI, reflexão, utilitários partilhados ou estado global.
+- Commit desencadeia a run correspondente; aguardar conclusão, validar logs e artefacto antes de aceitar o resultado.
+
+**Decisões e próxima acção**
+1. Não inicializar `TPMediaKit` na MC210 Alert nesta fase.
+2. Executar e analisar a nova auditoria DEX de dependências directas SD↔Media SDK.
+3. Em paralelo, continuar a mapear o runtime mínimo necessário ao motor SD: origem do `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, registo de capacidades e contexto de conta.
+4. Não sintetizar `TCAccountBean` com base apenas no login AccountV2; primeiro comparar a resposta real sanitizada com os campos e tipos de `LoginV2Result`.
+5. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado. Não alterar essa via nem criar APK de integração directa antes de haver um núcleo SD independente demonstrável e teste real no Pixel.
+6. Este documento continua a ser o único ficheiro-mestre de retoma; não criar relatórios autónomos de progresso.
