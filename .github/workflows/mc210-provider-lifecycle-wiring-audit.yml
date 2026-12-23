@@ -1,0 +1,89 @@
+name: MC210 provider lifecycle wiring audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-provider-lifecycle-wiring-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as a:
+                      for dex in (x for x in a.namelist() if x.startswith("classes") and x.endswith(".dex")):
+                          Path("work",f"split-{i}-{Path(dex).name}").write_bytes(a.read(dex))
+          print("DEX files:",len(list(Path("work").glob("*.dex"))))
+          PY
+      - name: Trace concrete provider lifecycle and registration callsites
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          provider="Lcom/tplink/mercusys/component/core/lifecycle/k0;"
+          targets=("Lcom/tplink/mercusys/component/core/lifecycle/k0;-><init>",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/k0;->u",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/k0;->b",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/k0;->c",
+                   "Lb81/a;->l",
+                   "Lvq1/a;->g",
+                   "Lvq1/a$a;->k",
+                   "Lcom/tplink/mercusys/mercusys/component/core/lifecycle/AppContext;->onCreate",
+                   "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;->l")
+          classes=[]; callers=[]; counts={x:0 for x in targets}
+          for dp in sorted(Path("work").glob("*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  if cn==provider or "AppContext" in cn or cn.endswith("/l0;"):
+                      methods=[]
+                      for m in c.get_methods():
+                          methods.append({"name":m.get_name(),"descriptor":m.get_descriptor(),"has_code":m.get_code() is not None})
+                      classes.append({"dex":dp.name,"class":cn,"super":c.get_superclassname(),"interfaces":list(c.get_interfaces()),"fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()],"methods":methods})
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      hits=[]; invokes=[]
+                      for ins in code.get_bc().get_instructions():
+                          op=ins.get_name(); out=ins.get_output()
+                          if op.startswith("invoke-"):
+                              invokes.append(out)
+                              for t in targets:
+                                  if t in out:
+                                      hits.append(t); counts[t]+=1
+                      if hits:
+                          callers.append({"dex":dp.name,"class":cn,"method":m.get_name(),"descriptor":m.get_descriptor(),"targets":sorted(set(hits)),"invoke_targets":invokes})
+          result={"summary":{"dex_files":len(list(Path("work").glob("*.dex"))),"target_call_counts":counts,"caller_methods":len(callers),"provider_class_records":len([x for x in classes if x["class"]==provider]),"lifecycle_class_records":len(classes)},"classes":classes,"callers":callers}
+          Path("output/provider-lifecycle-wiring.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+          lines=["MC210 PROVIDER LIFECYCLE WIRING AUDIT","Static DEX metadata/callsite analysis only.",json.dumps(result["summary"],indent=2)]
+          for x in callers:
+              lines += ["",f"### {x['class']}->{x['method']}{x['descriptor']}","MATCHES "+", ".join(x["targets"])]
+              lines += ["INVOKES "+v for v in x["invoke_targets"]]
+          Path("output/provider-lifecycle-wiring.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:5000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-provider-lifecycle-wiring-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
