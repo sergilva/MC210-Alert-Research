@@ -1,4 +1,4 @@
-name: MC210 SD Thing runtime auth and repository wiring audit
+name: MC210 SD Thing runtime auth and repository wiring audit # rerun after complete SD callgraph closure
 on:
   push:
     branches:
