@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private Button devicesButton;
     private Button cloudVideoButton;
     private Button dnsButton;
+    private Button runtimeButton;
     private Button clearButton;
 
     @Override public void onCreate(Bundle state) {
@@ -111,6 +112,11 @@ public final class MainActivity extends Activity {
         dnsButton.setText("Diagnosticar DNS CloudVideo (sem pedidos HTTP)");
         dnsButton.setOnClickListener(v -> diagnoseCloudVideoDns());
         root.addView(dnsButton);
+
+        runtimeButton = new Button(this);
+        runtimeButton.setText("Diagnosticar carregamento seguro do SDK MERCUSYS");
+        runtimeButton.setOnClickListener(v -> diagnoseMercusysRuntime());
+        root.addView(runtimeButton);
 
         Button accessibilityButton = new Button(this);
         accessibilityButton.setText("Ativar automatização de exportação (Acessibilidade)");
@@ -274,7 +280,15 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void diagnoseMercusysRuntime() {\n        setBusy(true, "A verificar a assinatura oficial e a possibilidade de carregar classes MERCUSYS sem executar o SDK…");\n        network.execute(() -> {\n            String output = MercusysRuntimeProbe.inspect(getApplicationContext());\n            runOnUiThread(() -> setBusy(false, output));\n        });\n    }\n\n    private void diagnoseCloudVideoDns() {
+    private void diagnoseMercusysRuntime() {
+        setBusy(true, "A verificar a assinatura oficial e a possibilidade de carregar classes MERCUSYS sem executar o SDK…");
+        network.execute(() -> {
+            String output = MercusysRuntimeProbe.inspect(getApplicationContext());
+            runOnUiThread(() -> setBusy(false, output));
+        });
+    }
+
+    private void diagnoseCloudVideoDns() {
         setBusy(true, "A testar a resolução DNS do Android para os hosts CloudVideo e um host MERCUSYS de controlo…");
         network.execute(() -> {
             try {
@@ -394,6 +408,7 @@ public final class MainActivity extends Activity {
             devicesButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             cloudVideoButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
             dnsButton.setEnabled(!busy && TPLinkSessionStore.hasStoredSession(this));
+            if (runtimeButton != null) runtimeButton.setEnabled(!busy);
             statusView.setText(message);
         });
     }
@@ -405,6 +420,7 @@ public final class MainActivity extends Activity {
         devicesButton.setEnabled(hasSession);
         if (cloudVideoButton != null) cloudVideoButton.setEnabled(hasSession);
         if (dnsButton != null) dnsButton.setEnabled(hasSession);
+        if (runtimeButton != null) runtimeButton.setEnabled(true);
         if (!hasSession && statusView != null && statusView.getText().length() == 0) {
             statusView.setText("Não existe sessão cloud guardada.");
         }
