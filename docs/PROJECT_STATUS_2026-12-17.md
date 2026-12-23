@@ -1507,3 +1507,32 @@
 - Run `51431602808`, job `158925687849`: continua `in_progress`.
 - Checkout e verificação/extracção do APKM oficial concluídos com sucesso; análise DEX em execução; artefacto ainda não publicado.
 - Inspecção adicional do workflow no commit `56bef7c9a4d1b021dce5b2fe124852f54f4d0689` confirmou que o parser agora captura `(parâmetros)tipo-de-retorno` e que existe gate de qualidade `visited_methods >= 1000`. A travessia só será aceite depois de validar o JSON e os dispatch targets, não apenas a conclusão do job.
+
+
+### 13.45.50 — run 51431602808: dispatch amplo atingiu o limite; auditoria selectiva aplicada (23-12-2026)
+
+**Execução e integridade do artefacto**
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `56bef7c9a4d1b021dce5b2fe124852f54f4d0689`.
+- Run `51431602808`, job `158925687849`: completed/success; todos os passos, incluindo análise DEX e upload, concluídos.
+- Artefacto `17709011839`, ZIP SHA-256 `a248af77ea93b0bba3d2906a57e6187c7c91f6f42eba7300a03baee9b78cf7a0`; checksum local coincide com o digest publicado pelo GitHub.
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos do motor SD; 289 callsites relacionados com Media SDK/callback; 228 métodos callback na contagem desta extracção.
+
+**Resultado e limitação**
+- A BFS alcançou 80 000 métodos, exactamente o limite configurado, com 108 625 métodos únicos descobertos/enfileirados, profundidade 8 e 105 caminhos registados para serviços/runtime partilhados.
+- O JSON contém 851 chamadas internas por resolver. A fila não estava vazia: a análise ficou truncada pelo limite, embora o workflow tenha terminado com sucesso.
+- O gate anterior só verificava `visited >= 1000`, pelo que permitiu publicar um artefacto incompleto. O gate é insuficiente e não valida completude.
+- As referências a `Lpc1/j0;` continuam sem implementação resolvida em duas chamadas originadas em `Lwn/s`; `Lpc1/w;` e `Lnc1/a;` não foram resolvidas por dispatch concreto neste resultado.
+- Conclusão: esta run é válida para referências estáticas observadas e para demonstrar a explosão causada pelo dispatch global, mas **não é uma auditoria transitiva completa nem permite concluir quais os implementadores concretos das interfaces SD**.
+
+**Correcção metodológica aplicada**
+- Commit `818808d83f46f809b55970d7b759f357912b1025`.
+- O despacho concreto por hierarquia passa a ser feito apenas para as três interfaces SD críticas `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`. Para outras chamadas virtuais/interface, o grafo conserva o owner declarado como candidato estático, evitando expandir indiscriminadamente colecções, Rx, coroutines e adaptadores de toda a aplicação.
+- Chamadas não resolvidas passam a ser contabilizadas apenas quando o owner pertence às famílias SD.
+- Novo gate: se a fila ainda tiver elementos quando for atingido o limite de 80 000, a análise termina com erro em vez de publicar silenciosamente um grafo truncado.
+- O push desencadeou uma nova execução automática; aguardar o novo run e validar especialmente os implementadores concretos das três interfaces, a dimensão da fila, profundidade e chamadas SD não resolvidas.
+
+**Estado do projecto**
+- Nenhuma alteração à aplicação, APK nova ou teste no Pixel nesta etapa.
+- Fallback Accessibility 0.11.11 mantém-se intacto e comprovado end-to-end.
+- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor na MC210 Alert.
+- Esta actualização integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`; não criar relatórios paralelos.
