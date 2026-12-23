@@ -247,7 +247,6 @@
 - Run `51153139253`, job `157978650852`: completed/success; todos os passos, incluindo extracção e upload, concluídos.
 - Artefacto `17586139561`, `mc210-sd-thing-runtime-auth-wiring-audit`, ZIP SHA-256 `3ea1155e63919fc12d02da14238664b14cbb5335642ae86807824cbf45c023d2`.
 - Relatório `thing-runtime-auth-wiring-audit.txt`, 23 590 048 bytes / 194 733 linhas. Análise estática JADX, sem chamadas cloud nem execução do SDK.
-
 **CloudEnvironmentInitTask / cliente cloud**
 - `CloudEnvironmentInitTask.run()` prepara `lt.a` a partir do contexto de conta `lt.b` e dos parâmetros de ambiente cloud; aplica configuração de ambiente, pinning e interceptors, constrói parâmetros de serviço e chama `fx0.a.o(accountContext, cloudEnvironment, appServerBaseUrl, serviceIds)`.
 - Só depois resolve `h90.a` por `fx0.a.h()` e obtém `TPIoTClientManager` através do contentor `qt.f`.
@@ -497,7 +496,6 @@
 - Objectivo: extrair integralmente `h31/c` (origem de `TPMediaDevice`), os fornecedores/implementadores de conexão e pré-conexão, o selector SD, os viewmodels/adaptadores de playback SD, o predicado `J1` e o callback Download, e todos os callsites de construção de `WifiCameraParam` com contexto suficiente para distinguir MERCUSYS de Tapo.
 - O workflow usa o APKM 2.4.931 já verificado, descompila todos os splits e limita-se a análise estática. Não envia pedidos, não altera dados e não gera APK.
 - A execução é desencadeada pelo commit do workflow. Run/artefacto ainda por confirmar neste registo; consultar a execução associada ao commit antes de assumir estado.
-
 **Decisão e estado**
 - A evidência confirma que o transporte SD pode correr sem Activity durante a transferência, mas não revela ainda uma API independente para construir/obter os objectos oficiais que o motor exige.
 - Não fabricar `TPMediaDevice`, `WifiCameraParam`, nonces ou `BaseConnection`; não reproduzir o protocolo de ligação por tentativa.
@@ -747,8 +745,7 @@
 - Oferta oficial de SDK de vídeo/download existe para certos produtos TP-LINK; compatibilidade com MC210/MERCUSYS doméstico NÃO CONFIRMADA.
 - Contacto developer oficial identificado: `dev-support@tp-link.com.cn`.
 - Callsite `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` no APKM confirmado na secção 13.45.29.
-- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
-- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
 
 
 **Nota de rede para o critério de aceitação**
@@ -998,7 +995,6 @@
 - Correcção do parser: commit 267eb7fff52e6f7568d225b97016cef9e21edbec.
 - Runs: 51357628190 (primeira versão do parser) e 51357668331 (versão corrigida), ambos em execução no momento deste registo.
 - Objectivo: emitir apenas assinaturas de métodos, tipos construídos e nomes de métodos chamados nos pontos que mencionam TCAccountBean, LoginV2Result, LoginV2Params e TCAccountRepository; sem corpos de código.
-
 **Nova auditoria dos callbacks usados pelo motor SD**
 - Workflow: .github/workflows/mc210-sd-engine-callback-usage-audit.yml.
 - Commit inicial: 972f8799aad8e941695c019c14b6dbfdbf8d7a2b.
@@ -1153,3 +1149,46 @@
 - SHA-256: 8966a6f34aa7483246a85fc16d05273b883428c821e0cdb66405517e9003356a.
 - Build contém o diagnóstico read-only de classloader. Não é uma versão com integração SD.
 - A instalação no Pixel e a execução do diagnóstico continuam pendentes do utilizador.
+
+### 13.45.42 — diagnóstico negativo do classloader e auditoria JNI/native concluída (23-12-2026)
+
+**Resultado do teste real no Pixel 10 Pro — MC210 Alert 0.11.14**
+- O utilizador executou o diagnóstico com a MERCUSYS oficial instalada.
+- Pacote instalado: confirmado; versão 2.4.931; assinatura do APKM oficial validada; seis splits além do base.
+- Resultado: Android recusou o carregamento seguro do código MERCUSYS com SecurityException ao usar CONTEXT_INCLUDE_CODE.
+- CONTEXT_IGNORE_SECURITY não foi tentado, conforme a decisão de segurança.
+- Conclusão: a via de classloader entre aplicações não está disponível nesta configuração Android. Não insistir em CONTEXT_IGNORE_SECURITY, não tentar contornar o isolamento de pacotes e não fazer a MC210 Alert depender da execução de código da aplicação oficial.
+- Isto não invalida a possibilidade de integração selectiva do motor SD. Muda a estratégia: transplante mínimo de componentes necessários, ou reimplementação autónoma compatível, após análise de dependências, contratos e licenças. A autorização do utilizador para copiar código não equivale a autorização para copiar indiscriminadamente toda a aplicação nem para redistribuir componentes proprietários sem avaliar os direitos aplicáveis.
+- A versão 0.11.14 continua a ser apenas uma build de diagnóstico; não contém integração directa do motor SD.
+
+**Auditoria JNI/native de MediaCallBack**
+- Workflow .github/workflows/mc210-native-media-callback-audit.yml; run 51359539160, job 158675868056, completed/success.
+- Artefacto 17675135780, mc210-native-media-callback-audit; SHA-256 ZIP d12d45759e02547ebe864e59dc83fb84dc2df4a763642b66325751c0cdd6eb49.
+- APKM oficial 2.4.931 validado e splits extraídos; análise estática de 182 bibliotecas nativas.
+- A implementação Java localizada é l90.d; o parser identificou 104 overrides de callbacks (a interface tem 108 métodos na auditoria anterior).
+- Nenhuma das 182 bibliotecas continha strings com nomes dos 104 callbacks; não houve correspondência de nomes nem símbolo JNI correspondente. As exportações JNI encontradas pertencem a outras classes/subsistemas (por exemplo, FFmpeg e utilitários), não demonstram uma implementação nativa de MediaCallBack.
+- Limitação: ausência de strings/símbolos com os nomes dos callbacks não prova que nunca sejam invocados por JNI/reflexão ou por adapters Java não incluídos na pesquisa. A auditoria é estática e não executou código nativo. Não classificar os callbacks como “nativos” com base neste resultado.
+- O resultado reforça que a próxima pesquisa deve seguir os callsites/adapters Java, os pontos de registo do callback e os caminhos de criação de l90.d$e$b, em vez de procurar apenas símbolos JNI.
+
+**Auditoria de mapeamento LoginV2Result → TCAccountBean**
+- Workflow .github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml.
+- Run 51359275857 falhou no passo de emissão do relatório por IndentationError no script Python gerado; a extracção APKM/JADX concluiu, mas não foi criado artefacto. Não usar este run como evidência de mapeamento.
+- Correcção aplicada ao workflow no commit f43164c31190da7ad008ca141b0d359b39b50c6d: removido bloco duplicado que causava o erro de indentação e corrigida a comparação do carácter de escape.
+- O commit altera o workflow e deverá desencadear nova execução na branch. Aguardar run novo, validar logs e artefacto antes de aceitar o mapeamento campo-a-campo.
+
+**Decisão arquitectural actualizada**
+1. Encerrar a hipótese createPackageContext(CONTEXT_INCLUDE_CODE) para o pacote MERCUSYS nesta configuração do Pixel.
+2. Não usar CONTEXT_IGNORE_SECURITY.
+3. Não tentar inicializar uma segunda Application, DI global ou serviços MERCUSYS dentro do processo MC210 Alert.
+4. Prosseguir com auditoria de dependências e contratos do motor SD, privilegiando um núcleo mínimo isolado: pedido GetDownload, sessão/transport, callbacks realmente necessários, demux e publicação MP4.
+5. Separar explicitamente o código que pode ser reimplementado com base em contratos observados, o código que pode ser transplantado após análise de licença e o código que permanece dependente de runtime oficial não reproduzível.
+6. Manter a exportação Accessibility 0.11.11 como fallback comprovado, sem a confundir com a arquitectura final e sem alterar o caminho que já passou os testes end-to-end.
+7. Não criar APK de integração directa nem declarar sucesso até um teste real no Pixel, com ecrã bloqueado, dados móveis e MP4 integral/reproduzível em DCIM/Halo/.
+
+**Próximas acções concretas**
+- Confirmar a nova execução do workflow de mapeamento AccountV2→TCAccountBean; se voltar a falhar, corrigir o extractor antes de qualquer inferência.
+- Investigar em Java os pontos de registo/criação/uso de MediaCallBack, começando em l90.d$e$b, MediaCallBack e no bootstrap do media SDK; identificar callbacks usados pelo percurso SD e as respectivas origens de valores.
+- Gerar um grafo de dependências DEX real do caminho SD, incluindo referências de métodos, campos, interfaces, construtores, reflexão, recursos e bibliotecas externas; não usar apenas imports/JADX como estimativa de transplante.
+- Priorizar uma PoC independente que invoque o pedido SD através de contexto de conta/dispositivo coerente, sem UI e sem classloader cruzado. Não fabricar TCAccountBean, ALCameraDevice, TPCameraDeviceContext, WifiCameraParam ou capacidades.
+- Continuar a actualizar exclusivamente este documento-mestre como registo de retoma.
+
