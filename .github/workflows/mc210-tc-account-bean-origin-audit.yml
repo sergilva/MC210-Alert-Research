@@ -1,0 +1,95 @@
+name: MC210 TCAccountBean and cloud-context origin audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-tc-account-bean-origin-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Trace account bean creation and cloud context bootstrap without exporting source bodies
+        run: |
+          set -euo pipefail
+          cat > /tmp/account_audit.py <<'PY'
+          import re, collections
+          from pathlib import Path
+          files=list(Path("output").rglob("*.java"))
+          pkg_re=re.compile(r"(?m)^ *package +([A-Za-z0-9_.]+) *;")
+          class_re=re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record)[ \\t]+([A-Za-z_$][A-Za-z0-9_$]*)")
+          method_re=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\\s+)*(?:<[^>{}]+>\\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \\[\\]]*\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws [^{]+)?\\{")
+          targets=["TCAccountBean","TCAccountContext","TCAccountRepository","CloudEnvironmentInitTask","TPAccountContext","AccountV2","LoginV2Params","TCAccountContextProvider","InterfaceC0047a"]
+          hitfiles=[]
+          out=["MC210 TCAccountBean / cloud-context origin audit","Static JADX analysis only; no code execution or network requests.","No decompiled method bodies are included in this report."]
+          for p in files:
+              s=p.read_text(errors="replace")
+              hits=[t for t in targets if t in s]
+              if not hits: continue
+              pm=pkg_re.search(s); pkg=pm.group(1) if pm else ""
+              cls=class_re.findall(s)
+              fq=[pkg+"."+c if pkg else c for c in cls]
+              headers=[]
+              for m in method_re.finditer(s):
+                  h=" ".join(s[m.start():m.end()].split())
+                  headers.append((m.start(),h[:500]))
+              selected=[]
+              for t in hits:
+                  for pos in [m.start() for m in re.finditer(re.escape(t),s)]:
+                      prior=[h for h in headers if h[0]<=pos]
+                      if prior:
+                          hh=prior[-1][1]
+                          if hh not in selected: selected.append(hh)
+              out.append("")
+              out.append("FILE: "+str(p))
+              out.append("CLASS: "+", ".join(fq))
+              out.append("TARGET REFERENCES: "+", ".join(hits))
+              out.append("RELEVANT METHOD SIGNATURES:")
+              out.extend("  "+h for h in selected[:100])
+          out.append("")
+          out.append("CLASS COUNTS")
+          for t in targets:
+              n=sum(1 for p in files if t in p.read_text(errors="replace"))
+              out.append(f"{t}: present in {n} source files")
+          Path("output/mc210-tc-account-bean-origin-audit.txt").write_text(chr(10).join(out)+chr(10))
+          PY
+          python3 /tmp/account_audit.py
+          wc -lc output/mc210-tc-account-bean-origin-audit.txt
+          sed -n '1,1600p' output/mc210-tc-account-bean-origin-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-tc-account-bean-origin-audit
+          path: output/mc210-tc-account-bean-origin-audit.txt
+          if-no-files-found: error
+          retention-days: 30
