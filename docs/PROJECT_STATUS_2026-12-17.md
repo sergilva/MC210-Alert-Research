@@ -1024,3 +1024,40 @@
 - O obstáculo principal é a obtenção válida de contexto de conta/dispositivo e dos callbacks de media, não a chamada isolada a Lwn/s.h.
 - A melhor sequência continua a ser: (1) fechar a origem do bean de conta; (2) mapear callbacks realmente usados pelo motor SD; (3) verificar identidade/possibilidade de carregar o código oficial; (4) só então construir uma PoC isolada e reversível.
 - Não alterar nem remover o fallback 0.11.11. Não declarar integração directa funcional até exportação real end-to-end em segundo plano no Pixel.
+
+
+### 13.45.38 — desenho da integração directa sem interface e critérios de transplante (23-12-2026)
+
+**Objectivo de implementação**
+- A MC210 Alert deverá receber a notificação oficial, identificar a gravação SD correspondente e iniciar o motor de exportação sem abrir Activity/Fragment da MERCUSYS.
+- O caminho UI observado é apenas um adaptador: prepara Liy0/a com base no SnapshotBean e chama Lwn/s.h(...). O motor propriamente dito prossegue por factory/broker, GetDownload, sessão DOWNLOAD_VIDEO, socket/relay/P2P conforme capacidades, demux e MediaMuxer.
+- Não reproduzir o menu, botão Download, player ou navegação de reprodução na solução final.
+
+**Arquitectura-alvo proposta**
+1. MercusysPackageVerifier: confirma pacote instalado, versão e assinatura do APKM oficial. Nunca carregar classes de pacote não verificado.
+2. MercusysRuntimeAccess: encapsula eventual acesso por classloader a tipos públicos oficiais. A prova inicial apenas carrega tipos sem os inicializar nem invocar métodos; não usar CONTEXT_IGNORE_SECURITY sem justificação e revisão separada.
+3. MercusysAccountContextAdapter: só cria ou obtém TCAccountBean/TCAccountContext por caminho validado; não fabricar o bean a partir de campos parciais AccountV2.
+4. MercusysMediaCallbackAdapter: implementa apenas contratos cuja semântica e dependências tenham sido identificadas; callbacks de token, credenciais, P2P, relay, áudio e estatísticas não podem devolver valores fictícios.
+5. MercusysDeviceContextAdapter: obtém ALCameraDevice, TPCameraDeviceContext, CameraComponent, TPMediaDevice e WifiCameraParam por uma origem oficial coerente.
+6. MercusysSdExportEngine: encapsula factory/broker, criação de pedido, cancelamento, callbacks de progresso/conclusão e recuperação de falhas.
+7. MercusysMp4Publisher: valida integridade/duração do MP4 temporário e publica atomicamente em DCIM/Halo; deduplicação por identidade do evento e intervalo.
+8. EventCorrelation: correlaciona FCM com SnapshotBean/linha SD e garante que não se exporta o evento errado.
+
+**Regras para escolher entre classloader, binário e transplante de fonte**
+- Primeira hipótese: classloader apenas se o Android permitir carregamento seguro do pacote verificado e se o runtime puder ser inicializado sem depender do processo/armazenamento privado da MERCUSYS.
+- Segunda hipótese: reutilização de binários oficiais apenas se a cadeia de dependências, recursos e licenças permitir a integração e se não houver colisões de classes/versões.
+- Terceira hipótese: transplante mínimo de fonte apenas para componentes indispensáveis, com análise de dependências e sem copiar código que esteja acoplado a DI, contexto privado, serviços ou estado da aplicação original.
+- Se a dependência exigir inicializar toda a aplicação MERCUSYS dentro do processo MC210 Alert, não assumir que isso é robusto: duas Application/DI globais, armazenamento privado, providers estáticos, recursos e serviços podem colidir ou ficar inconsistentes.
+- Qualquer tentativa deve ser reversível, isolada e manter 0.11.11 como fallback.
+
+**Critérios de aceitação da PoC**
+- O classloader só é considerado funcional se conseguir resolver as classes oficiais necessárias e os tipos das suas assinaturas sem LinkageError.
+- O bootstrap só é considerado funcional se a conta oficial e o contexto de câmara forem válidos e os callbacks devolverem valores coerentes.
+- O motor só é considerado funcional se aceitar um pedido de exportação da MC210, concluir a transferência e produzir MP4 íntegro, reproduzível e duradouro em DCIM/Halo.
+- Teste de bloqueio: a exportação deve concluir com o Pixel bloqueado e sem UI MERCUSYS aberta.
+- Teste de rede: confirmar funcionamento por dados móveis, respeitando a capacidade remota já testada pelo utilizador.
+- Testes de regressão: evento correcto, duplicados, notificações repetidas, falhas de rede, reinício do processo e ficheiro parcial nunca apresentado como exportação concluída.
+
+**Estado**
+- Desenho documentado; implementação não iniciada.
+- A próxima decisão depende dos relatórios de construção de TCAccountBean, callbacks SD e assinatura do APKM.
