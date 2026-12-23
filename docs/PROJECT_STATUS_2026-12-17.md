@@ -929,3 +929,40 @@
 - Repositório público: não colocar nele código proprietário decompilado/transplantado.
 - Integração directa SD: ainda não implementada nem testada.
 - Fallback 0.11.11: preservar.
+
+
+### 13.45.36 — auditoria adicional da entrada oficial Download e confirmação do seam do motor SD (23-12-2026)
+
+**Execução e integridade**
+- Workflow .github/workflows/mc210-full-download-menu-audit.yml.
+- Run 51345460541, job 158627233300: completed/success.
+- Artefacto mc210-full-download-menu-audit, ID 17667773295; ZIP SHA-256 e8e9e741fa1b3aadfe44cb7ee70fe43c40e66583460d1cbf74db5b94a83520f0.
+- Relatório extraído para análise local; APKM 2.4.931, todos os splits, DEX. Análise estática; sem execução do SDK, pedidos à câmara ou teste no Pixel.
+
+**Entrada UI → motor**
+- A linha de playback SD constrói a opção de menu Download apenas quando o gate J1(SnapshotBean) devolve true.
+- O listener da opção Download encaminha o SnapshotBean para o callback da interface SdPlayBackSnapshotNewViAdapter.a; o callback do fragment/viewmodel chama PlayBackClipViewModel.x2(SnapshotBean).
+- PlayBackClipViewModel.x2() valida o estado/limite de downloads (limite observado: 10 itens), constrói um objecto Liy0/a a partir do SnapshotBean, preenche parâmetros derivados do contexto de playback e chama Lwn/s.h(Liy0/a).
+- O método x2() obtém WifiCameraParam do PlayBackControlViewModel.v5. Não é um valor independente: é herdado do contexto de playback/câmara já inicializado.
+- O caminho analisado confirma que o menu não executa uma segunda implementação de download. É uma porta de entrada para o mesmo motor SD já mapeado.
+
+**Seam interno mais promissor**
+- Lwn/s.h(Liy0/a) transforma o pedido em Lpc1/i0 através de Lwn/s.j(...), verifica duplicados na colecção de pedidos activos, associa MediatorLiveData/callbacks, guarda o pedido, chama Lpc1/j0.h(Lpc1/i0,Lpc1/a), regista o estado e persiste o SnapshotBean.
+- O construtor de Lwn/s cria a factory Lpc1/g0 e liga o callback/provider Lnc1/a. Isto reforça que a factory/broker são parte da inicialização do gestor, não dependências opcionais que possam ser ignoradas.
+- Lwn/s.u(Liy0/b) trata o resultado final: obtém o caminho/resultado do MP4, promove o ficheiro através de Lwn/s.E(...), regista a categoria SDCard e remove o SnapshotBean pendente da base de dados após sucesso.
+- O seam técnico de interesse para uma integração sem UI é, portanto, a criação válida de Liy0/a + invocação do gestor Lwn/s.h(...), mas esse pedido tem de transportar um WifiCameraParam real e coerente e o gestor/factory tem de estar inicializado com o runtime oficial.
+- Não se deve copiar apenas PlayBackClipViewModel.x2() ou Lwn/s.h() e esperar que funcionem isoladamente. O primeiro depende do contexto de playback e o segundo do broker/factory, do dispositivo multimédia e dos callbacks oficiais.
+
+**Implicação para a decisão de copiar código**
+- Esta auditoria torna mais claro que a UI pode ser dispensada: o menu apenas prepara o pedido e invoca o motor. A integração directa não precisa de reproduzir a Activity/Fragment nem o bottom sheet.
+- O primeiro candidato a transplante mínimo, se a auditoria de dependências confirmar viabilidade, é a camada de pedido/gestor/factory/transporte/demux/publicação, mantendo a UI MERCUSYS fora do processo.
+- A dependência de WifiCameraParam, contexto de conta/dispositivo, provider multimédia, callbacks e serviços globais continua a ser o maior obstáculo. Não foi demonstrado que esses objectos possam ser construídos legitimamente apenas com a sessão AccountV2 já validada.
+- O caminho de código deve ser avaliado como um grafo de dependências, não como uma lista de classes que se copiam isoladamente. Não foi copiado nem integrado qualquer código proprietário nesta etapa.
+
+**Estado**
+- Run 51345460541: concluído com sucesso; artefacto inspeccionado.
+- Entrada Download → PlayBackClipViewModel.x2 → Lwn/s.h → factory Lpc1/g0/Lpc1/j0: CONFIRMADA estaticamente.
+- Criação de WifiCameraParam no contexto de playback: CONFIRMADA; origem do objecto depende do contexto oficial.
+- Execução autónoma deste seam numa app independente: NÃO TESTADA.
+- Integração directa SD: NÃO IMPLEMENTADA.
+- Fallback Accessibility 0.11.11: preservar até substituição validada.
