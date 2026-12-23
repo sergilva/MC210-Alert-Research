@@ -58,6 +58,7 @@ jobs:
           classes={}
           class_meta={}
           declared_method_sigs={}
+          # Canonicalize descriptors on both declarations and executable methods before building the call graph.
           def type_name(x):
               if isinstance(x,str): return x
               if hasattr(x,"get_descriptor"): return x.get_descriptor()
