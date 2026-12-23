@@ -1255,3 +1255,9 @@
 2. Não invocar `TPMediaKit.initSDK` nem criar manualmente `l90.d` na MC210 Alert enquanto não se conhecerem as dependências de inicialização e o impacto de uma segunda instância.
 3. Corrigir a auditoria de `b1` para dataflow local e callsites tipados; não usar o resultado actual para sintetizar `TCAccountBean`.
 4. Continuar a isolar o núcleo SD e manter o fallback Accessibility comprovado.
+
+
+**Actualização operacional da auditoria de fluxo detalhado — 23-12-2026**
+- O commit `1f0fff9501a90af5710bbc53364c931f0000f6d0` desencadeou a run `51414664448`, job `158867513569`.
+- Estado verificado: `in_progress`; verificação/extracção do APKM concluída com sucesso; JADX ainda a descompilar os splits. O passo de emissão do relatório ainda não começou e não existe artefacto.
+- Não interpretar o estado intermédio como resultado. Aguardar o fim do JADX e validar o artefacto antes de concluir o fluxo de inicialização ou o dataflow de `TCAccountRepository.b1`.
