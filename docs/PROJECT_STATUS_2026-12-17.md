@@ -1061,3 +1061,34 @@
 **Estado**
 - Desenho documentado; implementação não iniciada.
 - A próxima decisão depende dos relatórios de construção de TCAccountBean, callbacks SD e assinatura do APKM.
+
+
+### 13.45.39 — identidade criptográfica do APKM e PoC de carregamento seguro (23-12-2026)
+
+**Auditoria de assinatura concluída**
+- Workflow: .github/workflows/mc210-mercusys-apk-signer-audit.yml.
+- Run 51358278604, concluído com sucesso.
+- Artefacto 17674270878, mc210-mercusys-apk-signer-audit; ZIP SHA-256 bf2ce62dc1e58f809276871a70b1a055565a4ed9892819f53425c2f1c2b75bcd.
+- APKM oficial 2.4.931, 17 splits extraídos e verificados com apksigner.
+- Todos os splits têm o mesmo certificado de assinatura da aplicação: SHA-256 c00b965a21ce41df5ff062dde7783037209a0066723b3c357d260c4d255f1ed0.
+- O certificado Source Stamp é diferente e não deve ser confundido com o certificado do APK. O split base não tem assinatura v1, mas valida por v2 e v3; os restantes splits validam por v1, v2 e v3.
+- O fingerprint do certificado de assinatura foi fixado na PoC para impedir que a app carregue código de outro pacote com o mesmo nome mas assinatura diferente.
+
+**PoC implementada em MC210 Alert 0.11.14**
+- Nova classe: MercusysRuntimeProbe.java.
+- Nova entrada de diagnóstico na MainActivity: “Diagnosticar carregamento seguro do SDK MERCUSYS”.
+- Manifest declara package visibility para com.mercusys.halo.
+- A PoC confirma a versão exacta 2.4.931 e o certificado oficial; só depois tenta createPackageContext com CONTEXT_INCLUDE_CODE.
+- Não usa CONTEXT_IGNORE_SECURITY, não instancia Application/classes MERCUSYS, não chama TPMediaKit.initSDK e não executa métodos oficiais.
+- Se o Android recusar o carregamento seguro, a PoC regista SecurityException e termina; não tenta contornar a restrição.
+- Se o classloader for criado, tenta resolver apenas os tipos TPMediaKit, MediaCallBack, AppContext, l90.d, l90.d$e$b, wn.s e pc1.g0. Para TPMediaKit apenas inspecciona a assinatura de initSDK; não a invoca.
+- Esta prova testa somente identidade e disponibilidade das classes no classloader. Não prova que o SDK possa ser inicializado, que os recursos/serviços/DI funcionem, nem que a sessão AccountV2 seja compatível.
+- Build versionName 0.11.14, versionCode 25.
+- Commits de implementação: 23b313ac605d272fb01ef740ce4b0cb52c5762c2 (classe), f820dba05d72ac51bc3b3ea3c3b74fc099ea4eb3 (package visibility), e57e082fcc5e2fb71dc71808037b31b919311fc0 (UI inicial), d910008c8244e086f9e7d66a4dc445543fcdbbb6 (correcção UI), d8b4cc50ded43ee5e40b19aedd7e29d2e3e746ec (bump 0.11.14), 157bd52315f066e3a2853c8962065555a3788a5a (compatibilidade de assinatura pre-API 28).
+- Builds associados aos commits anteriores estão a decorrer; aguardar o build mais recente e confirmar o artefacto antes de instalar/testar.
+
+**Próximo passo após build**
+- Instalar 0.11.14 por cima da versão existente apenas se a assinatura do APK MC210 Alert for compatível; não desinstalar nem limpar dados.
+- Executar o novo diagnóstico com MERCUSYS 2.4.931 instalada.
+- Se CONTEXT_INCLUDE_CODE funcionar, registar classes e assinatura initSDK, mas não executar initSDK até fechar origem de TCAccountBean e callbacks.
+- Se resultar em SecurityException, não activar CONTEXT_IGNORE_SECURITY automaticamente. Avaliar transplante binário/fonte mínimo e as respectivas dependências/licença.
