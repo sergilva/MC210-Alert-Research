@@ -1643,3 +1643,36 @@
 - Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
 - A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
 - Esta secção integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
+
+
+### 13.45.55 — run 51451372229: grafo SD fechado após normalização de descritores (23-12-2026)
+
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `0838dd5a3fe7ccd8c8c9b6adaf9665fedd751edd`.
+- Run `51451372229`, job `158993386838`: completed/success; checkout, validação do APKM, análise DEX e upload concluídos.
+- APKM oficial verificado por SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`.
+- Artefacto `17713376566`, ZIP SHA-256 `767fb0a061082077672edc24f106e09b37fcb4421fc144476e153499b6686fea`; checksum local coincide com o digest publicado. Cinco ficheiros presentes.
+- A versão corrigida normaliza descritores de métodos tanto na declaração como no índice executável. O resultado confirmou a causa da falha anterior.
+
+**Resultado conclusivo da travessia estática**
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos SD; 289 callsites SDK/callback; 116 métodos callback contabilizados.
+- Implementadores concretos das interfaces:
+  - `Lnc1/a;`: 4 implementadores, 4 métodos efectivos.
+  - `Lpc1/j0;`: 1 implementador (`Lpc1/g0;`), 8 métodos efectivos.
+  - `Lpc1/w;`: 2 implementadores (`Lpc1/f0;`, `Lpc1/j;`), 8 métodos efectivos.
+- BFS desde `Lwn/s;` e `Lpc1/g0;`: 1 087 métodos visitados/enfileirados, profundidade configurada 8, fila esgotada, 73 caminhos para serviços/runtime partilhados, zero caminhos truncados.
+- **Zero chamadas internas SD por resolver; zero interfaces em falta.**
+- A auditoria anterior 51447842641 tinha 19 chamadas por resolver; a normalização resolveu-as todas. O problema era de correspondência dos descritores DEX, não ausência de implementações.
+- O resultado é a auditoria estática transitiva mais completa até agora para as raízes escolhidas. Não equivale a prova de execução runtime nem a prova de que o SDK é legalmente redistribuível.
+
+**Implicações técnicas**
+- O motor SD e a pipeline Media SDK não mostram chamadas directas a `TPMediaKit`, `MediaCallBack` ou `l90.d` nos métodos percorridos; mantém-se a decisão de não transplantar automaticamente o bootstrap Media SDK.
+- O grafo continua a alcançar dependências globais necessárias: `TPIoTClientManager.T1(deviceId)`, `TPCameraDeviceContext`, `fx0/a.h()`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, repositórios de playback/câmara, `IoTRemoteSession` e a camada de transporte.
+- A camada de exportação depende de contexto real de câmara, identidade/modelo/canal e configuração de transporte. Não basta construir manualmente `WifiCameraParam` ou chamar isoladamente `Lpc1/g0`.
+- A travessia está limitada a profundidade 8 e às raízes escolhidas, embora a fila tenha sido esgotada; não inclui todos os caminhos de arranque da app nem prova de todos os dispatches dinâmicos possíveis.
+- Nenhuma alteração à aplicação ou APK; fallback Accessibility 0.11.11 permanece intacto.
+
+**Próxima fase aprovada**
+- Passar da auditoria geral do motor para uma auditoria focada no bootstrap mínimo do runtime SD: AccountV2/LoginV2Result → `TCAccountBean` → `TCAccountContext` → `TPAppCloudContext`/contentor IoT → `TPIoTClientManager` → `TPCameraDeviceContext`/ `ALCameraDevice`/ `CameraComponent`/ `WifiCameraParam`.
+- Identificar métodos oficiais concretos, campos obrigatórios, inicializadores, dependências e limites de cada transição; distinguir código reutilizável de serviços que exigem estado oficial.
+- Não instanciar nem executar código MERCUSYS via classloader, não usar `CONTEXT_IGNORE_SECURITY`, não ler cache privada, não fabricar bean/contextos.
+- Depois desta auditoria, desenhar PoC isolada em branch separada: carregar sessão obtida pelo login já validado, obter contexto válido da MC210 e efectuar um único pedido SD seleccionado manualmente, sem UI MERCUSYS, sem alterar fallback.
