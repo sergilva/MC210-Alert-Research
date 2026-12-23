@@ -1607,3 +1607,39 @@
   - executar `upload-artifact` com `if: always()`, para conservar diagnósticos mesmo quando a análise falha.
 - Nova run automática associada ao commit `436d4e7...` ainda por consultar. O resultado só será aceite se o relatório demonstrar hierarquia real, assinaturas e implementações concretas, e a BFS terminar sem truncagem.
 - Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado. Exportação remota SD continua confirmada pelo utilizador.
+
+
+### 13.45.54 — run 51447842641: interfaces SD resolvidas; normalização dos descritores ainda incompleta (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `436d4e7aad15bc2c03cbaabacf881c6f4c4f99f7`.
+- Run `51447842641`, job `158981436473`: completed/success.
+- Artefacto `17711178078`, ZIP SHA-256 `5413a26c659ac2837b3b965ae266a72d00574f3155a8a81a49d2aa50af692aeb`; checksum local coincide com o digest publicado.
+- Artefacto contém cinco ficheiros, incluindo `mc210-sd-interface-implementors.json` e `mc210-sd-dispatch-validation.json`. Foram inspeccionados os JSON e o grafo.
+
+**Resultado de dispatch**
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos SD; 289 callsites Media SDK/callback; 116 métodos callback no índice.
+- As três interfaces SD têm contratos e implementadores concretos:
+  - `Lnc1/a;`: 1 assinatura declarada, 4 classes subtype/implementadoras, 4 métodos efectivos.
+  - `Lpc1/j0;`: 8 assinaturas declaradas, 1 classe implementadora (`Lpc1/g0;`), 8 métodos efectivos.
+  - `Lpc1/w;`: 4 assinaturas declaradas, 2 classes implementadoras (`Lpc1/f0;` e `Lpc1/j;`), 8 métodos efectivos.
+- BFS: 502 métodos visitados/enfileirados, profundidade configurada 8, fila esgotada, 55 caminhos para serviços/runtime partilhados e zero caminhos truncados.
+- Portanto, o gate das três interfaces está agora satisfeito. Isto valida a descoberta de implementadores e o dispatch destas interfaces, mas não prova por si só completude de todas as chamadas internas.
+
+**19 chamadas SD ainda não resolvidas — causa provável**
+- O JSON de grafo lista 19 chamadas internas não resolvidas. Incluem chamadas directas a construtores/métodos SD, por exemplo `Lpc1/i0;.<init>`, `Lwn/s.E`, `Lnc1/b.g`, `Lwc1/b.<init>`, além de chamadas às interfaces já analisadas.
+- Ao comparar o parser com os índices, detectou-se uma inconsistência: os descritores lidos de instruções são normalizados removendo espaços, mas `m.get_descriptor()` era guardado sem a mesma normalização em `method_by_sig` e `declared_method_sigs`. O próprio relatório de implementadores mostra descritores com espaços (por exemplo `(Ljava/lang/String; I)V`), enquanto as referências do callsite são normalizadas (`(Ljava/lang/String;I)V`). Isto explica plausivelmente as falhas de correspondência, mas ainda carece de confirmação numa nova run.
+- Não interpretar as 19 chamadas como ausência real de implementações. Também não as ignorar.
+
+**Correcção aplicada**
+- Workflow alterado para normalizar `m.get_descriptor()` com `re.sub(r"\\s+","",...)` tanto no índice de declarações como no registo dos métodos executáveis.
+- Commit inicial da normalização: `208f48c956808d5a5ab094133e050ab62f993d7f`; continha uma regex duplamente escapada e, por isso, não deve ser usado como versão válida.
+- Regex corrigida no commit `60c5b2d6ae90fbe2cc485bf9f174f0be3b46cf0d`; verificação do ficheiro confirmou `re.sub(r"\s+","",...)` nos dois pontos.
+- Para garantir uma nova execução da versão corrigida, foi criado commit adicional `0838dd5a3fe7ccd8c8c9b6adaf9665fedd751edd` no próprio workflow, com comentário explicativo. A run 15 `51451298557` está associada ao commit anterior `208f48c...` e deve ser considerada inválida para testar a regex corrigida.
+- Aguardar a run desencadeada pelo commit `0838dd5...`; validar o SHA do checkout, o artefacto, as chamadas não resolvidas e a resolução efectiva de overloads.
+
+**Estado do projecto**
+- Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste no Pixel.
+- Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
+- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
+- Esta secção integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
