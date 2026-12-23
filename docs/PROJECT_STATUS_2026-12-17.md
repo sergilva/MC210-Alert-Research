@@ -1306,7 +1306,7 @@
 - Criado workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit `37747d0aaeaecb58099613396a4db99920a8c89a`.
 - O workflow extrai todos os DEX de todos os APK splits, enumera callsites com `TPMediaKit`, `MediaCallBack` e `l90.d`, inspecciona os corpos de métodos das classes do motor SD e recolhe a implementação concreta `l90.d$e$b`.
 - Objectivo: confirmar por referências DEX se existe dependência directa entre o motor SD e o bootstrap Media SDK e identificar os pontos de contacto reais. Um resultado sem referências directas não exclui dependências indirectas por DI, reflexão, utilitários partilhados ou estado global.
-- Commit desencadeia a run correspondente; aguardar conclusão, validar logs e artefacto antes de aceitar o resultado.
+- Commit desencadeou a run `51417385809`, job `158876834473`; estado consultado: `in_progress`, ainda no checkout, sem artefacto. Aguardar conclusão, validar logs e artefacto antes de aceitar o resultado.
 
 **Decisões e próxima acção**
 1. Não inicializar `TPMediaKit` na MC210 Alert nesta fase.
