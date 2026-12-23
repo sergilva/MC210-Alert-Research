@@ -1215,3 +1215,11 @@
 2. Continuar a auditoria Java de `MediaCallBack`, identificando registo, criação de `l90.d$e$b`, adapters e callbacks realmente usados no percurso SD. A auditoria JNI/native não encontrou evidência de implementação nativa por nome.
 3. Construir o grafo de dependências do motor SD e determinar que parte pode ser isolada sem inicializar a Application/DI oficial e sem fabricar objectos de conta/dispositivo.
 4. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado; não alterar nem criar APK de integração directa sem evidência técnica e teste real.
+
+
+**Auditoria adicional de MediaCallBack**
+- Foi criado o workflow `.github/workflows/mc210-media-callback-registration-audit.yml`, commit `7486b87535604db410fed0d73618f3bfd8edcb94`.
+- Esta auditoria alarga a pesquisa a todos os ficheiros Java de todos os splits, em vez de limitar a pesquisa às raízes de pacotes usadas na auditoria anterior. Recolhe referências a `MediaCallBack`, `l90.d`, `TPMediaKit` e potenciais métodos de registo/bootstrap, emitindo apenas metadados e linhas sanitizadas.
+- O objectivo é localizar adapters, pontos de registo e caminhos de criação de callbacks que a pesquisa JNI e a pesquisa restrita anterior não conseguiram explicar.
+- A existência de referências textuais não será tratada como prova de chamada real; os candidatos terão de ser confirmados no grafo DEX e no fluxo de execução.
+- No momento desta actualização, ainda não foi confirmado um run/artefacto associado ao commit; verificar Actions antes de usar resultados.
