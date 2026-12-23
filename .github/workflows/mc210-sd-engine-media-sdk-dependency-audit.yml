@@ -57,6 +57,7 @@ jobs:
           methods=[]
           classes={}
           class_meta={}
+          declared_method_sigs={}
           def type_name(x):
               if isinstance(x,str): return x
               if hasattr(x,"get_descriptor"): return x.get_descriptor()
@@ -72,6 +73,10 @@ jobs:
                   class_meta[cn]={"super":sup,"interfaces":interfaces}
                   cm=[]
                   for m in c.get_methods():
+                      # Keep every declared signature, including abstract interface
+                      # methods with no CodeItem. The executable-method index below
+                      # remains restricted to methods with bytecode.
+                      declared_method_sigs.setdefault(cn,set()).add((m.get_name(),m.get_descriptor()))
                       code=m.get_code()
                       if code is None: continue
                       ins=[]; off=0
@@ -226,7 +231,7 @@ jobs:
               methods_by_class[m["class"]].append(m)
           implementor_report={}
           for iface in sorted(SPECIAL_SD_DISPATCH_OWNERS):
-              iface_sigs={(m["name"],m["descriptor"]) for m in methods_by_class.get(iface,[])}
+              iface_sigs=declared_method_sigs.get(iface,set())
               impls=[]
               for cls in class_meta:
                   if cls == iface or not is_subtype(cls,iface):
@@ -250,22 +255,25 @@ jobs:
               implementor_report[iface]=impls
           (out/"mc210-sd-interface-implementors.json").write_text(
               json.dumps(implementor_report,indent=2),encoding="utf-8")
+          dispatch_summary={iface:{"declared_interface_signatures":len(declared_method_sigs.get(iface,set())),
+                                   "subtype_classes":sum(1 for cls in class_meta if cls != iface and is_subtype(cls,iface)),
+                                   "implementor_classes":len(impls),
+                                   "effective_methods":sum(x["effective_method_count"] for x in impls)}
+                            for iface,impls in implementor_report.items()}
+          validation={"interfaces":dispatch_summary,
+                       "unresolved_sd_calls":len(unresolved),
+                       "visited_methods":visited,"queued_methods":len(seen),
+                       "queue_exhausted":not bool(queue),
+                       "missing_interfaces":[iface for iface,impls in implementor_report.items()
+                         if not any(x["effective_method_count"] > 0 for x in impls)]}
+          (out/"mc210-sd-dispatch-validation.json").write_text(
+              json.dumps(validation,indent=2),encoding="utf-8")
           if visited == 0:
               raise SystemExit("Transitive traversal validation failed: no methods visited.")
           if queue:
               raise SystemExit(f"Transitive traversal incomplete: node cap reached ({visited}/{max_nodes}); {len(queue)} methods remain queued.")
-          missing_interfaces=[iface for iface,impls in implementor_report.items()
-                              if not any(x["effective_method_count"] > 0 for x in impls)]
-          if missing_interfaces:
-              raise SystemExit("SD dispatch validation failed: no effective concrete implementation for: "+", ".join(missing_interfaces))
-          dispatch_summary={iface:{"implementor_classes":len(impls),
-                                   "effective_methods":sum(x["effective_method_count"] for x in impls)}
-                            for iface,impls in implementor_report.items()}
-          (out/"mc210-sd-dispatch-validation.json").write_text(
-              json.dumps({"interfaces":dispatch_summary,
-                          "unresolved_sd_calls":len(unresolved),
-                          "visited_methods":visited,"queued_methods":len(seen),
-                          "queue_exhausted":not bool(queue)},indent=2),encoding="utf-8")
+          if validation["missing_interfaces"]:
+              raise SystemExit("SD dispatch validation failed: no effective concrete implementation for: "+", ".join(validation["missing_interfaces"]))
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
@@ -283,6 +291,7 @@ jobs:
           print("\\n".join(report[:80]))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: mc210-sd-engine-media-sdk-dependency-audit
           path: |
