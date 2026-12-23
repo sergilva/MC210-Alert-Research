@@ -1357,3 +1357,11 @@
 
 **Documento único de retoma**
 - Esta secção foi acrescentada ao presente `docs/PROJECT_STATUS_2026-12-17.md`; não criar ficheiro autónomo de progresso.
+
+
+**Actualização operacional — auditoria transitiva (23-12-2026)**
+- O workflow anterior foi ampliado para construir um grafo DEX limitado (profundidade 6, limite 60 000 métodos) a partir das classes do motor SD e procurar caminhos para serviços/runtime partilhados: `TPIoTClientManager`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, contexto de conta, `TPMediaKit`, `MediaCallBack`, `AppContext` e providers cloud.
+- Commit inicial do grafo: `3cba8ec5d089bccbc5a33eac1617503638d37282`; a primeira expressão regular do parser tinha escape incorrecto. Não aceitar essa execução como resultado.
+- Parser corrigido no commit `8e24d03909f86c32652939da647e687c4fc8330a`; a expressão regular foi verificada no ficheiro do workflow e reconhece separadores de espaço nos operandos DEX.
+- Run válido esperado: `51421988798`, job `158892661486`; estado na última consulta: `in_progress`, ainda no checkout. A run `51421918228` corresponde ao commit anterior com o parser defeituoso e deve ser ignorada.
+- Próxima acção: monitorizar exclusivamente `51421988798`; validar artefacto e contagens, inspeccionar caminhos até aos serviços partilhados e só então actualizar conclusões. A auditoria continua estática e não autoriza por si só inicializar ou transplantar o runtime oficial.
