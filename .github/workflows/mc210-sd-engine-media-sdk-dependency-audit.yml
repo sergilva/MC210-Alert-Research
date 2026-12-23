@@ -56,10 +56,20 @@ jobs:
                           p.write_bytes(z.read(name)); dex_files.append(p)
           methods=[]
           classes={}
+          class_meta={}
+          def type_name(x):
+              if isinstance(x,str): return x
+              if hasattr(x,"get_descriptor"): return x.get_descriptor()
+              return str(x)
           for p in dex_files:
               d=DEX(p.read_bytes())
               for c in d.get_classes():
                   cn=c.get_name()
+                  try: sup=type_name(c.get_superclassname())
+                  except Exception: sup=None
+                  try: interfaces=[type_name(x) for x in c.get_interfaces()]
+                  except Exception: interfaces=[]
+                  class_meta[cn]={"super":sup,"interfaces":interfaces}
                   cm=[]
                   for m in c.get_methods():
                       code=m.get_code()
@@ -99,9 +109,33 @@ jobs:
                   report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
                   report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
           import collections
-          method_by_owner_name=collections.defaultdict(list)
+          method_by_sig=collections.defaultdict(list)
           for idx,m in enumerate(methods):
-              method_by_owner_name[(m["class"],m["name"])].append(idx)
+              method_by_sig[(m["class"],m["name"],m["descriptor"])].append(idx)
+          def ancestors_and_interfaces(cls):
+              found=set(); todo=[cls]
+              while todo:
+                  cur=todo.pop()
+                  if cur in found: continue
+                  found.add(cur)
+                  meta=class_meta.get(cur,{})
+                  sup=meta.get("super")
+                  if sup: todo.append(sup)
+                  todo.extend(meta.get("interfaces",[]))
+              return found
+          subtype_cache={}
+          def is_subtype(cls,base):
+              if cls not in subtype_cache: subtype_cache[cls]=ancestors_and_interfaces(cls)
+              return base in subtype_cache[cls]
+          def dispatch_targets(owner,name,descriptor,opcode):
+              direct=method_by_sig.get((owner,name,descriptor),[])
+              if opcode in ("invoke-static","invoke-direct","invoke-super"):
+                  return direct
+              candidates=[]
+              for cls in class_meta:
+                  if cls==owner or is_subtype(cls,owner):
+                      candidates.extend(method_by_sig.get((cls,name,descriptor),[]))
+              return candidates
           targets=("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
                    "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;",
                    "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;",
@@ -133,17 +167,17 @@ jobs:
                   # Androguard output is e.g. "v0, v1, Lowner;->method(descriptor)".
                   # Exclude '(' from the method-name capture; otherwise the descriptor
                   # is appended and internal callees never match method_by_owner_name.
-                  match=re.search(r'(L[^;]+;)->([^\s,(]+)',val)
+                  match=re.search(r'(L[^;]+;)->([^\s,(]+)(\(.*\))',val)
                   if not match: continue
-                  owner,callee=match.group(1),match.group(2)
+                  owner,callee,descriptor=match.group(1),match.group(2),re.sub(r'\s+','',match.group(3))
                   edge={"from":f'{m["class"]}->{m["name"]}{m["descriptor"]}',
-                        "to":f'{owner}->{callee}',"opcode":op,"depth":depth+1}
+                        "to":f'{owner}->{callee}{descriptor}',"opcode":op,"depth":depth+1}
                   next_path=path_so_far+[edge]
                   if any(owner.startswith(t) for t in targets):
                       hits.append(next_path)
                   if depth<max_depth:
-                      target_indices=method_by_owner_name.get((owner,callee),[])
-                      if not target_indices and owner.startswith(SD_PREFIXES):
+                      target_indices=dispatch_targets(owner,callee,descriptor,op)
+                      if not target_indices and (owner.startswith(SD_PREFIXES) or op=="invoke-interface"):
                           unresolved.append({"from":edge["from"],"to":edge["to"],"opcode":op})
                       for target_idx in target_indices:
                           if target_idx not in seen:
