@@ -44,8 +44,8 @@ jobs:
               s=str(s)
               s=re.sub(r'"(?:\\.|[^"\\])*"','"<string>"',s)
               s=re.sub(r"'(?:\\.|[^'\\])*'","'<string>'",s)
-              s=re.sub(r'(?i)\\b[0-9a-f]{24,}\\b','<hex>',s)
-              s=re.sub(r'\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b','<ip>',s)
+              s=re.sub(r'(?i)\b[0-9a-f]{24,}\b','<hex>',s)
+              s=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','<ip>',s)
               return s[:500]
           dex_files=[]
           for apk in sorted(Path("work").glob("*.apk")):
@@ -76,7 +76,6 @@ jobs:
                   "Static DEX inspection only. No application or SDK code executed.",
                   "String constants are redacted; instruction references and descriptors are retained.",
                   f"DEX files inspected: {len(dex_files)}; methods with bytecode: {len(methods)}"]
-          # All callsites that mention the Media SDK/bootstrap/callback types.
           report.append("\\n===== ALL MEDIA SDK / CALLBACK CALLSITES =====")
           sdk_hits=[]
           for m in methods:
@@ -85,7 +84,6 @@ jobs:
                   sdk_hits.append(m)
                   report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]} HITS={hits}')
                   report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
-          # Full bodies of the SD engine classes, including constructors and callback methods.
           report.append("\\n===== SD ENGINE CLASS/METHOD BODIES =====")
           sd_count=0
           for m in methods:
@@ -93,7 +91,6 @@ jobs:
                   sd_count+=1
                   report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
                   report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
-          # Callback implementation and methods which instantiate or pass it.
           report.append("\\n===== MEDIA CALLBACK IMPLEMENTATION =====")
           cb_count=0
           for m in methods:
@@ -101,8 +98,6 @@ jobs:
                   cb_count+=1
                   report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
                   report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
-          # Bounded transitive call graph from the SD engine into shared runtime services.
-          # This is static candidate analysis; virtual dispatch/reflection may be unresolved.
           import collections
           method_by_owner_name=collections.defaultdict(list)
           for idx,m in enumerate(methods):
@@ -120,9 +115,6 @@ jobs:
                    "Lfx0/a;","Lb81/a;","Lcom/tplink/libtpappcommonmedia/sdk/TPAppCloudContext;")
           queue=collections.deque()
           seen=set()
-          # Start from the SD export coordinator/factory only. Do NOT seed every
-          # SD method: doing so marks all internal callees as already visited and
-          # silently prevents transitive traversal.
           ROOT_CLASSES=("Lwn/s;","Lpc1/g0;")
           for idx,m in enumerate(methods):
               if m["class"] in ROOT_CLASSES:
@@ -131,13 +123,17 @@ jobs:
           visited=0
           max_depth=8
           max_nodes=80000
+          unresolved=[]
           while queue and visited<max_nodes:
               idx,depth,path_so_far=queue.popleft()
               visited+=1
               m=methods[idx]
               for off,op,val in m["instructions"]:
                   if not op.startswith("invoke-"): continue
-                  match=re.search(r'(L[^;]+;)->([^\s,]+)',val)
+                  # Androguard output is e.g. "v0, v1, Lowner;->method(descriptor)".
+                  # Exclude '(' from the method-name capture; otherwise the descriptor
+                  # is appended and internal callees never match method_by_owner_name.
+                  match=re.search(r'(L[^;]+;)->([^\\s,(]+)',val)
                   if not match: continue
                   owner,callee=match.group(1),match.group(2)
                   edge={"from":f'{m["class"]}->{m["name"]}{m["descriptor"]}',
@@ -146,7 +142,10 @@ jobs:
                   if any(owner.startswith(t) for t in targets):
                       hits.append(next_path)
                   if depth<max_depth:
-                      for target_idx in method_by_owner_name.get((owner,callee),[]):
+                      target_indices=method_by_owner_name.get((owner,callee),[])
+                      if not target_indices and owner.startswith(SD_PREFIXES):
+                          unresolved.append({"from":edge["from"],"to":edge["to"],"opcode":op})
+                      for target_idx in target_indices:
                           if target_idx not in seen:
                               seen.add(target_idx)
                               queue.append((target_idx,depth+1,next_path))
@@ -157,13 +156,11 @@ jobs:
               report.append("PATH")
               for edge in path_items:
                   report.append(f'  depth={edge["depth"]} {edge["opcode"]} {edge["from"]} => {edge["to"]}')
-          graph_index={
-              "visited_methods":visited,"queued_methods":len(seen),"max_depth":max_depth,
-              "node_cap":max_nodes,"shared_runtime_paths":hits[:2000],
-              "truncated_paths":max(0,len(hits)-2000)
-          }
+          graph_index={"visited_methods":visited,"queued_methods":len(seen),"max_depth":max_depth,
+                       "node_cap":max_nodes,"shared_runtime_paths":hits[:2000],
+                       "unresolved_internal_calls":unresolved[:5000],
+                       "truncated_paths":max(0,len(hits)-2000)}
           (out/"mc210-sd-engine-transitive-callgraph.json").write_text(json.dumps(graph_index,indent=2),encoding="utf-8")
-          # Summarise whether SD engine bytecode contains any direct SDK symbols.
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
