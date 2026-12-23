@@ -1,0 +1,111 @@
+name: MC210 AccountV2 to TCAccountBean construction audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-account-bean-construction-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Extract constructor and callsite metadata only
+        run: |
+          set -euo pipefail
+          cat > /tmp/bean_audit.py <<'PY'
+          import re, collections
+          from pathlib import Path
+          files=list(Path("output").rglob("*.java"))
+          pkg_re=re.compile(r"(?m)^ *package +([A-Za-z0-9_.]+) *;")
+          class_re=re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record) +([A-Za-z_$][A-Za-z0-9_$]*)")
+          method_re=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\\s+)*(?:<[^>{}]+>\\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \\[\\]]*\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws [^{]+)?\\{")
+          targets=("TCAccountBean","LoginV2Result","LoginV2Params","AccountV2","TCAccountRepository","TCAccountContext","SP.")
+          needles=("new TCAccountBean","TCAccountBean(","LoginV2Result","LoginV2Params","getLoginV2Result","setToken","setRefreshToken","setCloudUserName","setEmail","setUserId","setPassword","TCAccountRepository")
+          out=["MC210 AccountV2 → TCAccountBean construction audit","Static JADX metadata extraction only. No runtime, network or Pixel tests.","Only method signatures and referenced symbol names are emitted; no method bodies."]
+          hits=collections.Counter()
+          for p in files:
+              s=p.read_text(errors="replace")
+              if not any(n in s for n in targets): continue
+              pm=pkg_re.search(s); pkg=pm.group(1) if pm else ""
+              cls=class_re.findall(s)
+              fq=[pkg+"."+c if pkg else c for c in cls]
+              methods=[]
+              for m in method_re.finditer(s):
+                  start=m.start()
+                  brace=s.find("{",m.start(),m.end())
+                  if brace<0: continue
+                  depth=0; end=brace
+                  in_str=False; esc=False; quote=""
+                  while end<len(s):
+                      ch=s[end]
+                      if in_str:
+                          if esc: esc=False
+                          elif ch=="\\\\": esc=True
+                          elif ch==quote: in_str=False
+                      else:
+                          if ch in ('"',"'"): in_str=True; quote=ch
+                          elif ch=="{": depth+=1
+                          elif ch=="}":
+                              depth-=1
+                              if depth==0: break
+                      end+=1
+                  body=s[brace+1:end]
+                  found=[n for n in needles if n in body]
+                  if found:
+                      header=" ".join(s[start:brace].split())
+                      calls=sorted(set(re.findall(r"\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(",body)))
+                      news=sorted(set(re.findall(r"new\\s+([A-Za-z0-9_.$]+)",body)))
+                      methods.append((header[:700],found,calls,news))
+                      for n in found: hits[n]+=1
+              # Also identify constructor declaration and all references at source level
+              if methods or "TCAccountBean" in s and ("class TCAccountBean" in s or "interface TCAccountBean" in s):
+                  out.extend(["","FILE: "+str(p),"CLASSES: "+", ".join(fq)])
+                  for header,found,calls,news in methods:
+                      out.append("METHOD: "+header)
+                      out.append("SYMBOLS: "+", ".join(found))
+                      if news: out.append("CONSTRUCTED TYPES: "+", ".join(news[:80]))
+                      out.append("CALLED METHOD NAMES: "+", ".join(calls[:100]))
+          out.extend(["","HIT COUNTS"])
+          out.extend(f"{k}: {v}" for k,v in sorted(hits.items()))
+          Path("output/mc210-account-bean-construction-audit.txt").write_text(chr(10).join(out)+chr(10))
+          PY
+          python3 /tmp/bean_audit.py
+          wc -lc output/mc210-account-bean-construction-audit.txt
+          sed -n '1,2000p' output/mc210-account-bean-construction-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-account-bean-construction-audit
+          path: output/mc210-account-bean-construction-audit.txt
+          if-no-files-found: error
+          retention-days: 30
