@@ -1193,3 +1193,25 @@
 - Após a correcção do workflow, o commit f43164c31190da7ad008ca141b0d359b39b50c6d desencadeou o run 51393250564 (execução n.º 3), job 158793116973.
 - Estado verificado: in_progress; checkout em curso, sem artefacto ainda.
 - Aguardar conclusão e validar o relatório antes de concluir o mapeamento AccountV2→TCAccountBean.
+
+
+### 13.45.43 — run 51393250564 concluído; auditoria de mapeamento v1 inconclusiva e v2 em execução (23-12-2026)
+
+**Resultado do run 51393250564**
+- Job 158793116973: completed/success. Os seis passos foram concluídos: checkout, verificação/extracção do APKM, JADX dos splits, emissão do relatório e upload do artefacto.
+- Artefacto 17686979648, `mc210-loginv2-tcaccountbean-mapping-audit`; ZIP SHA-256 `68f51a1e5f1af8e2d70ccda92c5999e92018aa4faadb6a430657425db8adeaf3`.
+- O relatório confirma que `TCAccountRepository.b1(String,String,LoginV2Result)` é o método oficial que constrói/actualiza o `TCAccountBean` a partir do resultado de login.
+- **Limitação importante:** a saída do extractor v1 agrega vários getters numa única associação ao campo `AccountId`. Não fornece um mapeamento fiável setter→argumento e não deve ser usada para sintetizar um bean, nem para afirmar que os campos obrigatórios estão reproduzidos.
+- A auditoria v1 não altera a conclusão arquitectural: o conversor oficial existe, mas a sua chamada isolada não prova que o contexto `TCAccountContext`, provider de conta, ambiente cloud e dependências do SDK estejam inicializados.
+
+**Correcção do extractor**
+- Workflow `.github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml` revisto no commit `432a652735a840066ff6b031a7d0822cb1aa76f3`.
+- A versão v2 regista cada invocação `setX(...)` separadamente, extrai os getters apenas do argumento dessa chamada, enumera accessors/campos de `TCAccountBean` e procura callsites globais de `b1(...)`.
+- Novo run: `51394894618`, job `158798838179`; estado observado na última consulta: `in_progress`, ainda no checkout. Artefacto ainda não disponível. Validar o resultado e o relatório antes de aceitar o mapeamento.
+- Não usar a auditoria v1 como fonte de correspondências campo-a-campo.
+
+**Próximos passos**
+1. Concluir e inspeccionar o artefacto da auditoria v2; confirmar se a extracção separada por setter produz relações coerentes e callsites concretos.
+2. Continuar a auditoria Java de `MediaCallBack`, identificando registo, criação de `l90.d$e$b`, adapters e callbacks realmente usados no percurso SD. A auditoria JNI/native não encontrou evidência de implementação nativa por nome.
+3. Construir o grafo de dependências do motor SD e determinar que parte pode ser isolada sem inicializar a Application/DI oficial e sem fabricar objectos de conta/dispositivo.
+4. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado; não alterar nem criar APK de integração directa sem evidência técnica e teste real.
