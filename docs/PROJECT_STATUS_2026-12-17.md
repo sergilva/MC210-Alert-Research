@@ -749,3 +749,9 @@
 - Callsite `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` no APKM confirmado na secção 13.45.29.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+
+
+**Nota de rede para o critério de aceitação**
+- A FAQ oficial MERCUSYS 1180 diz explicitamente que, para descarregar eventos gravados no cartão SD, o telemóvel deve estar ligado à mesma rede Wi-Fi da câmara. A FAQ 1397 repete a mesma condição para resolver falhas de download de playback SD.
+- Esta orientação oficial não prova que todos os caminhos técnicos ou versões de SDK imponham a mesma limitação, mas significa que o requisito de exportar SD apenas por dados móveis NÃO pode ser considerado garantido. O teste PoC deverá separar: (a) telemóvel na mesma LAN/Wi-Fi; (b) telemóvel em dados móveis/remoto; e (c) telemóvel bloqueado/Doze. A arquitectura só cumpre o requisito original de conectividade se o cenário remoto também passar, sem abrir a UI.
+- O suporte RTSP/ONVIF publicado para a MC210 é para integração de streaming/terceiros; não deve ser confundido com API de playback histórico ou exportação SD.
