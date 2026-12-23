@@ -1592,3 +1592,18 @@
 - O commit `5d91a0ae3ca638acdb2f00c9cc1e3a4408b6e5bd` desencadeou a run `51446572015`, run number 13, job `158977120175`.
 - Estado da última consulta: `in_progress`; setup concluído, checkout em execução, verificação do APKM, análise DEX e upload pendentes.
 - Não existe ainda resultado nem artefacto desta versão. A run só será aceite depois de confirmar o SHA, os três relatórios JSON, cobertura efectiva das três interfaces, queue exhaustion e análise das chamadas SD não resolvidas.
+
+
+### 13.45.53 — run 51446572015 falhou no gate de implementadores; causa provável identificada e correcção aplicada (23-12-2026)
+
+- Run `51446572015`, job `158977120175`: completed/failure. Checkout e validação/extracção dos 17 DEX passaram; falhou apenas o passo de análise DEX; upload foi skipped.
+- Erro: `SD dispatch validation failed: no effective concrete implementation for: Lnc1/a;, Lpc1/j0;, Lpc1/w;`.
+- Diagnóstico do código: o extractor só acrescentava métodos a `methods` depois de obter `CodeItem`; métodos abstractos de interfaces não têm bytecode e eram descartados. O relatório calculava `iface_sigs` a partir desse índice de métodos executáveis, logo podia obter zero assinaturas para as próprias interfaces. Esta é uma causa concreta e provável do gate falhar, não evidência de ausência de implementadores.
+- A hierarquia DEX é lida por `get_superclassname()` e `get_interfaces()`; ainda falta validar os resultados reais por classe. Não assumir que esta foi a única causa.
+- Correcção aplicada no workflow no commit `436d4e7aad15bc2c03cbaabacf881c6f4c4f99f7`, conteúdo SHA `19489a58cc0a4f2fe9e98c6e0e31963955c1df3f`:
+  - criar índice separado `declared_method_sigs` com todas as assinaturas declaradas, incluindo métodos abstractos sem bytecode;
+  - usar esse índice para obter os contratos de cada interface, mantendo o índice executável para dispatch;
+  - gerar o resumo JSON antes do gate, com número de assinaturas declaradas, subtipos, implementadores, métodos efectivos e interfaces em falta;
+  - executar `upload-artifact` com `if: always()`, para conservar diagnósticos mesmo quando a análise falha.
+- Nova run automática associada ao commit `436d4e7...` ainda por consultar. O resultado só será aceite se o relatório demonstrar hierarquia real, assinaturas e implementações concretas, e a BFS terminar sem truncagem.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado. Exportação remota SD continua confirmada pelo utilizador.
