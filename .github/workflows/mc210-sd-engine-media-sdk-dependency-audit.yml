@@ -135,7 +135,7 @@ jobs:
               m=methods[idx]
               for off,op,val in m["instructions"]:
                   if not op.startswith("invoke-"): continue
-                  match=re.search(r'(L[^;]+;)->([^\\s,]+)',val)
+                  match=re.search(r'(L[^;]+;)->([^\s,]+)',val)
                   if not match: continue
                   owner,callee=match.group(1),match.group(2)
                   edge={"from":f'{m["class"]}->{m["name"]}{m["descriptor"]}',
