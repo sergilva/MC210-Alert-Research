@@ -1092,3 +1092,45 @@
 - Executar o novo diagnóstico com MERCUSYS 2.4.931 instalada.
 - Se CONTEXT_INCLUDE_CODE funcionar, registar classes e assinatura initSDK, mas não executar initSDK até fechar origem de TCAccountBean e callbacks.
 - Se resultar em SecurityException, não activar CONTEXT_IGNORE_SECURITY automaticamente. Avaliar transplante binário/fonte mínimo e as respectivas dependências/licença.
+
+
+### 13.45.40 — ponte AccountV2→TCAccountBean encontrada; auditoria dos callbacks ainda inconclusiva; build 0.11.14 (23-12-2026)
+
+**Descoberta na auditoria de construção de conta**
+- Workflow .github/workflows/mc210-account-bean-construction-audit.yml.
+- Run 51357668331, concluído com sucesso.
+- Artefacto 17673158922, mc210-account-bean-construction-audit; ZIP SHA-256 fe2dcd6c19aca763f8c2d08059b2f4d88792470bd5d975c2021c664cd337e00b.
+- A auditoria identificou um método concreto no repositório oficial: com.tplink.libtpnetwork.TPCloudNetwork.repository.TCAccountRepository.b1(String,String,LoginV2Result).
+- O método b1 actualiza o TCAccountBean com campos provenientes de LoginV2Result e do contexto de login, incluindo token, refresh token, cloud username, email, password, accountId, accountStatus, appServerUrl/appServerUrlV2, countryCode, nickname, avatar e regTime.
+- A mesma auditoria identificou com.tplink.libtpnetwork.Utils.SP.L(), que cria um TCAccountBean a partir do JSON persistido e repõe campos equivalentes. Este é o caminho de recuperação de conta persistida.
+- F0(...) constrói LoginV2Params com appType, appVersion, cloudUserName, cloudPassword, platform, refreshTokenNeeded e parâmetros de terminal. O fluxo oficial de login não é apenas a criação de um bean; integra o repositório, o contexto cloud e a persistência.
+- Isto corrige a conclusão anterior demasiado ampla de que não havia caminho AccountV2→TCAccountBean identificado. Existe um conversor oficial a partir de LoginV2Result. Ainda não está provado que o JSON devolvido pelo nosso endpoint AccountV2 seja estruturalmente equivalente ao LoginV2Result oficial nem que seja seguro chamar directamente b1 sem a restante inicialização do repositório.
+- O método b1 é privado e pertence ao repositório oficial. Não copiar ainda o método isoladamente nem sintetizar o bean até mapear os campos exactos, a origem dos parâmetros de login, a persistência e o contexto de conta.
+- A auditoria de mapeamento de campos está a decorrer em runs 51359213005 (primeira versão) e 51359275857 (versão corrigida), workflow .github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml. Objectivo: mapear setter→getter e os callsites de b1 sem publicar corpos de código.
+
+**Auditoria de MediaCallBack — resultado e limitação**
+- Workflow .github/workflows/mc210-sd-engine-callback-usage-audit.yml.
+- Run 51357941443, concluído com sucesso.
+- Artefacto 17674690032, mc210-sd-engine-callback-usage-audit; ZIP SHA-256 3c168f2b37757e6867b582c6ba33d39f0cc586fec1e91b48af9e023d9d8c3cc8.
+- O relatório encontrou 108 métodos na interface MediaCallBack e 108 overrides no callback oficial l90.d$e$b.
+- O localizador de fonte não encontrou referências directas à interface nas raízes Java escolhidas para o motor SD. Isto **não** prova que nenhum callback seja usado: a chamada pode passar por um adapter/provider, outro pacote, reflexão ou JNI.
+- Não assumir que os callbacks são nativos apenas com base no resultado zero. Foi criada uma auditoria separada de JNI/bibliotecas nativas para procurar nomes de métodos, símbolos e dependências.
+
+**Auditoria JNI/native em curso**
+- Workflow .github/workflows/mc210-native-media-callback-audit.yml.
+- Commit inicial e correcção do parser: e4405f91702be24b27f8d35cc9c624e052a6106a e 413e0a30dea8b89621d723826268dda820a30adb.
+- A análise extrai bibliotecas .so de todos os splits, verifica símbolos JNI e strings com os nomes dos callbacks, e localiza chamadas Java nativas/reflexivas. Não executa código nativo.
+
+**Build MC210 Alert 0.11.14**
+- Run 51358862745, concluído com sucesso.
+- Artefacto release assinado: ID 17673307385, mc210-alert-release-signed.
+- APK produzido: app-release.apk, SHA-256 8966a6f34aa7483246a85fc16d05273b883428c821e0cdb66405517e9003356a.
+- versionName 0.11.14; versionCode 25.
+- Inclui MercusysRuntimeProbe: valida versão 2.4.931 e o certificado de assinatura oficial do APKM; tenta apenas CONTEXT_INCLUDE_CODE; não usa CONTEXT_IGNORE_SECURITY, não instancia classes MERCUSYS e não chama initSDK.
+- O build é um diagnóstico de classloader, não uma integração do motor SD. Não foi testado no Pixel.
+
+**Teste pendente no Pixel**
+- Instalar por cima da versão existente com adb install -r, sem desinstalar a app nem limpar dados, desde que a assinatura de MC210 Alert seja a mesma da instalação actual.
+- Abrir MC210 Alert 0.11.14 e tocar em “Diagnosticar carregamento seguro do SDK MERCUSYS”.
+- Enviar o texto completo do diagnóstico. Não é necessário iniciar sessão, fornecer password, desbloquear a conta nem efectuar qualquer operação de exportação para este teste.
+- Se o Android recusar CONTEXT_INCLUDE_CODE, não activar automaticamente CONTEXT_IGNORE_SECURITY. O resultado será usado para decidir entre transplante mínimo e implementação independente.
