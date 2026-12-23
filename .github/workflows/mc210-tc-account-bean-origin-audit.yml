@@ -48,8 +48,8 @@ jobs:
           from pathlib import Path
           files=list(Path("output").rglob("*.java"))
           pkg_re=re.compile(r"(?m)^ *package +([A-Za-z0-9_.]+) *;")
-          class_re=re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record)[ \\t]+([A-Za-z_$][A-Za-z0-9_$]*)")
-          method_re=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\\s+)*(?:<[^>{}]+>\\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \\[\\]]*\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws [^{]+)?\\{")
+          class_re=re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record) +([A-Za-z_$][A-Za-z0-9_$]*)")
+          method_re=re.compile(r"(?m)^ *[^;{}]*[(][^;{}]*[)] *[{]")
           targets=["TCAccountBean","TCAccountContext","TCAccountRepository","CloudEnvironmentInitTask","TPAccountContext","AccountV2","LoginV2Params","TCAccountContextProvider","InterfaceC0047a"]
           hitfiles=[]
           out=["MC210 TCAccountBean / cloud-context origin audit","Static JADX analysis only; no code execution or network requests.","No decompiled method bodies are included in this report."]
