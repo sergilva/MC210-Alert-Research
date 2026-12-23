@@ -1420,3 +1420,53 @@
 - Manter intacta a exportação Accessibility 0.11.11, comprovada end-to-end.
 - Próxima acção: monitorizar a execução desencadeada pelo commit `a21feb8bcbb6e014933266337bf4ad26f9b441df`; validar primeiro a profundidade real, antes de interpretar dependências do runtime.
 - Esta actualização integra o único ficheiro-mestre de retoma; não criar documentação paralela.
+
+
+### 13.45.48 — BFS transitiva funcional; runtime global e transporte IoT alcançados (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`.
+- Commit do parser corrigido: `a21feb8bcbb6e014933266337bf4ad26f9b441df`.
+- Run `51428167199`, job `158913810262`: completed/success.
+- Artefacto `17702282783`, ZIP SHA-256 `2df61aacab1792514cc95a2f703ceb0b09222045e58475142cc039283cc1761d`; checksum local coincide com o digest publicado pelo GitHub.
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos do motor SD identificados.
+- BFS iniciou nos métodos das classes-raiz `Lwn/s;` e `Lpc1/g0;`, percorreu 1 363 métodos únicos, sem atingir o limite de 80 000; profundidade configurada 8.
+- JSON: 85 caminhos para tipos/serviços partilhados, profundidade registada entre 1 e 9; 18 chamadas internas não resolvidas; nenhuma truncagem de caminhos.
+
+**Resultado: dependência transitiva confirmada**
+- A BFS agora segue chamadas internas; deixou de ficar limitada às classes-raiz. Há caminhos de profundidade >1 até runtime global, contextos de câmara, serviços cloud e transporte.
+- Caminho de publicação de ficheiro:
+  `Lwn/s.E(...) → TPIoTClientManager.T1(deviceId) → fx0/a.h()`
+  - O export SD não é autónomo relativamente ao contentor global IoT/cloud: a publicação/gestão do ficheiro consulta o contexto oficial da câmara e o provider cloud.
+- Caminho de contexto de câmara:
+  `TPIoTClientManager.T1(deviceId) → TPIoTClientManager.W4(deviceId) → TPCameraDeviceContext.<init>`.
+- Caminho de transporte remoto:
+  `Lwn/s.w(deviceId) → PlayBackBaseRepository.J2() → CameraBaseRepository.R() → TPIoTClientManager.S1(deviceId) → contexto/repositório de câmara → IoTRemoteSession`.
+  - A cadeia alcança `IoTRemoteSession` e consulta `TPCameraDeviceContext.getThingUrl()`; confirma que o runtime partilhado IoT e o contexto de câmara participam no caminho de transporte.
+  - Este caminho é uma referência estática candidata; a BFS não demonstra que cada ramo seja executado em todos os modelos/estados.
+- Caminho de export e registo de ficheiro:
+  `Lwn/s.E(...) → Lzk/a.n(...) → Lzk/a.a(...) → ALCameraDevice.getDeviceIdMD5()`.
+- Foram também encontrados acessos a `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, getters de identidade/modelo/canal e utilitários de repositório.
+- Continua sem surgir chamada directa a `TPMediaKit`/ `MediaCallBack` a partir do motor SD. Isto reforça que o bootstrap Media SDK não deve ser transplantado automaticamente; não exclui dependências partilhadas indirectas ou callbacks não resolvidos.
+
+**Limitações remanescentes da BFS**
+- O índice interno ainda associa métodos por `(owner, name)`, não por descritor completo. Métodos sobrecarregados podem gerar arestas candidatas em excesso.
+- Chamadas `invoke-interface`/virtuais cujo owner é uma interface não foram resolvidas para implementações concretas. As 18 referências não resolvidas concentram-se em:
+  - `Lpc1/j0;`: 10 chamadas (interface do coordenador/callback de export);
+  - `Lpc1/w;`: 7 chamadas (interface da factory/motores);
+  - `Lnc1/a;`: 1 chamada.
+- A profundidade 9 aparece porque o algoritmo regista o alvo de uma chamada emitida por um método à profundidade 8; não significa que tenha enfileirado métodos além do limite 8.
+- Os caminhos são evidência estática de bytecode, não prova de execução nem resolução completa de dispatch/reflexão.
+
+**Decisão técnica actualizada**
+- O núcleo SD não pode ser transplantado isoladamente sem reconstruir pelo menos os contratos e serviços IoT/cloud que fornecem contexto e transporte.
+- Não copiar a Application completa nem inicializar `TPMediaKit` nesta fase. O classloader entre pacotes já foi recusado pelo Android; a integração terá de ser um runtime próprio mínimo, construído apenas com componentes necessários e interfaces/adaptadores controlados.
+- A próxima auditoria deve resolver dispatch por interface/virtual:
+  1. indexar classes, superclasses e interfaces implementadas;
+  2. associar métodos por assinatura completa (nome + descritor), não apenas owner/nome;
+  3. resolver `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;` para implementações concretas;
+  4. voltar a executar BFS desde as raízes e gerar caminhos separados por implementação, sem misturar overloads;
+  5. classificar as dependências em indispensáveis ao transporte SD, apenas publicação/MediaStore e caminhos opcionais.
+- Após essa resolução, desenhar uma PoC isolada para obter contexto oficial válido da MC210 e efectuar um único pedido SD seleccionado manualmente, sem UI MERCUSYS e sem alterar o fallback 0.11.11.
+- Nenhuma alteração à aplicação nem teste no Pixel nesta etapa. Exportação remota da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor na nossa app.
+- Esta actualização integra o ficheiro-mestre único `docs/PROJECT_STATUS_2026-12-17.md`.
