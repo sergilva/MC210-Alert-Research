@@ -82,7 +82,7 @@ jobs:
                               if depth==0: break
                       end+=1
                   body=s[brace+1:end]
-                  interesting=(name in {"b1","F0","L","U2"} or
+                  interesting=(name in {"b1","F0","L","U2"} or re.search(r"\bb1\s*\(",body) or "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body or "LoginV2Result" in body or "TCAccountBean" in body)
                     re.search(r"\\bb1\\s*\\(",body) or
                     "new com.tplink.cloud.context.TCAccountBean" in body or
                     "LoginV2Result" in body or "TCAccountBean" in body)
@@ -92,18 +92,18 @@ jobs:
                   if "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body:
                       out.append("CONSTRUCTION: creates TCAccountBean")
                   setters=[]
-                  for sm in re.finditer(r"\\b([A-Za-z_$][\\w$]*)\\.set([A-Z][A-Za-z0-9_$]*)\\s*\\(([^;]*)\\)",body):
+                  for sm in re.finditer(r"\b([A-Za-z_$][\w$]*)\.set([A-Z][A-Za-z0-9_$]*)\s*\(([^;]*)\)",body):
                       arg=sm.group(3)
-                      getters=re.findall(r"\\.?(get[A-Z][A-Za-z0-9_$]*)\\s*\\(",arg)
-                      jsonkeys=re.findall(r"(?:optString|optInt|optLong|optBoolean)\\s*\\(\\s*[\"']([A-Za-z0-9_]+)[\"']",arg)
+                      getters=re.findall(r"\.?(get[A-Z][A-Za-z0-9_$]*)\s*\(",arg)
+                      jsonkeys=re.findall(r"""(?:optString|optInt|optLong|optBoolean)\s*\(\s*["']([A-Za-z0-9_]+)["']""",arg)
                       sources=getters+["json:"+x for x in jsonkeys]
                       setters.append(sm.group(2)+" <- "+(", ".join(sources) if sources else "argument/derived value"))
                   if setters: out.append("FIELD MAPPINGS: "+"; ".join(setters[:100]))
-                  calls=sorted(set(re.findall(r"\\b([A-Za-z_$][\\w$]*)\\s*\\(",body)))
-                  if name=="b1" or re.search(r"\\bb1\\s*\\(",body):
+                  calls=sorted(set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(",body)))
+                  if name=="b1" or re.search(r"\bb1\s*\(",body):
                       out.append("RELEVANT CALL NAMES: "+", ".join(calls[:100]))
                   if name=="L" and "SP.java" in str(p):
-                      out.append("PERSISTENCE JSON KEYS: "+", ".join(sorted(set(re.findall(r"[\"']([A-Za-z0-9_]+)[\"']\\s*\\)",body)))))
+                      out.append("PERSISTENCE JSON KEYS: "+", ".join(sorted(set(re.findall(r"""["']([A-Za-z0-9_]+)["']\s*\)""",body)))))
           Path("output/mc210-loginv2-tcaccountbean-mapping-audit.txt").write_text(chr(10).join(out)+chr(10))
           PY
           python3 /tmp/mapping.py
