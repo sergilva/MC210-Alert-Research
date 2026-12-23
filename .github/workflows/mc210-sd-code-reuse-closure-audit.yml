@@ -1,0 +1,155 @@
+name: MC210 official-code reuse and dependency-closure audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-code-reuse-closure-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Decompile all APK splits with JADX
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          for apk in work/*.apk; do
+            name=$(basename "$apk" .apk)
+            mkdir -p "output/$name"
+            /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
+          done
+      - name: Build source-level dependency closure for official integration candidates
+        run: |
+          set -euo pipefail
+          cat > /tmp/closure.py <<'PY'
+          import re, os, collections
+          from pathlib import Path
+          roots = [Path("output")]
+          files = list(Path("output").rglob("*.java"))
+          class_re = re.compile(r'\\b(?:class|interface|enum|record)\\s+([A-Za-z_$][\\w$]*)')
+          pkg_re = re.compile(r'^\\s*package\\s+([\\w.]+)\\s*;', re.M)
+          import_re = re.compile(r'^\\s*import\\s+(?:static\\s+)?([\\w.*]+)\\s*;', re.M)
+          decls = collections.defaultdict(list)
+          source_info = {}
+          for p in files:
+              s = p.read_text(errors="replace")
+              pm = pkg_re.search(s)
+              pkg = pm.group(1) if pm else ""
+              names = class_re.findall(s)
+              if not names: continue
+              fq = [pkg+"."+n if pkg else n for n in names]
+              source_info[p] = (s,pkg,names,fq)
+              for q in fq: decls[q].append(p)
+          simple = collections.defaultdict(list)
+          for q, ps in decls.items(): simple[q.rsplit(".",1)[-1]].extend((q,p) for p in ps)
+          targets = [
+            "l90.d",
+            "com.tplink.libmediaapi.init.TPMediaKit",
+            "com.tplink.libmediaapi.init.apicallback.MediaCallBack",
+            "pc1.g0","pc1.f0","pc1.j","pc1.j0",
+            "nc1.b","oc1.a","cb1.v1","h31.a","h31.b",
+            "t31.b","h80.h","rc1.b","lc1.i0","lc1.t1",
+            "wc1.b","zc1.e","t71.a","wn.s","iy0.a"
+          ]
+          resolved = {}
+          missing = []
+          for t in targets:
+              ps = decls.get(t, [])
+              if ps: resolved[t] = ps[0]
+              else: missing.append(t)
+          def deps_for(p):
+              s,pkg,names,fq = source_info[p]
+              out=set()
+              for imp in import_re.findall(s):
+                  if imp.endswith(".*"): continue
+                  if imp in decls: out.add(imp)
+              # same-package references, including nested/obfuscated sibling classes
+              for q, candidates in decls.items():
+                  if q.rpartition(".")[0] != pkg: continue
+                  n=q.rsplit(".",1)[-1]
+                  if re.search(r'(?<![\\w$])'+re.escape(n)+r'(?![\\w$])',s): out.add(q)
+              # explicitly-qualified references
+              for q in decls:
+                  if "." in q and q in s: out.add(q)
+              return out
+          graph={}
+          for p in source_info: graph[p]=deps_for(p)
+          queue=collections.deque((t,p) for t,p in resolved.items())
+          visited=set()
+          owner=collections.defaultdict(set)
+          while queue and len(visited)<12000:
+              t,p=queue.popleft()
+              if p in visited: continue
+              visited.add(p); owner[t].add(p)
+              for q in graph.get(p,()):
+                  for dp in decls.get(q,()):
+                      if dp not in visited: queue.append((q,dp))
+          out=[]
+          out.append("MC210 OFFICIAL-CODE REUSE / DEPENDENCY-CLOSURE AUDIT")
+          out.append("Static JADX source analysis only; no SDK execution, network requests or Pixel test.")
+          out.append(f"Java source files: {len(files)}; indexed declared classes: {len(decls)}; target roots found: {len(resolved)}/{len(targets)}")
+          out.append("")
+          out.append("TARGET ROOTS")
+          for t in targets:
+              ps=decls.get(t,[])
+              out.append(f"{t}: "+("; ".join(str(x) for x in ps[:4]) if ps else "NOT FOUND BY EXACT FQCN"))
+          out.append("")
+          out.append("UNRESOLVED TARGET ROOTS")
+          out.extend(missing or ["none"])
+          out.append("")
+          out.append(f"TRANSITIVE SOURCE FILE CLOSURE (approximate, capped at 12000 files): {len(visited)}")
+          bypkg=collections.Counter()
+          for p in visited:
+              _,pkg,_,_=source_info[p]
+              bypkg[pkg]+=1
+          out.append("TOP PACKAGES IN CLOSURE")
+          out.extend(f"{k or '<default>'}: {v}" for k,v in bypkg.most_common(100))
+          out.append("")
+          out.append("CLOSURE FILES")
+          out.extend(str(p) for p in sorted(visited,key=str))
+          out.append("")
+          out.append("WILDCARD IMPORTS IN ROOT SOURCE FILES (manual dependency review required)")
+          rootpaths=set(resolved.values())
+          for p in sorted(rootpaths,key=str):
+              s,_,_,_=source_info[p]
+              for imp in import_re.findall(s):
+                  if imp.endswith(".*"): out.append(f"{p}: {imp}")
+          out.append("")
+          out.append("IMPORTANT LIMITATIONS")
+          out.append("- JADX Java-source references are an approximation, not a DEX verifier or runtime dependency proof.")
+          out.append("- Reflection, JNI, service loading, resources, manifest components, DI bindings, generated code and dynamic feature splits may be missed.")
+          out.append("- A large closure or references to private cloud/account/media services indicate that transplanting source classes is unlikely to be robust.")
+          out.append("- This report contains class names and paths only; it does not export or publish decompiled source bodies.")
+          Path("output/mc210-sd-code-reuse-closure-audit.txt").write_text("\\n".join(out)+"\\n")
+          PY
+          python3 /tmp/closure.py
+          wc -lc output/mc210-sd-code-reuse-closure-audit.txt
+          sed -n '1,1200p' output/mc210-sd-code-reuse-closure-audit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-code-reuse-closure-audit
+          path: output/mc210-sd-code-reuse-closure-audit.txt
+          if-no-files-found: error
+          retention-days: 30
