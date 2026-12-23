@@ -1478,3 +1478,25 @@
 - O extractor recolhe superclass/interfaces de cada classe DEX e tenta resolver `invoke-interface` e `invoke-virtual` para implementações concretas, seguindo herança e interfaces; chamadas static/direct/super usam assinatura exacta.
 - Objectivo imediato: resolver as 18 chamadas não resolvidas, sobretudo `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`, e distinguir o motor concreto escolhido pela factory do simples conjunto de implementações possíveis.
 - A execução ainda tem de validar que Androguard expõe a hierarquia de classes no formato esperado e que o parser de descritores corresponde aos operandos reais. Não assumir sucesso até inspeccionar o artefacto.
+
+
+### 13.45.49 — auditoria dispatch: falha no descritor completo e correcção adicional (23-12-2026)
+
+**Run 51429779095 — artefacto inspeccionado**
+- Job `158919374348`: completed/success.
+- Artefacto `17704495683`, ZIP SHA-256 `f716ebe831f763e08fc50952ea97113159335e8c3e403125c7f11994fdf4a5d1`; checksum local coincide com o digest publicado pelo GitHub.
+- 17 DEX e 819 073 métodos; 1 367 métodos do motor SD; 116 métodos callback.
+- A BFS visitou apenas 46 métodos, registou 11 caminhos todos de profundidade 1 e deixou 257 chamadas internas por resolver. Logo, a execução GitHub foi tecnicamente bem-sucedida, mas a análise transitiva não passou a validação.
+- Causa identificada no parser: a regex capturava apenas a lista de parâmetros `(…)`, excluindo o tipo de retorno do descritor DEX. O índice de métodos usa o descritor completo, por exemplo `(Lwn/s;)V`; por isso, as assinaturas não coincidiam e a BFS não seguia as chamadas internas. A tentativa de dispatch por hierarquia não chegou a ser validada.
+
+**Correcção aplicada**
+- Workflow actualizado no commit `56bef7c9a4d1b021dce5b2fe124852f54f4d0689`.
+- O parser passa a capturar o descritor completo, incluindo o tipo de retorno, antes de normalizar espaços.
+- Foi acrescentado um controlo de qualidade que faz a análise falhar se a BFS visitar menos de 1 000 métodos; impede que um artefacto superficial volte a ser apresentado como auditoria transitiva bem-sucedida.
+- O push desencadeou uma nova execução automática. Aguardar run/job e inspeccionar o artefacto, verificando: métodos visitados, profundidade >1, chamadas não resolvidas, classes/interfaces e alvos concretos de `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`.
+
+**Estado**
+- A run 51429779095 não deve ser usada como auditoria transitiva; mantém apenas valor para as referências directas das classes-raiz.
+- Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste Pixel.
+- Manter o fallback Accessibility 0.11.11 intacto. A integração autónoma SD continua dependente de reconstruir o runtime global IoT/cloud; a exportação remota da MC210 permanece confirmada pelo utilizador.
+- Esta secção foi acrescentada ao único documento-mestre de retoma.
