@@ -447,8 +447,7 @@
 
 **Estado**
 - Transporte SD local: mapeado estruturalmente, mas não isolado como biblioteca independente.
-- Dependência de UI durante a transferência: não é inerente ao transporte; a obtenção do contexto e da conexão oficial continua dependente do runtime SDK.- Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.
-- Exportação pelo fallback 0.11.11: dois testes end-to-end bem-sucedidos anteriormente confirmados pelo utilizador; não confundir com a integração directa.
+- Dependência de UI durante a transferência: não é inerente ao transporte; a obtenção do contexto e da conexão oficial continua dependente do runtime SDK.- Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.- Exportação pelo fallback 0.11.11: dois testes end-to-end bem-sucedidos anteriormente confirmados pelo utilizador; não confundir com a integração directa.
 - Documento-mestre único actualizado; não criar novo relatório autónomo.
 
 
@@ -897,8 +896,7 @@
 - O caminho 0.11.11 (UI/Acessibilidade) mantém-se como fallback testado; não o remover até a integração independente passar os mesmos testes end-to-end.
 
 **Repositório e protecção do código**- O repositório sergilva/MC210-Alert-Research foi confirmado como **público** através da API GitHub.
-- Por isso, não publicar no repositório código-fonte decompilado, classes proprietárias transplantadas, bibliotecas extraídas sem licença confirmada, chaves, credenciais ou artefactos proprietários adicionais.
-- As auditorias no repositório público devem limitar-se a relatórios de nomes de classes, relações, assinaturas/contratos estritamente necessários e resultados técnicos; não devem incluir corpos de código decompilado.
+- Por isso, não publicar no repositório código-fonte decompilado, classes proprietárias transplantadas, bibliotecas extraídas sem licença confirmada, chaves, credenciais ou artefactos proprietários adicionais.- As auditorias no repositório público devem limitar-se a relatórios de nomes de classes, relações, assinaturas/contratos estritamente necessários e resultados técnicos; não devem incluir corpos de código decompilado.
 - Qualquer protótipo com código proprietário, caso venha a ser tecnicamente e juridicamente admissível, terá de ficar isolado num ambiente privado/local e não ser enviado para o repositório público. Não assumir que a ausência de publicação torna automaticamente lícita qualquer cópia.
 
 **Enquadramento jurídico a respeitar**
@@ -1347,8 +1345,7 @@
 - A primeira execução `51417385809` permanece inválida e não deve ser citada como evidência; a execução válida é `51419554260`.
 **Próxima investigação — grafo transitivo do motor SD**
 1. Construir grafo DEX de chamadas a partir das classes/métodos SD e seguir os alvos internos até às dependências partilhadas, com profundidade limitada e caminhos explícitos.
-2. Marcar especificamente acessos a `TPIoTClientManager`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, `TCAccountContext`, providers cloud/IoT, `TPMediaKit` e `l90.d$e$b`.
-3. Distinguir chamadas estáticas/directas, virtuais/interface, getters de estado global e callbacks. O grafo estático será uma lista de candidatos, não prova de execução.
+2. Marcar especificamente acessos a `TPIoTClientManager`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, `TCAccountContext`, providers cloud/IoT, `TPMediaKit` e `l90.d$e$b`.3. Distinguir chamadas estáticas/directas, virtuais/interface, getters de estado global e callbacks. O grafo estático será uma lista de candidatos, não prova de execução.
 4. A partir do grafo, identificar o menor conjunto de contratos/runtime que o motor SD exige; só então desenhar uma PoC independente para um clip escolhido manualmente.
 5. Manter a exportação Accessibility 0.11.11 intacta como fallback end-to-end comprovado. Não há alteração ao código funcional, APK nova ou teste no Pixel nesta etapa.
 
@@ -1798,3 +1795,10 @@
 4. Capturar os corpos DEX de `TPIoTClientManager.d4/e4/f4`, `TPHomeLoadingManager`, repositórios Thing e os DTOs recebidos, para fechar a cadeia cloud → `ThingDevice/TCDeviceBean` → `ALCameraDevice` → `TPCameraDeviceContext` → `WifiCameraParam`.
 5. Só depois desenhar uma PoC isolada e reversível do pedido SD. Não tocar no fallback nem produzir APK antes de existir uma sequência fundamentada.
 
+
+
+### 13.45.60 — execução da auditoria corrigida do provider (23-12-2026)
+- A correcção do descritor DEX foi commitada no workflow em `f198fc330929fd546daa4f156f142298919a391b`.
+- A alteração desencadeou a run automática `51466672476`, workflow run #2, workflow “MC210 account provider and camera cloud-sync audit”.
+- Estado inicial confirmado pela API GitHub: `queued`; ainda sem job executado, artefacto ou resultado. Não usar como evidência até terminar.
+- O ficheiro-mestre foi actualizado no commit `462fb10c7374c23492d47ca4ddfad502b9ce801e`; esta adenda regista a identificação da nova run para retoma exacta.
