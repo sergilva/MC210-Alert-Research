@@ -966,3 +966,61 @@
 - Execução autónoma deste seam numa app independente: NÃO TESTADA.
 - Integração directa SD: NÃO IMPLEMENTADA.
 - Fallback Accessibility 0.11.11: preservar até substituição validada.
+
+
+### 13.45.37 — resultados das auditorias de dependências e origem do contexto de conta (23-12-2026)
+
+**Auditoria de dependências do código oficial**
+- Workflow: .github/workflows/mc210-sd-code-reuse-closure-audit.yml.
+- Run 51346673444, concluído com sucesso.
+- Artefacto 17668053579, mc210-sd-code-reuse-closure-audit; SHA-256 ZIP 56bb1fca88d34922077bc6ba5796c8340cef09b962c47a2f271102b7b5b0757f.
+- APKM oficial 2.4.931, todos os splits, JADX. Análise estática, sem execução do SDK, pedidos à câmara ou teste no Pixel.
+- Foram localizados os 22/22 pontos de entrada definidos para o inicializador, callback, factory/gestor SD, sessão, transporte, demux e publicação MP4.
+- O relatório gerou uma aproximação de 55 ficheiros-fonte no fecho transitivo.
+- **Limitação importante:** a aproximação usa referências de fonte JADX, imports e nomes de tipos. Não é uma dependência transitiva completa nem um grafo DEX validado. Pode subcontar classes alcançadas por reflexão, injecção de dependências, callbacks, serviços, recursos, métodos indirectos e bibliotecas externas. Não usar o número 55 para estimar o transplante final.
+- Não foram extraídos nem publicados corpos de código proprietário.
+
+**Auditoria da origem de TCAccountBean e TCAccountContext**
+- Workflow: .github/workflows/mc210-sd-account-bean-origin-audit.yml.
+- Run 51347140110, concluído com sucesso; artefacto 17673350593, mc210-tc-account-bean-origin-audit; SHA-256 ZIP 38d37713ecee53229b3ff68786ef8969f5227e8393f865efdfbe98fa92001b37.
+- APKM 2.4.931, todos os splits, JADX; análise estática.
+- TCAccountBean é referenciado em 272 ficheiros-fonte; TCAccountRepository em 63. Isto confirma que o modelo de conta não é uma pequena classe isolada.
+- TCAccountRepository recebe lt.b no construtor; lt.b é o TCAccountContext e recebe um TCAccountBean e parâmetros de ambiente cloud.
+- b81.a mantém contextos por utilizador e disponibiliza l(InterfaceC0047a) para registar o provider oficial; os métodos de criação do contexto recebem um TCAccountBean.
+- CloudEnvironmentInitTask recebe um lt.b existente e inicializa o ambiente cloud. Não é uma conversão de um token AccountV2 para contexto.
+- TCAccountRepository.H0() devolve o bean de conta actual; Y1(TCAccountBean) é um ponto de actualização do estado. SP também tem métodos de leitura/escrita do bean persistido.
+- O login AccountV2 foi localizado em código de repositório, mas esta auditoria de assinaturas não prova uma conversão automática da sessão AccountV2 independente para o TCAccountBean oficial.
+- TCAccountBean não deve ser sintetizado a partir do JSON de AccountV2 sem identificar todos os campos, persistência, invariantes e operações de token/refresh. O contexto lt.b e o ambiente cloud dependem de mais do que um token.
+
+**Nova auditoria de construção/call sites AccountV2 → TCAccountBean**
+- Workflow: .github/workflows/mc210-account-bean-construction-audit.yml.
+- Commit inicial: b3fec6dece2dda19121042dc0842035ed0bac69b.
+- Correcção do parser: commit 267eb7fff52e6f7568d225b97016cef9e21edbec.
+- Runs: 51357628190 (primeira versão do parser) e 51357668331 (versão corrigida), ambos em execução no momento deste registo.
+- Objectivo: emitir apenas assinaturas de métodos, tipos construídos e nomes de métodos chamados nos pontos que mencionam TCAccountBean, LoginV2Result, LoginV2Params e TCAccountRepository; sem corpos de código.
+
+**Nova auditoria dos callbacks usados pelo motor SD**
+- Workflow: .github/workflows/mc210-sd-engine-callback-usage-audit.yml.
+- Commit inicial: 972f8799aad8e941695c019c14b6dbfdbf8d7a2b.
+- Correcção do parser: commit 169e62c9167b4f2a218fade5d45d44a5d7af7474.
+- Runs: 51357915103 (primeira versão) e 51357941443 (versão corrigida), em execução no momento deste registo.
+- Objectivo: identificar os métodos da interface MediaCallBack efectivamente referenciados pelo conjunto de classes do motor SD e distingui-los dos callbacks que são necessários apenas no bootstrap/preview/streaming. O relatório é um localizador de candidatos, não prova final de chamadas runtime.
+
+**Nova auditoria de identidade do APKM oficial**
+- Workflow: .github/workflows/mc210-mercusys-apk-signer-audit.yml.
+- Commit: f6bdb1db014016266d6f69236438a9594b7f9a54.
+- Run: 51358114658, queued no momento deste registo.
+- Objectivo: obter fingerprints dos certificados de assinatura dos splits oficiais e confirmar se todos os splits partilham a mesma identidade. Isto é pré-requisito para avaliar, com controlo de integridade, uma eventual experiência de carregamento de classes do pacote MERCUSYS instalado.
+
+**Nova hipótese técnica sob avaliação**
+- Antes de copiar classes para dentro da MC210 Alert, avaliar uma prova de conceito limitada de Context.createPackageContext("com.mercusys.halo", CONTEXT_INCLUDE_CODE) e ClassLoader.loadClass(...), sem CONTEXT_IGNORE_SECURITY, sem instanciar classes e sem executar inicializadores.
+- O Android documenta CONTEXT_INCLUDE_CODE como forma de carregar classes de outra aplicação, mas pode lançar SecurityException se não for seguro carregar esse pacote no processo chamador. CONTEXT_IGNORE_SECURITY ignora essas restrições e é explicitamente documentado como opção de uso extremo; não será usado por defeito.
+- Esta hipótese só avança após verificar a assinatura do APK instalado contra o certificado esperado do APKM oficial, versão e integridade. Mesmo que o classloader carregue classes, isso não prova que o runtime MERCUSYS possa ser inicializado no processo MC210 Alert nem que as dependências/recursos/contextos sejam compatíveis.
+- Fonte Android: https://developer.android.com/reference/android/content/Context#createPackageContext(java.lang.String,int).
+- Segurança: o carregamento de código de outro pacote pode executar código com a identidade e permissões da app chamadora; deve ser evitado ou protegido por verificação de identidade/integridade. Fonte OWASP MASWE-0049: https://mas.owasp.org/MASWE/MASVS-CODE/MASWE-0049/.
+
+**Decisão técnica actualizada**
+- O motor SD e a entrada UI para o motor são distinguíveis. A interface não precisa de ser transplantada.
+- O obstáculo principal é a obtenção válida de contexto de conta/dispositivo e dos callbacks de media, não a chamada isolada a Lwn/s.h.
+- A melhor sequência continua a ser: (1) fechar a origem do bean de conta; (2) mapear callbacks realmente usados pelo motor SD; (3) verificar identidade/possibilidade de carregar o código oficial; (4) só então construir uma PoC isolada e reversível.
+- Não alterar nem remover o fallback 0.11.11. Não declarar integração directa funcional até exportação real end-to-end em segundo plano no Pixel.
