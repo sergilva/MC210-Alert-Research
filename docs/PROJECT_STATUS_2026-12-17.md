@@ -1500,3 +1500,5 @@
 - Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste Pixel.
 - Manter o fallback Accessibility 0.11.11 intacto. A integração autónoma SD continua dependente de reconstruir o runtime global IoT/cloud; a exportação remota da MC210 permanece confirmada pelo utilizador.
 - Esta secção foi acrescentada ao único documento-mestre de retoma.
+
+- Identificador da execução desencadeada pela correcção: run `51431602808`, job `158925687849`, workflow run number 9. Estado na última consulta: `in_progress`; checkout em execução, extracção/análise/upload pendentes. Não há ainda artefacto nem resultado válido da BFS.
