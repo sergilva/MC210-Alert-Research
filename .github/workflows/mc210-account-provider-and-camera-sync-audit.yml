@@ -53,7 +53,7 @@ jobs:
             'Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w4',
             'Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->T4',
             'Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->V3')
-          wanted_interfaces={'Lb81/a$InterfaceC0047a;'}
+          wanted_interfaces={'Lb81/a$a;'}
           callers=[]; implementors=[]; class_hits=[]; counts={t:0 for t in targets}
           for dp in sorted(Path('work').glob('*.dex')):
               d=DEX(dp.read_bytes())
@@ -80,7 +80,7 @@ jobs:
                       if hits:
                           callers.append({'dex':dp.name,'class':cn,'method':m.get_name(),'descriptor':m.get_descriptor(),'targets':sorted(set(hits)),'instructions':ins})
           # Inventory relevant class definitions and their direct fields/method signatures.
-          class_names=('Lb81/a;','Lvq1/a;','Lvq1/a$a;','Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;','Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;','Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;')
+          class_names=('Lb81/a;','Lb81/a$a;','Lvq1/a;','Lvq1/a$a;','Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;','Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;','Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;')
           for dp in sorted(Path('work').glob('*.dex')):
               d=DEX(dp.read_bytes())
               for c in d.get_classes():
