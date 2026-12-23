@@ -1387,3 +1387,9 @@
 - A versão corrigida ainda não tinha uma run identificada na última consulta à API Actions; não há resultados desta versão. Não assumir que foi executada.
 - Próximo passo: confirmar a execução do workflow corrigido; se não tiver sido desencadeado pelo push, fazer nova alteração mínima no próprio workflow para disparar Actions (não reutilizar artefactos antigos como se fossem novos), e validar que o grafo contém caminhos com profundidade superior a 1 quando existam.
 - A auditoria permanece estática. Não inicializar `TPMediaKit`, não contornar isolamento Android, não fabricar contexto IoT nem alterar o mecanismo funcional 0.11.11.
+
+
+**Execução da BFS corrigida**
+- O push do workflow corrigido desencadeou a run `51426287008`, job `158907355804`, commit `d7bd580e4fee74d797175b5db35ee5d72570bab9`.
+- Última consulta: job `in_progress`, ainda no checkout; os passos de verificação APKM, análise DEX e upload de artefacto estavam pendentes.
+- Esta é a primeira execução que pode validar a BFS com raízes limitadas; aguardar o artefacto antes de interpretar profundidade ou dependências.
