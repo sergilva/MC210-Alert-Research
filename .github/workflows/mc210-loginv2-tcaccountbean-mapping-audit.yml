@@ -40,75 +40,120 @@ jobs:
             mkdir -p "output/$name"
             /tmp/jadx/bin/jadx --show-bad-code --decompilation-mode fallback -d "output/$name" "$apk" >"output/$name-jadx.log" 2>&1 || true
           done
-      - name: Emit account field mapping and callsite metadata only
+      - name: Emit exact setter arguments, bean accessors and b1 callsites
         run: |
           set -euo pipefail
           cat > /tmp/mapping.py <<'PY'
           import re
           from pathlib import Path
-          root=Path("output/split-0/sources")
-          targets=[
-            root/"com/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository.java",
-            root/"com/tplink/libtpnetwork/Utils/SP.java",
-            root/"com/tplink/mercusys/component/more/manager/viewmodel/BindCloudOwnerViewModel.java",
-            root/"com/tplink/cloud/context/TCAccountBean.java"
+          root=Path("output")
+          repo=root/"split-0/sources"
+          target=repo/"com/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository.java"
+          bean=repo/"com/tplink/cloud/context/TCAccountBean.java"
+          out=[
+            "MC210 LoginV2Result → TCAccountBean mapping audit v2",
+            "Static JADX metadata only; no runtime/network calls.",
+            "Arguments are reduced to method/field identifiers; literals and credential values are omitted."
           ]
-          out=["MC210 LoginV2Result → TCAccountBean field mapping audit","Static JADX metadata only; no runtime or network calls.","No source method bodies or credential values are emitted."]
-          method_re=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\s+)*(?:<[^>{}]+>\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \[\]]*\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^;{}]*\)\s*(?:throws [^{]+)?\{")
-          for p in targets:
-              if not p.exists():
-                  out.extend(["","MISSING FILE: "+str(p)])
-                  continue
-              s=p.read_text(errors="replace")
-              out.extend(["","FILE: "+str(p)])
-              matches=list(method_re.finditer(s))
-              for idx,m in enumerate(matches):
-                  name=m.group(1)
-                  start=m.start()
-                  brace=s.find("{",m.start(),m.end())
-                  if brace<0: continue
-                  depth=0; end=brace; quote=None; esc=False
-                  while end<len(s):
-                      ch=s[end]
+          def method_blocks(src):
+              # Locate method/constructor declarations and balance braces, respecting quoted strings.
+              rx=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\s+)*(?:<[^>{}]+>\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \[\]]*\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^;{}]*\)\s*(?:throws [^{]+)?\{")
+              for m in rx.finditer(src):
+                  op=src.find("{",m.start(),m.end())
+                  depth=0; i=op; quote=None; esc=False
+                  while i<len(src):
+                      c=src[i]
                       if quote:
                           if esc: esc=False
-                          elif ch=="\\": esc=True
-                          elif ch==quote: quote=None
+                          elif c=="\\": esc=True
+                          elif c==quote: quote=None
                       else:
-                          if ch in ('"',"'"): quote=ch
-                          elif ch=="{": depth+=1
-                          elif ch=="}":
+                          if c in ("'",'"'): quote=c
+                          elif c=="{": depth+=1
+                          elif c=="}":
                               depth-=1
                               if depth==0: break
-                      end+=1
-                  body=s[brace+1:end]
-                  interesting=(name in {"b1","F0","L","U2"} or re.search(r"\bb1\s*\(",body) or "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body or "LoginV2Result" in body or "TCAccountBean" in body)
-                  if not interesting: continue
-                  header=" ".join(s[start:brace].split())
-                  out.append("METHOD: "+header[:600])
-                  if "new com.tplink.cloud.context.TCAccountBean" in body or "new TCAccountBean" in body:
-                      out.append("CONSTRUCTION: creates TCAccountBean")
-                  setters=[]
-                  for sm in re.finditer(r"\b([A-Za-z_$][\w$]*)\.set([A-Z][A-Za-z0-9_$]*)\s*\(([^;]*)\)",body):
-                      arg=sm.group(3)
-                      getters=re.findall(r"\.?(get[A-Z][A-Za-z0-9_$]*)\s*\(",arg)
-                      jsonkeys=re.findall(r"""(?:optString|optInt|optLong|optBoolean)\s*\(\s*["']([A-Za-z0-9_]+)["']""",arg)
-                      sources=getters+["json:"+x for x in jsonkeys]
-                      setters.append(sm.group(2)+" <- "+(", ".join(sources) if sources else "argument/derived value"))
-                  if setters: out.append("FIELD MAPPINGS: "+"; ".join(setters[:100]))
-                  calls=sorted(set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(",body)))
-                  if name=="b1" or re.search(r"\bb1\s*\(",body):
-                      out.append("RELEVANT CALL NAMES: "+", ".join(calls[:100]))
-                  if name=="L" and "SP.java" in str(p):
-                      out.append("PERSISTENCE JSON KEYS: "+", ".join(sorted(set(re.findall(r"""["']([A-Za-z0-9_]+)["']\s*\)""",body)))))
-          Path("output/mc210-loginv2-tcaccountbean-mapping-audit.txt").write_text(chr(10).join(out)+chr(10))
+                      i+=1
+                  yield m.group(1), " ".join(src[m.start():op].split()), src[op+1:i]
+          def balanced_arg(s, start):
+              depth=1; i=start; quote=None; esc=False
+              while i<len(s):
+                  c=s[i]
+                  if quote:
+                      if esc: esc=False
+                      elif c=="\\": esc=True
+                      elif c==quote: quote=None
+                  else:
+                      if c in ("'",'"'): quote=c
+                      elif c=="(": depth+=1
+                      elif c==")":
+                          depth-=1
+                          if depth==0: return s[start:i]
+                  i+=1
+              return s[start:]
+          def setter_calls(body):
+              rx=re.compile(r"\.set([A-Z][A-Za-z0-9_$]*)\s*\(")
+              for m in rx.finditer(body):
+                  arg=balanced_arg(body,m.end())
+                  getters=re.findall(r"\b(get[A-Z][A-Za-z0-9_$]*)\s*\(",arg)
+                  fields=re.findall(r"\b([A-Za-z_$][\w$]*)\b",arg)
+                  # Keep only useful symbols; do not emit literals or raw expressions.
+                  symbols=sorted(set(getters + [x for x in fields if x.startswith(("m","account","cloud","app","token","refresh","region","email","user","nick","avatar","country","reg"))]))
+                  yield m.group(1), getters, symbols
+          if target.exists():
+              src=target.read_text(errors="replace")
+              out.append("\nFILE: TCAccountRepository")
+              blocks=list(method_blocks(src))
+              for name,header,body in blocks:
+                  if name=="b1":
+                      out.append("METHOD b1: "+header[:500])
+                      count=0
+                      for field,getters,symbols in setter_calls(body):
+                          out.append(f"  set{field} <- getters={','.join(getters) or 'none'}; symbols={','.join(symbols) or 'none'}")
+                          count+=1
+                      out.append(f"  setter_invocations={count}")
+                  # Callsites in repository methods are recorded separately.
+                  hits=re.findall(r"\bb1\s*\(([^;]*)\)",body)
+                  for hit in hits:
+                      clean=re.findall(r"[A-Za-z_$][\w$]*|\.",hit)
+                      out.append(f"CALLSITE in {name}: {' '.join(clean)[:240]}")
+          else:
+              out.append("MISSING: TCAccountRepository.java")
+          if bean.exists():
+              src=bean.read_text(errors="replace")
+              out.append("\nFILE: TCAccountBean accessor declarations")
+              for name,header,body in method_blocks(src):
+                  if name.startswith(("get","set","is")):
+                      out.append("  "+header[:400])
+              # Include field declarations only, with types/names, never values.
+              for line in src.splitlines():
+                  if re.search(r"\b(private|protected)\b",line) and ";" in line and "(" not in line and "=" not in line:
+                      clean=" ".join(line.strip().split())
+                      if len(clean)<240: out.append("FIELD: "+clean)
+          # Find all Java callsites of b1 across all splits; emit only file, enclosing method and argument identifiers.
+          out.append("\nGLOBAL b1 CALLSITE SEARCH")
+          hits=0
+          for p in root.rglob("*.java"):
+              s=p.read_text(errors="replace")
+              if "b1(" not in s: continue
+              for name,header,body in method_blocks(s):
+                  for m in re.finditer(r"\bb1\s*\(",body):
+                      arg=balanced_arg(body,m.end())
+                      ids=re.findall(r"\b[A-Za-z_$][\w$]*\b",arg)
+                      out.append(f"{p.relative_to(root)} :: {name} :: argsymbols={','.join(ids[:30])}")
+                      hits+=1
+          out.append(f"GLOBAL b1 callsites={hits}")
+          out.append("\nLIMITATIONS")
+          out.append("- JADX decompilation is static evidence; this report does not prove that b1 can be called safely outside the official account repository.")
+          out.append("- A valid TCAccountBean also requires the official TCAccountContext/provider and cloud initialization path.")
+          Path("output/mc210-loginv2-tcaccountbean-mapping-audit.txt").write_text("\n".join(out)+"\n")
           PY
           python3 /tmp/mapping.py
           wc -lc output/mc210-loginv2-tcaccountbean-mapping-audit.txt
-          sed -n '1,1600p' output/mc210-loginv2-tcaccountbean-mapping-audit.txt
+          sed -n '1,2000p' output/mc210-loginv2-tcaccountbean-mapping-audit.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: mc210-loginv2-tcaccountbean-mapping-audit
+          name: mc210-loginv2-tcaccountbean-mapping-audit-v2
           path: output/mc210-loginv2-tcaccountbean-mapping-audit.txt
           if-no-files-found: error
           retention-days: 30
