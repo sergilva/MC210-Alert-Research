@@ -447,8 +447,7 @@
 
 **Estado**
 - Transporte SD local: mapeado estruturalmente, mas não isolado como biblioteca independente.
-- Dependência de UI durante a transferência: não é inerente ao transporte; a obtenção do contexto e da conexão oficial continua dependente do runtime SDK.
-- Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.
+- Dependência de UI durante a transferência: não é inerente ao transporte; a obtenção do contexto e da conexão oficial continua dependente do runtime SDK.- Integração directa em app independente: NÃO IMPLEMENTADA e NÃO TESTADA.
 - Exportação pelo fallback 0.11.11: dois testes end-to-end bem-sucedidos anteriormente confirmados pelo utilizador; não confundir com a integração directa.
 - Documento-mestre único actualizado; não criar novo relatório autónomo.
 
@@ -897,8 +896,7 @@
 - Não fabricar TCAccountContext, TPCameraDeviceContext, ALCameraDevice, TPMediaDevice, WifiCameraParam, credenciais de media ou providers globais. A integração só será considerada robusta quando estes objectos e serviços tiverem origem verificável e coerente.
 - O caminho 0.11.11 (UI/Acessibilidade) mantém-se como fallback testado; não o remover até a integração independente passar os mesmos testes end-to-end.
 
-**Repositório e protecção do código**
-- O repositório sergilva/MC210-Alert-Research foi confirmado como **público** através da API GitHub.
+**Repositório e protecção do código**- O repositório sergilva/MC210-Alert-Research foi confirmado como **público** através da API GitHub.
 - Por isso, não publicar no repositório código-fonte decompilado, classes proprietárias transplantadas, bibliotecas extraídas sem licença confirmada, chaves, credenciais ou artefactos proprietários adicionais.
 - As auditorias no repositório público devem limitar-se a relatórios de nomes de classes, relações, assinaturas/contratos estritamente necessários e resultados técnicos; não devem incluir corpos de código decompilado.
 - Qualquer protótipo com código proprietário, caso venha a ser tecnicamente e juridicamente admissível, terá de ficar isolado num ambiente privado/local e não ser enviado para o repositório público. Não assumir que a ausência de publicação torna automaticamente lícita qualquer cópia.
@@ -1347,7 +1345,6 @@
 - **Não prova independência do runtime global.** O motor pode chegar indirectamente a estado partilhado, DI, contextos de câmara, serviços IoT, configuração de rede, autenticação ou registos globais; chamadas virtuais/reflexão também limitam a análise.
 - Não inicializar `TPMediaKit` na MC210 Alert nesta fase; não tentar carregar código da MERCUSYS por classloader entre pacotes, já recusado pelo Android no Pixel; não fabricar `TCAccountBean`, `ALCameraDevice`, `TPCameraDeviceContext`, `CameraComponent` ou flags.
 - A primeira execução `51417385809` permanece inválida e não deve ser citada como evidência; a execução válida é `51419554260`.
-
 **Próxima investigação — grafo transitivo do motor SD**
 1. Construir grafo DEX de chamadas a partir das classes/métodos SD e seguir os alvos internos até às dependências partilhadas, com profundidade limitada e caminhos explícitos.
 2. Marcar especificamente acessos a `TPIoTClientManager`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, `TCAccountContext`, providers cloud/IoT, `TPMediaKit` e `l90.d$e$b`.
@@ -1741,3 +1738,63 @@
 - Run automática 51458991957, workflow run number a confirmar, estado queued na última consulta. Ainda sem resultados nem artefacto. Não assumir que os callsites ou implementadores foram encontrados até inspeccionar o JSON e os logs.
 - Objectivo: resolver a origem concreta do provider InterfaceC0047a e determinar se o caminho cloud de refresh constrói ALCameraDevice a partir de dados Thing que possamos obter através da sessão AccountV2 validada, sem recorrer à cache privada oficial.
 - Nenhuma alteração à aplicação/APK nem teste no Pixel. Fallback Accessibility 0.11.11 preservado.
+
+
+### 13.45.59 — análise da run 51458991957: falso negativo na detecção do provider e correcção do descritor DEX (23-12-2026)
+
+**Execução, commit e integridade**
+- Workflow: `.github/workflows/mc210-account-provider-and-camera-sync-audit.yml`.
+- Run `51458991957`, job `159019232346`: `completed/success`; todos os passos, incluindo verificação do APKM, análise DEX e upload do artefacto, concluídos.
+- Commit analisado: `9c4b48a2ccabd8d75663f7f58a37bc0af869a86d`.
+- APKM oficial 2.4.931 verificado pelo SHA-256 esperado `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`; foram extraídos 17 DEX.
+- Artefacto `mc210-account-provider-camera-sync-audit`, ID `17715489387`, tamanho 147 673 bytes; SHA-256 do ZIP `29dcd5213ff0537a15e4596de0d58732a09803905d47e70b39d94be19dfb7081`. O checksum foi recalculado localmente e coincide com o digest publicado pelo GitHub.
+- Conteúdo do ZIP: `account-provider-camera-sync.json` (1 286 130 bytes) e `account-provider-camera-sync.txt` (632 767 bytes). Ambos foram extraídos e inspeccionados.
+- A auditoria é estática DEX. Não executou código MERCUSYS, não acedeu à conta e não testou o runtime no Pixel.
+
+**Resultados quantitativos observados**
+- 17 DEX analisados.
+- 185 métodos chamadores continham referências aos alvos seleccionados.
+- Contagens de referências relevantes: `b81/a.l` 1; `b81/a.d` 3; `b81/a.i` 162; `b81/a.a` 1; `vq1/a.g` 1; `vq1/a$a.j` 1; `vq1/a$a.q` 16; `TCAccountRepository.b1` 1.
+- Em `TPIoTClientManager`: `d4` 3, `f4` 1, `e4` 9, `X3` 1, `Q2` 22, `U4` 6, `w4` 2, `T4` 12 e `V3` 1.
+- O relatório inicial declarou zero implementadores do provider. **Esse resultado é inválido por erro no próprio filtro da auditoria; não é evidência de ausência de implementação.**
+
+**Erro metodológico identificado — nome DEX da interface**
+- O workflow procurava a interface `Lb81/a$InterfaceC0047a;`.
+- A classe `Lb81/a;` encontrada no DEX declara, no entanto, o campo `c` com tipo `Lb81/a$a;` e o método `l(Lb81/a$a;)V`. O tipo binário efectivo da interface/provider é, portanto, `Lb81/a$a;`, não o nome simbólico usado no filtro do workflow.
+- O relatório de classes confirmou também que `b81/a` tem os campos estáticos/de instância relevantes: singleton `f`, mapa `a`, contextos `b/d/e` e referência de provider `c).
+- Como a pesquisa de implementadores comparava igualdade exacta com o descritor errado, o resultado `provider_interface_implementors=0` é um falso negativo provocado pelo extractor.
+- Não se deve concluir que a implementação não existe. É necessário repetir a pesquisa com o descritor DEX correcto e incluir a própria interface no inventário para recolher as assinaturas abstractas e os seus métodos.
+
+**O que o bytecode confirma sobre o registo do provider**
+- `b81/a.l(Lb81/a$a;)V` guarda o objecto recebido no campo `c`.
+- Em seguida lê `TCAccountBean` persistido através de `SP.L()`.
+- Se já existir bean, chama `b81/a.d(bean)`, que delega no singleton e no método interno de criação de contexto.
+- Se não existir bean, cria dois `TCAccountContext` (`lt.b`): um com bean vazio e parâmetros de ambiente devolvidos por `provider.b()`, e outro com o bean devolvido por `provider.c()` e os mesmos parâmetros de ambiente.
+- Isto confirma que o provider não é um mero callback opcional: fornece parâmetros de ambiente e o bean inicial quando ainda não há conta persistida. O caminho de recuperação de conta persistida continua a depender do provider já registado para criar o contexto.
+- `vq1/a.g(Application,lt.b,Class)` delega em `vq1/a$a.j(...)`. Esta chamada não é, por si só, a chamada de registo `b81/a.l(provider)`; não confundir o bootstrap de media com o registo do provider cloud.
+
+**Sincronização de câmaras — descoberta adicional**
+- `TPIoTClientManager.X3(...)` constrói explicitamente uma lista de tipos SDK: `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA`, `MER_DOORBELL` e `MER_CAMERA`.
+- Cria `DeviceListRefreshOptions` com essa lista e escolhe `e4(...)` ou `d4(...)) segundo o resultado de `c3()`. A análise do método confirma assim o selector de famílias de dispositivo usado pelo caminho de refresh de câmaras.
+- Esta enumeração SDK não é a mesma string REST `MER.IPCAMERA` que devolveu a MC210 no catálogo AccountV2. Não assumir equivalência sem mapear a transformação do DTO e do enum.
+- Os métodos chamadores observados mostram ainda reconciliação entre listas cloud/Thing e o mapa interno: caminhos de `TPIoTClientManager` percorrem `TCDeviceBean` ou `ThingDevice`, consultam o mapa por identificador normalizado, actualizam dispositivos existentes ou constroem `BaseALIoTDevice`, e chamam `T4(device)` para preparar contexto. Isto é consistente com o grafo de runtime anterior, mas a auditoria actual não fecha, sozinha, a resposta HTTP nem todos os campos necessários para a MC210.
+
+**Correcção aplicada e nova execução**
+- Foi corrigido o workflow no commit `f198fc330929fd546daa4f156f142298919a391b`: filtro de implementadores passa a usar `Lb81/a$a;` e o inventário de classes inclui explicitamente essa interface.
+- A alteração desencadeia uma nova run automática. O resultado deve ser validado pelo SHA do commit analisado, pelos implementadores concretos encontrados e pelas assinaturas da interface; não basta a conclusão `success` do job.
+- A nova auditoria deverá também esclarecer se o provider concreto é uma classe normal, classe anónima/lambda, factory de DI ou componente externo. Se continuar sem implementadores, verificar primeiro se a lista de interfaces da classe é recolhida correctamente e se existem implementações por proxy/reflexão/serviço gerado.
+
+**Decisão técnica e estado**
+- A run `51458991957` é válida para os callsites e assinaturas observados, mas inválida para a conclusão sobre o número de implementadores do provider.
+- A presença de `b81/a.l(provider)`, a leitura do bean persistido e a construção dos dois contextos `lt.b` são evidência estática relevante.
+- Ainda não temos o provider concreto nem uma via demonstrada de inicialização do contexto IoT independente. Não fabricar `TCAccountBean`, `TCAccountContext`, provider, `ThingDevice`, `ALCameraDevice`, capacidades ou `WifiCameraParam`.
+- Nenhuma alteração à aplicação MC210 Alert, nenhuma APK nova e nenhum teste no Pixel. O fallback Accessibility 0.11.11 mantém-se intacto e comprovado end-to-end.
+- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na MC210 Alert.
+
+**Retoma na próxima conversa**
+1. Consultar a run automática desencadeada pelo commit acima e confirmar o SHA do checkout.
+2. Inspeccionar artefacto JSON/TXT e validar `Lb81/a$a;` (assinaturas, classes que o implementam, chamadas a `b81/a.l` e origem concreta do provider).
+3. Seguir `TCAccountRepository.b1(LoginV2Result)` até ao bean/contexto, mas não assumir equivalência do JSON AccountV2 independente.
+4. Capturar os corpos DEX de `TPIoTClientManager.d4/e4/f4`, `TPHomeLoadingManager`, repositórios Thing e os DTOs recebidos, para fechar a cadeia cloud → `ThingDevice/TCDeviceBean` → `ALCameraDevice` → `TPCameraDeviceContext` → `WifiCameraParam`.
+5. Só depois desenhar uma PoC isolada e reversível do pedido SD. Não tocar no fallback nem produzir APK antes de existir uma sequência fundamentada.
+
