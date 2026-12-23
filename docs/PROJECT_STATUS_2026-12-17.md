@@ -827,3 +827,37 @@
 - SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+
+
+### 13.45.33 — conclusão da auditoria do transporte de download SD (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-local-transport-audit.yml`.
+- Commit `8c57915999ef50adde404db02f1f3a938f7fe137`; Run `51159237754`; job `157999814338`: completed/success, todos os passos concluídos.
+- Artefacto `mc210-sd-local-transport-audit`, ID `17590141884`; ZIP SHA-256 `1e93970c1598c5d2ed171f0679be365d0a481369bd271a2a9e8a33f17b24e72f`.
+- Relatório `mc210-sd-local-transport-audit.txt`, 64 699 660 bytes; descarregado e inspeccionado em `/mnt/data/mc210_transport_audit/mc210-sd-local-transport-audit.txt`. APKM 2.4.931, análise estática JADX; sem execução do SDK nem teste de ligação/exportação no Pixel.
+
+**Plano de controlo do pedido**
+- O método `Lk41/i0.z0(...)` constrói `GetDownloadParams` e `GetDownloadRequest`, incluindo channel(s), media type, intervalo start/end, event type, configuração áudio e outros parâmetros de stream; envolve o pedido num `StreamControlRequest` e aguarda `GetDownloadResponse`.
+- O pedido de controlo não transporta, por si só, o MP4 final. A resposta prepara/autoriza o fluxo de dados subsequente, que é tratado por uma sessão de download e pelo cliente de stream.
+- O método `Lcb1/t1` coordena a preparação/reutilização do estado de download e a associação ao dispositivo e à sessão; o broker e a sessão por câmara continuam a ser parte essencial do ciclo.
+
+**Plano de dados e selecção da ligação**
+- `rc1/b` é a implementação `VideoStreamConnection`, explicitamente marcada como `StatStreamType.DOWNLOAD_VIDEO`. Não é um socket autónomo que possa ser instanciado apenas com IP/porta.
+- A ligação depende de `TPMediaDevice`, contexto de dispositivo/conta, `WifiCameraParam`, gestor de pré-conexão e estado de autenticação/negociação. O objecto de ligação transporta ainda estado de sessão, nonces, tipo de ligação, IP/porta, parâmetros de stream e estatísticas NAT.
+- A stack de ligação contempla estratégias de conectividade local e remota (P2P/relay e mecanismos de pré-conexão/UPnP, conforme capacidades e estado do dispositivo). A auditoria estática não identifica qual foi o transporte efectivo usado no teste remoto já confirmado pelo utilizador, nem permite assumir que a MC210 use sempre uma modalidade específica.
+- O transporte de dados e a negociação de ligação estão acoplados ao gestor multimédia e aos providers/contextos globais já identificados. Não há uma API de download autónoma que aceite apenas deviceId, timestamps e credenciais AccountV2.
+
+**Conclusão**
+- A auditoria confirma que o download SD é uma operação de duas fases: (1) pedido de controlo `GetDownload` com intervalo/canal/capacidades; (2) sessão de stream `DOWNLOAD_VIDEO` com transporte negociado e recepção dos blocos, seguida de demux TS e composição MP4 pelo motor já documentado.
+- A capacidade de exportação remota da MC210 continua confirmada pelo teste do utilizador. A auditoria apenas demonstra que a stack SDK tem mecanismos de ligação remota; não determina qual foi utilizado no equipamento.
+- O principal bloqueio para integração directa permanece a obtenção suportada de `TPMediaDevice`, `WifiCameraParam`, contexto de conta, autenticação multimédia e estado de pré-conexão. Não se deve tentar reproduzir manualmente o protocolo/socket nem contornar o isolamento da app oficial.
+- Sem APK novo, sem alteração da versão instalada e sem novo teste end-to-end.
+
+**Estado**
+- Run `51159237754`: concluído com sucesso; artefacto inspeccionado.
+- Pedido `GetDownload` e parâmetros temporais/canal/evento: CONFIRMADOS estaticamente.
+- Transporte `DOWNLOAD_VIDEO` e dependência de gestor/contexto/preconexão: CONFIRMADOS estaticamente.
+- Modalidade de transporte efectivamente usada pela MC210 no teste remoto: NÃO IDENTIFICADA.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
+- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
