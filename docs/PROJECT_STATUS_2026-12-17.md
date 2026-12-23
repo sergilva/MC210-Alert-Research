@@ -1676,3 +1676,11 @@
 - Identificar métodos oficiais concretos, campos obrigatórios, inicializadores, dependências e limites de cada transição; distinguir código reutilizável de serviços que exigem estado oficial.
 - Não instanciar nem executar código MERCUSYS via classloader, não usar `CONTEXT_IGNORE_SECURITY`, não ler cache privada, não fabricar bean/contextos.
 - Depois desta auditoria, desenhar PoC isolada em branch separada: carregar sessão obtida pelo login já validado, obter contexto válido da MC210 e efectuar um único pedido SD seleccionado manualmente, sem UI MERCUSYS, sem alterar fallback.
+
+
+### 13.45.56 — follow-up: focused runtime bootstrap audits launched (23-12-2026)
+
+- Após o fecho do grafo SD, foi reactivada a auditoria `.github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml` para reconstruir a sequência de inicialização e população de dispositivos. Commit `79dd06b5b3d47d31e9761cb49c6069160a3b55b3`; run `51453750559`, estado `queued` na última consulta. Ainda sem resultado.
+- Foi também actualizado `.github/workflows/mc210-sd-thing-runtime-auth-wiring-audit.yml` para voltar a extrair, numa só auditoria, o wiring Thing API, AccountContext, provider HTTP/auth, construção de `TCAccountBean`, `CloudEnvironmentInitTask` e `TPIoTClientManager`. Commit `6049914010db96f117b63dffacd9c94743df0ad3`. A API de Actions ainda não apresentou uma run correspondente na última consulta; não presumir que tenha arrancado.
+- Ambas são auditorias estáticas do APKM oficial 2.4.931, sem executar código MERCUSYS nem aceder à conta real.
+- Próximo critério: identificar a sequência mínima suportada de criação do contexto de conta e dispositivo, com separação explícita entre os dados que o nosso login AccountV2 já fornece e os serviços/estado oficial ainda em falta. Não iniciar PoC runtime até essa sequência estar fundamentada em métodos concretos e campos obrigatórios.
