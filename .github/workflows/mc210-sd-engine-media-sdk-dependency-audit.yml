@@ -76,7 +76,7 @@ jobs:
                       # Keep every declared signature, including abstract interface
                       # methods with no CodeItem. The executable-method index below
                       # remains restricted to methods with bytecode.
-                      declared_method_sigs.setdefault(cn,set()).add((m.get_name(),m.get_descriptor()))
+                      declared_method_sigs.setdefault(cn,set()).add((m.get_name(),re.sub(r"\\s+","",m.get_descriptor())))
                       code=m.get_code()
                       if code is None: continue
                       ins=[]; off=0
@@ -84,7 +84,7 @@ jobs:
                           op=x.get_name(); val=x.get_output()
                           ins.append((off,op,val)); off+=x.get_length()
                       body=" ".join(x[2] for x in ins)
-                      rec={"dex":p.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins,"body":body}
+                      rec={"dex":p.name,"class":cn,"name":m.get_name(),"descriptor":re.sub(r"\\s+","",m.get_descriptor()),"instructions":ins,"body":body}
                       methods.append(rec); cm.append(rec)
                   if cm: classes[cn]=cm
           report=["MC210 SD engine versus Media SDK dependency audit",
