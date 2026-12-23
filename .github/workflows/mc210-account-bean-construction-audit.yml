@@ -49,7 +49,7 @@ jobs:
           files=list(Path("output").rglob("*.java"))
           pkg_re=re.compile(r"(?m)^ *package +([A-Za-z0-9_.]+) *;")
           class_re=re.compile(r"(?<![A-Za-z0-9_$])(?:class|interface|enum|record) +([A-Za-z_$][A-Za-z0-9_$]*)")
-          method_re=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\\s+)*(?:<[^>{}]+>\\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \\[\\]]*\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*(?:throws [^{]+)?\\{")
+          method_re=re.compile(r"(?m)^\s*(?:(?:public|protected|private|static|final|synchronized|native|abstract|default|strictfp)\s+)*(?:<[^>{}]+>\s*)?[A-Za-z_$][A-Za-z0-9_.$<>?, \[\]]*\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^;{}]*\)\s*(?:throws [^{]+)?\{")
           targets=("TCAccountBean","LoginV2Result","LoginV2Params","AccountV2","TCAccountRepository","TCAccountContext","SP.")
           needles=("new TCAccountBean","TCAccountBean(","LoginV2Result","LoginV2Params","getLoginV2Result","setToken","setRefreshToken","setCloudUserName","setEmail","setUserId","setPassword","TCAccountRepository")
           out=["MC210 AccountV2 → TCAccountBean construction audit","Static JADX metadata extraction only. No runtime, network or Pixel tests.","Only method signatures and referenced symbol names are emitted; no method bodies."]
@@ -84,8 +84,8 @@ jobs:
                   found=[n for n in needles if n in body]
                   if found:
                       header=" ".join(s[start:brace].split())
-                      calls=sorted(set(re.findall(r"\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(",body)))
-                      news=sorted(set(re.findall(r"new\\s+([A-Za-z0-9_.$]+)",body)))
+                      calls=sorted(set(re.findall(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(",body)))
+                      news=sorted(set(re.findall(r"new\s+([A-Za-z0-9_.$]+)",body)))
                       methods.append((header[:700],found,calls,news))
                       for n in found: hits[n]+=1
               # Also identify constructor declaration and all references at source level
