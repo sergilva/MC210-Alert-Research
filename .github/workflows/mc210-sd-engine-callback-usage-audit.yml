@@ -53,7 +53,7 @@ jobs:
           iface_methods=set()
           for p in interface_files:
               s=p.read_text(errors="replace")
-              for m in re.finditer(r"(?m)^\\s*(?:public\\s+)?(?:default\\s+)?[A-Za-z0-9_.$<>?, \\[\\]]+\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\([^;{}]*\\)\\s*;",s):
+              for m in re.finditer(r"(?m)^\s*(?:public\s+)?(?:default\s+)?[A-Za-z0-9_.$<>?, \[\]]+\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^;{}]*\)\s*;",s):
                   iface_methods.add(m.group(1))
           out.append(f"MediaCallBack interface files: {len(interface_files)}; method names parsed: {len(iface_methods)}")
           for p in interface_files:
@@ -73,7 +73,7 @@ jobs:
                   if "MediaCallBack" not in line: continue
                   context=" ".join(lines[max(0,i-18):min(len(lines),i+45)])
                   names=set()
-                  for m in re.finditer(r"(?:MediaCallBack|[A-Za-z_$][\\w$]*)\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\(",context):
+                  for m in re.finditer(r"@Override\s*//\s*com\.tplink\.libmediaapi\.init\.apicallback\.MediaCallBack\s+(?:public|protected)\s+[^ (]+\s+([A-Za-z_$][\w$]*)\s*\(",context):
                       if m.group(1) in iface_methods: names.add(m.group(1))
                   # Also collect exact interface override references where JADX annotates the implementation.
                   for m in re.finditer(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",context):
@@ -94,7 +94,7 @@ jobs:
               if "/l90/" not in str(p): continue
               s=p.read_text(errors="replace")
               if "MediaCallBack" not in s: continue
-              names=re.findall(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",s)
+              names=re.findall(r"@Override\s*//\s*com\.tplink\.libmediaapi\.init\.apicallback\.MediaCallBack\s+(?:public|protected)\s+[^ (]+\s+([A-Za-z_$][\w$]*)\s*\(",s)
               if names:
                   out.append(str(p)+": "+", ".join(dict.fromkeys(names)))
           out.append("")
