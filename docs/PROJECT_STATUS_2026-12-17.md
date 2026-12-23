@@ -755,3 +755,16 @@
 - A FAQ oficial MERCUSYS 1180 diz explicitamente que, para descarregar eventos gravados no cartão SD, o telemóvel deve estar ligado à mesma rede Wi-Fi da câmara. A FAQ 1397 repete a mesma condição para resolver falhas de download de playback SD.
 - Esta orientação oficial não prova que todos os caminhos técnicos ou versões de SDK imponham a mesma limitação, mas significa que o requisito de exportar SD apenas por dados móveis NÃO pode ser considerado garantido. O teste PoC deverá separar: (a) telemóvel na mesma LAN/Wi-Fi; (b) telemóvel em dados móveis/remoto; e (c) telemóvel bloqueado/Doze. A arquitectura só cumpre o requisito original de conectividade se o cenário remoto também passar, sem abrir a UI.
 - O suporte RTSP/ONVIF publicado para a MC210 é para integração de streaming/terceiros; não deve ser confundido com API de playback histórico ou exportação SD.
+
+
+### 13.45.31 — correcção: exportação remota SD já testada pelo utilizador (23-12-2026)
+
+**Correcção explícita à secção 13.45.30**
+- O utilizador corrigiu a nota anterior: já tinha testado e comunicado numa conversa anterior que a exportação remota das gravações SD da MC210 funciona. Não é necessário que o Pixel esteja ligado à mesma rede Wi-Fi/LAN da câmara.
+- A afirmação anterior de que a exportação por dados móveis/remota estava por provar foi incorrecta e fica revogada.
+- A FAQ MERCUSYS 1180 descreve o procedimento de suporte com telemóvel na mesma Wi-Fi, mas isso não invalida o teste remoto real já efectuado pelo utilizador. A documentação de suporte não deve sobrepor-se à evidência experimental específica do equipamento/conta.
+- Não voltar a apresentar a conectividade remota como incógnita nem impor mesma LAN/Wi-Fi como requisito da arquitectura.
+- Manter a distinção técnica: a capacidade remota da exportação SD oficial está confirmada pelo utilizador; a integração directa do motor SD na MC210 Alert, sem abrir a UI MERCUSYS e em segundo plano/ecrã bloqueado, continua por implementar/investigar.
+- Os dois testes end-to-end automáticos anteriormente confirmados (sequência FCM → gravação SD correspondente → menu oficial Download → MP4 integral em DCIM/Halo) são uma evidência separada e também permanecem válidos.
+- Critérios ainda por fechar para a integração directa: inicialização licenciada do SDK, obtenção suportada do contexto/objectos oficiais, autenticação/runtime multimédia e execução da exportação sem dependência da Activity.
+- Documento corrigido por instrução expressa do utilizador; não alterar nem rebaixar o facto da exportação remota já testada em futuras análises.
