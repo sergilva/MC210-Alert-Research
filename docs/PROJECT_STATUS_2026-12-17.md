@@ -1223,3 +1223,35 @@
 - O objectivo é localizar adapters, pontos de registo e caminhos de criação de callbacks que a pesquisa JNI e a pesquisa restrita anterior não conseguiram explicar.
 - A existência de referências textuais não será tratada como prova de chamada real; os candidatos terão de ser confirmados no grafo DEX e no fluxo de execução.
 - No momento desta actualização, ainda não foi confirmado um run/artefacto associado ao commit; verificar Actions antes de usar resultados.
+
+
+### 13.45.44 — auditorias v2 e descoberta do bootstrap Media SDK (23-12-2026)
+
+**Auditoria LoginV2Result → TCAccountBean v2**
+- Run `51394894618`, job `158798838179`: completed/success.
+- Artefacto `17689237223`, `mc210-loginv2-tcaccountbean-mapping-audit-v2`; SHA-256 `202924fece5bec182442ca371472adbac3c9bc9681abc497ef95f6d523526fdb`.
+- O relatório v2 confirmou 15 chamadas setter dentro de `TCAccountRepository.b1(String,String,LoginV2Result)`: AccountId, Email, Token, UserName, NickName, RegTime, RefreshToken, AvatarUrl, CountryCode, AppServerUrl, AppServerUrlV2, CloudUserName (duas chamadas), Password e AccountStatus.
+- **O mapeamento campo-a-campo continua inconclusivo:** o extractor v2 encontrou as chamadas setter, mas não resolveu os argumentos locais para getters; todos aparecem como `getters=none` e `symbols=none`. Isto não é prova de ausência de dados; é limitação do extractor/JADX. A listagem global de `b1(...)` também contém falsos positivos por colisão com nomes de métodos obfuscados e não deve ser interpretada como call graph.
+- Consequência: não construir manualmente o `TCAccountBean`, nem invocar `b1` isoladamente. Próxima auditoria deve preservar o corpo completo sanitizado de `b1`, resolver atribuições locais e identificar a classe/tipo do receiver nos callsites reais.
+
+**Auditoria MediaCallBack — resultado**
+- Run `51395077100`, job `158799437599`: completed/success.
+- Artefacto `17687798990`, `mc210-media-callback-registration-audit`; SHA-256 `32f0d8f0cc3b9916623af92267a30e4aaa6b40268329e72ed941e6460a764c21`.
+- Foram examinados 56.597 ficheiros Java decompilados; 8 continham referências aos termos pesquisados.
+- A implementação concreta identificada é `l90.d$e$b`, classe interna de `l90.d`, que implementa `com.tplink.libmediaapi.init.apicallback.MediaCallBack`.
+- A classe `com.tplink.libmediaapi.init.TPMediaKit` expõe `initSDK(Application, AppType, boolean, MediaCallBack)`.
+- A classe `vq1.a` contém um campo estático de tipo `l90.d`, referências a `new l90.d` e acesso ao singleton; é um candidato concreto a bootstrap/gestor do media SDK.
+- Isto confirma um ponto de integração Java e a existência de callback object concreto, mas não prova que `vq1.a` seja suficiente para inicializar o SDK sem o restante bootstrap da Application/DI, nem que os callbacks necessários ao percurso SD estejam todos disponíveis sem dependências globais.
+- A auditoria JNI anterior continua válida: não foi encontrada evidência de implementação nativa dos callbacks; a nova pista aponta para a cadeia Java `vq1.a → TPMediaKit.initSDK → l90.d`.
+
+**Nova auditoria de fluxo detalhado**
+- Criado workflow `.github/workflows/mc210-sdk-bootstrap-callback-flow-audit.yml`, commit `1f0fff9501a90af5710bbc53364c931f0000f6d0`.
+- A auditoria extrai corpos de métodos relevantes, com literais e valores sensíveis redigidos, para `vq1/a.java`, `TPMediaKit.java`, `l90/d.java` e `TCAccountRepository.java`; inclui também atribuições locais próximas dos setters de `b1`.
+- Objectivo: reconstruir a sequência exacta de inicialização e o dataflow dos campos sem executar o SDK nem publicar segredos.
+- Run/artefacto ainda por validar no momento desta actualização.
+
+**Decisões**
+1. Seguir o caminho Java `vq1.a → TPMediaKit.initSDK → l90.d` para identificar pré-condições, parâmetros, callbacks e dependências do motor SD.
+2. Não invocar `TPMediaKit.initSDK` nem criar manualmente `l90.d` na MC210 Alert enquanto não se conhecerem as dependências de inicialização e o impacto de uma segunda instância.
+3. Corrigir a auditoria de `b1` para dataflow local e callsites tipados; não usar o resultado actual para sintetizar `TCAccountBean`.
+4. Continuar a isolar o núcleo SD e manter o fallback Accessibility comprovado.
