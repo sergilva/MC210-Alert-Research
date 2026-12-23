@@ -204,10 +204,32 @@ jobs:
                        "unresolved_internal_calls":unresolved[:5000],
                        "truncated_paths":max(0,len(hits)-2000)}
           (out/"mc210-sd-engine-transitive-callgraph.json").write_text(json.dumps(graph_index,indent=2),encoding="utf-8")
-          if visited < 1000:
-              raise SystemExit(f"Transitive traversal validation failed: visited only {visited} methods; inspect descriptor parser/dispatch.")
+          # A smaller graph is expected after restricting virtual/interface
+          # dispatch to the SD contracts. Validate the graph by concrete
+          # implementor coverage and queue exhaustion, not an arbitrary node count.
+          implementor_report={}
+          for iface in sorted(SPECIAL_SD_DISPATCH_OWNERS):
+              impls=[]
+              for cls,meta in class_meta.items():
+                  if cls != iface and is_subtype(cls,iface):
+                      declared=[m for m in methods if m["class"]==cls]
+                      if declared:
+                          impls.append({"class":cls,"method_count":len(declared),
+                                        "matching_methods":[
+                                            {"name":m["name"],"descriptor":m["descriptor"]}
+                                            for m in declared
+                                            if any(m["name"]==im["name"] and m["descriptor"]==im["descriptor"]
+                                                   for im in methods if im["class"]==iface)
+                                        ]})
+              implementor_report[iface]=impls
+          (out/"mc210-sd-interface-implementors.json").write_text(
+              json.dumps(implementor_report,indent=2),encoding="utf-8")
+          if visited == 0:
+              raise SystemExit("Transitive traversal validation failed: no methods visited.")
           if queue:
               raise SystemExit(f"Transitive traversal incomplete: node cap reached ({visited}/{max_nodes}); {len(queue)} methods remain queued.")
+          if not any(implementor_report.values()):
+              raise SystemExit("SD dispatch validation failed: no concrete implementors found for the targeted interfaces.")
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
