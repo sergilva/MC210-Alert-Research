@@ -1559,3 +1559,30 @@
 - Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
 - Exportação remota SD da MC210 continua confirmada pelo utilizador; a questão pendente é integração autónoma do motor SD e respectivo runtime.
 - Esta actualização integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
+
+
+### 13.45.52 — run 51444113342: validação anterior insuficiente; correcção de dispatch e publicação (23-12-2026)
+
+**Execuções e integridade**
+- Run 51444091211 (commit intermédio `05b5ee44559a5aea0ca23eb37a02912fd696b0fa`) e run 51444113342 (commit optimizado `220b4715ee01c3f33d528bcacdd7a3a8fcc516db`) terminaram completed/success.
+- Run 12: job `158968764759`; artefacto `17709972497`; ZIP SHA-256 `88855c9c92225d86c2135acf01701725d7376ab08d2f4f34f0612cff8c80d3dd`. O checksum local coincide com o digest GitHub.
+- O artefacto continha apenas três ficheiros: relatório TXT, índice JSON e grafo transitivo JSON. O relatório de implementadores `mc210-sd-interface-implementors.json` tinha sido gerado, mas o padrão de upload `output/mc210-sd-engine-*` excluía-o. Esta falha impedia a inspecção do resultado essencial.
+
+**Resultado efectivo da run 12**
+- 17 DEX; 819 073 métodos com bytecode; 1 367 métodos SD; 289 callsites SDK/callback; 116 métodos callback no índice.
+- BFS: 502 métodos visitados e 502 enfileirados; profundidade configurada 8; fila esgotada; 55 caminhos para serviços/runtime partilhados; 19 chamadas internas SD não resolvidas.
+- A fila esgotada não significa dispatch completo: as chamadas para `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;` ainda aparecem entre as 19 não resolvidas. O gate `any(implementor_report.values())` era demasiado fraco: bastava encontrar um implementador para uma interface qualquer, não exigia cobertura efectiva de cada interface.
+- Por isso, apesar do job success, **a run 51444113342 não valida a resolução das três interfaces nem deve ser considerada auditoria transitiva funcional completa**. O artefacto continua útil para referências e caminhos estáticos efectivamente observados.
+
+**Correcção aplicada**
+- Workflow corrigido no commit `5d91a0ae3ca638acdb2f00c9cc1e3a4408b6e5bd`; conteúdo SHA `449d8fe83e70653acb040a516566271b15cb246a`.
+- O dispatch SD agora procura a implementação efectiva também na cadeia de superclasses, evitando perder métodos herdados.
+- A validação exige pelo menos uma implementação efectiva para **cada** interface `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`; não basta uma correspondência agregada.
+- O relatório de implementadores e um resumo de validação passam a ser incluídos explicitamente no artefacto. O upload agora inclui `mc210-sd-interface-implementors.json` e `mc210-sd-dispatch-validation.json`.
+- O commit desencadeou uma nova execução automática. Aguardar o run correspondente ao SHA exacto `5d91a0ae3ca638acdb2f00c9cc1e3a4408b6e5bd`; validar os três contratos, métodos herdados, chamadas não resolvidas e esgotamento da fila antes de aceitar o resultado.
+
+**Estado do projecto**
+- Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste no Pixel nesta etapa.
+- Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
+- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
+- Este registo foi acrescentado ao único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
