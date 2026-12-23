@@ -71,7 +71,7 @@ jobs:
             "com.tplink.libmediaapi.init.apicallback.MediaCallBack",
             "pc1.g0","pc1.f0","pc1.j","pc1.j0",
             "nc1.b","oc1.a","cb1.v1","h31.a","h31.b",
-            "t31.b","h80.h","rc1.b","lc1.i0","lc1.t1",
+            "t31.b","h80.h","rc1.b","k41.i0","cb1.t1",
             "wc1.b","zc1.e","t71.a","wn.s","iy0.a"
           ]
           resolved = {}
