@@ -1324,3 +1324,36 @@
 - Corrigido o matcher de ficheiros DEX no workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit `d748b4243c99e0d749cf1fadc1fc23bf1e26b303`: passa a reconhecer explicitamente `classes.dex`, `classes2.dex`, etc.
 - A correcção desencadeou a run `51419554260`, job `158884320861`; última consulta: `in_progress`, ainda no checkout, sem artefacto. Validar primeiro que o relatório indica DEX files > 0 e métodos > 0, e só depois interpretar os callsites.
 - Não alterar a arquitectura nem concluir que o Media SDK pode ser omitido até a auditoria corrigida produzir resultados reais.
+
+
+### 13.45.46 — auditoria DEX corrigida: ausência de chamadas directas no motor SD (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`.
+- Correcção do filtro DEX: commit `d748b4243c99e0d749cf1fadc1fc23bf1e26b303`.
+- Run `51419554260`, job `158884320861`: completed/success; todos os passos concluídos.
+- Artefacto `17699636893`, `mc210-sd-engine-media-sdk-dependency-audit`; ZIP SHA-256 `54c70b874cc1ddf5f9c4cdd0178aa0810653a281078d52c72427213a7c5dde77`.
+- O ZIP foi descarregado e inspeccionado. O relatório confirma **17 DEX e 819 073 métodos com bytecode**. A auditoria é estática; não executou a MERCUSYS nem o SDK.
+
+**Resultados**
+- Foram inspeccionados 1 367 métodos do motor SD nas famílias `Lpc1/`, `Lnc1/`, `Loc1/`, `Lcb1/`, `Lk41/`, `Lrc1/`, `Leb1/`, `Lwc1/`, `Lzc1/`, `Lt71/`, `Lwn/` e `Liy0/`.
+- **Zero** desses métodos contém referências directas, por texto de símbolo DEX, a `TPMediaKit`, `MediaCallBack` ou `l90.d`.
+- Foram encontrados 289 métodos/callsites relacionados com Media SDK/bootstrap/callback no conjunto da aplicação: 116 na implementação concreta `l90.d$e$b`, 110 no wrapper `TPMediaKit$1`, 15 em `l90.d` e os restantes nos gestores/tarefas de bootstrap e classes auxiliares.
+- A implementação `l90.d$e$b` consulta o contexto oficial da câmara através de `TPIoTClientManager.T1(deviceId)` em vários callbacks (por exemplo, estado UPnP, capacidades WebRTC e parâmetros de ligação). A classe é uma ponte ampla entre o Media SDK e o runtime global da aplicação, não apenas um callback de exportação.
+- O método `TPMediaKit.initSDK(Application, AppType, boolean, MediaCallBack)` cria o wrapper `TPMediaKit$1`, configura o provider de ambiente/server URL e chama inicializadores internos. O seu papel no bootstrap permanece confirmado pela auditoria anterior.
+
+**Interpretação rigorosa**
+- A ausência de referências directas no motor SD é um sinal favorável: não há fundamento para incluir automaticamente `TPMediaKit`/os 116 callbacks no núcleo mínimo de exportação.
+- **Não prova independência do runtime global.** O motor pode chegar indirectamente a estado partilhado, DI, contextos de câmara, serviços IoT, configuração de rede, autenticação ou registos globais; chamadas virtuais/reflexão também limitam a análise.
+- Não inicializar `TPMediaKit` na MC210 Alert nesta fase; não tentar carregar código da MERCUSYS por classloader entre pacotes, já recusado pelo Android no Pixel; não fabricar `TCAccountBean`, `ALCameraDevice`, `TPCameraDeviceContext`, `CameraComponent` ou flags.
+- A primeira execução `51417385809` permanece inválida e não deve ser citada como evidência; a execução válida é `51419554260`.
+
+**Próxima investigação — grafo transitivo do motor SD**
+1. Construir grafo DEX de chamadas a partir das classes/métodos SD e seguir os alvos internos até às dependências partilhadas, com profundidade limitada e caminhos explícitos.
+2. Marcar especificamente acessos a `TPIoTClientManager`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraComponent`, `WifiCameraParam`, `TCAccountContext`, providers cloud/IoT, `TPMediaKit` e `l90.d$e$b`.
+3. Distinguir chamadas estáticas/directas, virtuais/interface, getters de estado global e callbacks. O grafo estático será uma lista de candidatos, não prova de execução.
+4. A partir do grafo, identificar o menor conjunto de contratos/runtime que o motor SD exige; só então desenhar uma PoC independente para um clip escolhido manualmente.
+5. Manter a exportação Accessibility 0.11.11 intacta como fallback end-to-end comprovado. Não há alteração ao código funcional, APK nova ou teste no Pixel nesta etapa.
+
+**Documento único de retoma**
+- Esta secção foi acrescentada ao presente `docs/PROJECT_STATUS_2026-12-17.md`; não criar ficheiro autónomo de progresso.
