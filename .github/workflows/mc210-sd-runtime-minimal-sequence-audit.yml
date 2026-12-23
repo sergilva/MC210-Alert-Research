@@ -1,4 +1,4 @@
-name: MC210 SD minimal runtime sequence audit
+name: MC210 SD minimal runtime sequence audit # rerun after complete SD callgraph closure
 on:
   push:
     branches:
