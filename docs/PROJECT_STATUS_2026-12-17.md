@@ -768,3 +768,62 @@
 - Os dois testes end-to-end automáticos anteriormente confirmados (sequência FCM → gravação SD correspondente → menu oficial Download → MP4 integral em DCIM/Halo) são uma evidência separada e também permanecem válidos.
 - Critérios ainda por fechar para a integração directa: inicialização licenciada do SDK, obtenção suportada do contexto/objectos oficiais, autenticação/runtime multimédia e execução da exportação sem dependência da Activity.
 - Documento corrigido por instrução expressa do utilizador; não alterar nem rebaixar o facto da exportação remota já testada em futuras análises.
+
+
+### 13.45.32 — auditoria integral do inicializador multimédia MERCUSYS e mapeamento MediaDevice (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-media-sdk-initializer-audit.yml`.
+- Commit `27a9941edbc3af015d94f489b3d7402396afa792`; Run `51314458624`; job `158521718013`: completed/success, todos os passos concluídos.
+- Artefacto `mc210-sd-media-sdk-initializer-audit`, ID `17655486675`; ZIP SHA-256 `94bcd029b7074d17170ef9cf768c2d3c6c27e2d99d6afe584710260d32cbde3d`.
+- Relatório `mc210-sd-media-sdk-initializer-audit.txt`, 974 509 bytes; descarregado e inspeccionado em `/mnt/data/mc210_sdk_init_audit/mc210-sd-media-sdk-initializer-audit.txt`. APKM 2.4.931, todos os splits, JADX. Análise estática; sem execução do SDK, pedidos cloud/SD ou teste no Pixel.
+
+**Cadeia de arranque da tarefa de inicialização**
+- A classe `l90.d` é o `TapoAppContext` da distribuição, derivada de `AppContext`.
+- No método `l90.d.l(Application, TCAccountContext)`, a app regista uma sequência de tarefas no scheduler interno `gc.f`; entre elas estão as tarefas privadas `l90.d$e`, `l90.d$c`, `l90.d$g`, `l90.d$f` e `l90.d$d`.
+- A tarefa `l90.d$e` declara como dependência explícita `AppContext.SPInitTask`. No seu `run()`, configura um helper global e chama `TPMediaKit.initSDK(Application, AppType.MERCUSYS, boolean, l90.d$e$b)`.
+- A tarefa `l90.d$f` é a tarefa de restauro da lista de dispositivos em cache; declara dependências `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask`, e resolve `TPIoTClientManager` a partir do contentor cloud para restaurar a lista.
+- A inicialização do SDK multimédia e o restauro/população do inventário de câmaras são tarefas distintas no grafo. Não se deve assumir que a chamada a `initSDK`, isoladamente, carrega a MC210 ou prepara o contexto de conta/transporte. O SDK instala primeiro a infraestrutura global; a lista de dispositivos tem de ser povoada pelo fluxo oficial correspondente.
+- A classe `l90.d` é construída e registada pelo gestor `vq1.a`; este integra-a no ciclo de vida do `AppContext`. Não é um componente Android independente que uma app externa possa simplesmente declarar no Manifest.
+
+**Contrato concreto de MediaCallBack**
+- Foi extraída a implementação completa `l90.d$e$b`, que implementa `MediaCallBack`. A interface inclui callbacks para tokens cloud/JWT, AccessKey/Secret, chaves AES, credenciais e identidade, URL de servidor/edge/STUN/CIPC/MQTT, informação de stream, parâmetros LAT, credenciais P2P, capacidades por dispositivo, estado local/remoto, parâmetros de áudio, cache, estatísticas, refresh/reset de ligação e operações síncronas/assíncronas.
+- O callback não é um simples adaptador para `Application` e token. Delega em vários gestores e repositórios da app e, para capacidades de câmara, consulta `TPIoTClientManager.T1(deviceId)` para obter `TPCameraDeviceContext` e `ALCameraDevice`.
+- Exemplos confirmados no callback: `getWebrtcCapability`, `isH265MultiSliceSupport`, `isSupportBypassDtls` e `isSupportLdc` consultam o contexto/dispositivo; `mqttGetUrl` resolve `CommonCameraRepository` através do contexto cloud; `getMediaDeviceLAT`/informação LAT e métodos de autenticação delegam nos gestores oficiais.
+- Algumas respostas são constantes/flags de configuração, outras dependem de identidade, credenciais ou contexto cloud. Não implementar stubs genéricos nem devolver valores fictícios: podem permitir que a inicialização aparente sucesso, mas quebrar autenticação, negociação de stream ou segurança.
+
+**Mapeamento completo de BaseALIoTDevice → MediaDevice**
+- O método `h80.h.g(BaseALIoTDevice)` constrói o `MediaDevice` a partir do dispositivo já registado no inventário oficial.
+- Campos comuns copiados: deviceId, deviceType, indicador local, estado remoto online, estado do hub principal, IP local, MAC, credenciais de partilha, disponibilidade P2P, modelo, papel/partilha, parent device, appServerUrl e suporte IoT cloud.
+- Para `ALCameraDevice`, acrescenta channelId quando aplicável e consulta `CameraComponent` para derivar capacidades: vídeo/componente VIDEO, Playback V6, pré-relay, pré-ligação relay, DualShot, câmara de baixo consumo, URL Thing IoT e suporte de stream secundário.
+- O método não cria nem descobre estes valores: lê-os do `BaseALIoTDevice`/ `ALCameraDevice` já completo. Logo, a lista AccountV2 que já validámos (id/modelo/alias/tipo/região) não é suficiente para construir legitimamente um `MediaDevice` equivalente.
+- Isto fecha a lacuna do formato de saída `ALCameraDevice → MediaDevice`, mas não resolve a origem suportada de todos os campos nem a criação do `TCAccountContext`, `TPCameraDeviceContext`, autenticação multimédia e pré-conexão. A cache privada da MERCUSYS continua inacessível a uma app separada e não deve ser contornada.
+
+**Auditoria complementar do menu Download**
+- Workflow `.github/workflows/mc210-full-download-menu-audit.yml`; Run `51314413958`; job `158521571317`: completed/success.
+- Artefacto `mc210-full-download-menu-audit`, ID `17654797956`; ZIP SHA-256 `60ef769870e1c5423e5a14578182141ebd038f8e83612017dcc77582b472ace3`.
+- Inclui os recursos XML relevantes, índice de métodos, referências/callgraph e classes de callbacks de download. O callsite de menu encaminha a selecção do `SnapshotBean` para o callback da Activity/fragment; o gate `J1(SnapshotBean)` decide se a opção Download é elegível. Não foi descoberta uma API pública autónoma de download fora do motor SD já mapeado. O artefacto reforça que a UI é apenas a entrada para o mesmo fluxo de exportação, não um motor alternativo.
+
+**Conclusão técnica actualizada**
+- Está agora confirmado o arranque oficial do `TPMediaKit` com `AppType.MERCUSYS`, a tarefa que o invoca, o callback concreto, a separação entre inicialização do SDK e população do inventário, e os campos transferidos para `MediaDevice`.
+- A integração directa não é bloqueada por falta de conhecimento sobre a API de inicialização; é bloqueada pela ausência de um contrato de integração redistribuível/documentado e pela dependência de objectos/runtime oficiais que a nossa app ainda não consegue obter através de uma interface suportada.
+- Não copiar classes/binários do APKM, não criar callback incompleto, não fabricar `ALCameraDevice`/ `MediaDevice` e não ler o sandbox privado da MERCUSYS.
+- O teste remoto de exportação SD da câmara já confirmado pelo utilizador permanece válido; esta auditoria não altera essa conclusão.
+- Não foi gerado APK, não houve chamada ao motor SD e não há prova nova de exportação directa em segundo plano.
+
+**Próximo passo**
+1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
+2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.
+3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
+4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
+
+**Estado**
+- Run `51314458624`: concluído com sucesso; artefacto inspeccionado.
+- Run `51314413958`: concluído com sucesso; artefacto inspeccionado.
+- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
+- Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.
+- Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
+- Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.
+- SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
+- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
