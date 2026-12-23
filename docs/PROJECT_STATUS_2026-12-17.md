@@ -1536,3 +1536,26 @@
 - Fallback Accessibility 0.11.11 mantém-se intacto e comprovado end-to-end.
 - A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor na MC210 Alert.
 - Esta actualização integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`; não criar relatórios paralelos.
+
+
+### 13.45.51 — falha da run 51442680118 e validação por implementadores (23-12-2026)
+
+**Identificação da execução**
+- Run `51442680118`, workflow SD engine vs Media SDK, job `158963844215`, commit `818808d83f46f809b55970d7b759f357912b1025`: completed/failure.
+- Checkout e verificação SHA-256/extracção do APKM concluídos; falhou exclusivamente o passo de análise DEX. Upload foi ignorado.
+- Mensagem final exacta: `Transitive traversal validation failed: visited only 502 methods; inspect descriptor parser/dispatch.`
+- Não houve erro do APKM, instalação de dependências ou leitura DEX. O controlo de qualidade `visited >= 1000` era inadequado depois de restringir o despacho virtual/interface às três interfaces SD; 502 métodos não demonstram por si só falha do parser, nem validam completude.
+- A run `51442714097` terminou success, mas pertence ao workflow distinto `MC210 full recording Download menu audit`; não é a segunda execução da auditoria SD e não valida a BFS.
+
+**Correcção aplicada**
+- Commit `05b5ee44559a5aea0ca23eb37a02912fd696b0fa`: substituído o limiar arbitrário por relatório de implementadores concretos das interfaces `Lpc1/j0;`, `Lpc1/w;` e `Lnc1/a;`; mantém gate para fila BFS não vazia e exige pelo menos um implementador encontrado.
+- O relatório adicional `mc210-sd-interface-implementors.json` lista classes concretas e métodos que correspondem às assinaturas declaradas nas interfaces.
+- Na revisão imediata foi detectado que a primeira versão do relatório pesquisava todos os métodos repetidamente (complexidade excessiva). Corrigido no commit `220b4715ee01c3f33d528bcacdd7a3a8fcc516db`, indexando métodos por classe e assinaturas da interface antes de procurar implementadores.
+- A run `51444091211`, run number 11, foi desencadeada pelo commit intermédio `05b5ee4...`; pode executar a versão anterior à optimização. Não aceitar como resultado final sem inspeccionar logs/artefacto. A versão optimizada está no commit `220b4715...`; aguardar confirmação de uma run que tenha esse exacto SHA.
+- Não baixar simplesmente o limiar de 1 000 nem tratar uma execução com menos métodos como completa. Validar implementadores encontrados por interface, métodos correspondentes, profundidade dos caminhos, chamadas SD não resolvidas e esgotamento da fila.
+
+**Estado**
+- Nenhuma alteração à aplicação, APK nova ou teste no Pixel.
+- Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
+- Exportação remota SD da MC210 continua confirmada pelo utilizador; a questão pendente é integração autónoma do motor SD e respectivo runtime.
+- Esta actualização integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
