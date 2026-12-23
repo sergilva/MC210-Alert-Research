@@ -59,7 +59,7 @@ jobs:
               s=p.read_text(errors="replace")
               if "implements com.tplink.libmediaapi.init.apicallback.MediaCallBack" not in s: continue
               impl_files.append(p)
-              for m in re.finditer(r"@Override\\s*//\\s*com\\.tplink\\.libmediaapi\\.init\\.apicallback\\.MediaCallBack\\s+(?:public|protected)\\s+[^ (]+\\s+([A-Za-z_$][\\w$]*)\\s*\\(",s):
+              for m in re.finditer(r"@Override\s*//\s*com\.tplink\.libmediaapi\.init\.apicallback\.MediaCallBack\s+(?:public|protected)\s+[^ (]+\s+([A-Za-z_$][\w$]*)\s*\(",s):
                   callback_methods.add(m.group(1))
           out=["MC210 native media callback / JNI linkage audit","Static binary metadata and string analysis only; no native code execution.","No native code or proprietary source bodies are included."]
           out.append(f"Callback implementation source files: {len(impl_files)}; override names parsed: {len(callback_methods)}")
@@ -71,7 +71,7 @@ jobs:
               out.append("LIBRARY: "+str(so))
               try:
                   dyn=subprocess.run(["readelf","-d",str(so)],capture_output=True,text=True,timeout=20).stdout
-                  needed=re.findall(r"Shared library: \\[([^]]+)\\]",dyn)
+                  needed=re.findall(r"Shared library: \[([^]]+)\]",dyn)
                   out.append("DT_NEEDED: "+", ".join(needed[:80]))
                   syms=subprocess.run(["readelf","-Ws",str(so)],capture_output=True,text=True,timeout=30).stdout
                   jni=sorted(set(re.findall(r"Java_[A-Za-z0-9_]+",syms)))
