@@ -599,7 +599,6 @@
 - Fallback Accessibility 0.11.11: preservado; dois testes reais bem-sucedidos anteriormente confirmados pelo utilizador.
 - Este ficheiro continua a ser o único documento-mestre de retoma.
 
-
 ### 13.45.27 — auditoria do ciclo de vida do gestor de streams lançada (22-12-2026)
 
 - A secção 13.45.26 corrigiu a conclusão anterior: foi encontrado o implementador concreto `cb1.v1.a` de `h31.a`, que é instalado por `cb1.v1.a() → h31.b.a(provider)`.
@@ -1197,7 +1196,6 @@
 - O relatório confirma que `TCAccountRepository.b1(String,String,LoginV2Result)` é o método oficial que constrói/actualiza o `TCAccountBean` a partir do resultado de login.
 - **Limitação importante:** a saída do extractor v1 agrega vários getters numa única associação ao campo `AccountId`. Não fornece um mapeamento fiável setter→argumento e não deve ser usada para sintetizar um bean, nem para afirmar que os campos obrigatórios estão reproduzidos.
 - A auditoria v1 não altera a conclusão arquitectural: o conversor oficial existe, mas a sua chamada isolada não prova que o contexto `TCAccountContext`, provider de conta, ambiente cloud e dependências do SDK estejam inicializados.
-
 **Correcção do extractor**
 - Workflow `.github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml` revisto no commit `432a652735a840066ff6b031a7d0822cb1aa76f3`.
 - A versão v2 regista cada invocação `setX(...)` separadamente, extrai os getters apenas do argumento dessa chamada, enumera accessors/campos de `TCAccountBean` e procura callsites globais de `b1(...)`.
@@ -1797,8 +1795,7 @@
 ### 13.45.60 — execução da auditoria corrigida do provider (23-12-2026)
 - A correcção do descritor DEX foi commitada no workflow em `f198fc330929fd546daa4f156f142298919a391b`.
 - A alteração desencadeou a run automática `51466672476`, workflow run #2, workflow “MC210 account provider and camera cloud-sync audit”.
-- Estado inicial confirmado pela API GitHub: `queued`; ainda sem job executado, artefacto ou resultado. Não usar como evidência até terminar.
-- O ficheiro-mestre foi actualizado no commit `462fb10c7374c23492d47ca4ddfad502b9ce801e`; esta adenda regista a identificação da nova run para retoma exacta.
+- Estado inicial confirmado pela API GitHub: `queued`; ainda sem job executado, artefacto ou resultado. Não usar como evidência até terminar.- O ficheiro-mestre foi actualizado no commit `462fb10c7374c23492d47ca4ddfad502b9ce801e`; esta adenda regista a identificação da nova run para retoma exacta.
 
 
 ### 13.45.61 — run 51466672476: provider concreto MERCUSYS identificado (23-12-2026)
@@ -1867,3 +1864,10 @@
 4. Seguir o fluxo oficial `LoginV2Result → TCAccountRepository.b1 → persistência SP → TCAccountBean → TCAccountContext` e comparar estruturalmente com a resposta AccountV2 já validada.
 5. Seguir `TPIoTClientManager.d4/e4/f4` até ao DTO de resposta e à construção de `BaseALIoTDevice/ALCameraDevice/TPCameraDeviceContext`; determinar a fonte cloud/Thing necessária para a MC210.
 6. Só depois desenhar uma PoC isolada e reversível do pedido SD. Não alterar fallback nem produzir APK antes de haver sequência fundamentada.
+
+
+### 13.45.62 — run de wiring do provider lançada (23-12-2026)
+- Após corrigir o descritor de AppContext no workflow `.github/workflows/mc210-provider-lifecycle-wiring-audit.yml`, a API GitHub confirmou a run automática `51468611519`, workflow run #2.
+- Commit analisado: `37f157151390d1f0444f837b5acec959ba681978`.
+- Estado inicial: `queued`; ainda sem job, artefacto ou resultado. Esta é a run correcta para retomar a auditoria do ciclo de vida do provider.
+- Ficheiro-mestre actualizado no commit `6ad43425a2ff4e534ad7b39dc4e83bc59f2680d1`; conteúdo blob `3d50911fe614975ad83f2aac1f016ba26ab9e5be`.
