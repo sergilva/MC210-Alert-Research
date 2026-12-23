@@ -274,7 +274,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void diagnoseCloudVideoDns() {
+    private void diagnoseMercusysRuntime() {\n        setBusy(true, "A verificar a assinatura oficial e a possibilidade de carregar classes MERCUSYS sem executar o SDK…");\n        network.execute(() -> {\n            String output = MercusysRuntimeProbe.inspect(getApplicationContext());\n            runOnUiThread(() -> setBusy(false, output));\n        });\n    }\n\n    private void diagnoseCloudVideoDns() {
         setBusy(true, "A testar a resolução DNS do Android para os hosts CloudVideo e um host MERCUSYS de controlo…");
         network.execute(() -> {
             try {
