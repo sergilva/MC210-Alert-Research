@@ -1,0 +1,126 @@
+name: MC210 SD engine versus Media SDK dependency audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official MERCUSYS APKM
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.endswith(".apk")):
+                  Path("work",f"split-{i}.apk").write_bytes(z.read(n))
+          PY
+      - name: Inspect DEX callsites, callback overrides and SD engine dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from pathlib import Path
+          from androguard.core.dex import DEX
+          import re, json
+          out=Path("output")
+          SD_PREFIXES=("Lpc1/","Lnc1/","Loc1/","Lcb1/","Lk41/","Lrc1/","Leb1/","Lwc1/","Lzc1/","Lt71/","Lwn/","Liy0/")
+          SDK_TERMS=("TPMediaKit","MediaCallBack","l90/d;","l90/d$")
+          CALLBACK_CLASS="l90/d$e$b"
+          def safe(s):
+              s=str(s)
+              s=re.sub(r'"(?:\\.|[^"\\])*"','"<string>"',s)
+              s=re.sub(r"'(?:\\.|[^'\\])*'","'<string>'",s)
+              s=re.sub(r'(?i)\\b[0-9a-f]{24,}\\b','<hex>',s)
+              s=re.sub(r'\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b','<ip>',s)
+              return s[:500]
+          dex_files=[]
+          for apk in sorted(Path("work").glob("*.apk")):
+              with __import__("zipfile").ZipFile(apk) as z:
+                  for name in z.namelist():
+                      if re.fullmatch(r"classes(?:[0-9]+)?\\.dex",Path(name).name):
+                          p=out/(apk.stem+"-"+Path(name).name)
+                          p.write_bytes(z.read(name)); dex_files.append(p)
+          methods=[]
+          classes={}
+          for p in dex_files:
+              d=DEX(p.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  cm=[]
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          op=x.get_name(); val=x.get_output()
+                          ins.append((off,op,val)); off+=x.get_length()
+                      body=" ".join(x[2] for x in ins)
+                      rec={"dex":p.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins,"body":body}
+                      methods.append(rec); cm.append(rec)
+                  if cm: classes[cn]=cm
+          report=["MC210 SD engine versus Media SDK dependency audit",
+                  "Static DEX inspection only. No application or SDK code executed.",
+                  "String constants are redacted; instruction references and descriptors are retained.",
+                  f"DEX files inspected: {len(dex_files)}; methods with bytecode: {len(methods)}"]
+          # All callsites that mention the Media SDK/bootstrap/callback types.
+          report.append("\\n===== ALL MEDIA SDK / CALLBACK CALLSITES =====")
+          sdk_hits=[]
+          for m in methods:
+              hits=[t for t in SDK_TERMS if t in m["body"] or t in m["class"]]
+              if hits:
+                  sdk_hits.append(m)
+                  report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]} HITS={hits}')
+                  report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
+          # Full bodies of the SD engine classes, including constructors and callback methods.
+          report.append("\\n===== SD ENGINE CLASS/METHOD BODIES =====")
+          sd_count=0
+          for m in methods:
+              if m["class"].startswith(SD_PREFIXES):
+                  sd_count+=1
+                  report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                  report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
+          # Callback implementation and methods which instantiate or pass it.
+          report.append("\\n===== MEDIA CALLBACK IMPLEMENTATION =====")
+          cb_count=0
+          for m in methods:
+              if CALLBACK_CLASS in m["class"] or "MediaCallBack" in m["body"]:
+                  cb_count+=1
+                  report.append(f'\\n### {m["dex"]} {m["class"]}->{m["name"]}{m["descriptor"]}')
+                  report.extend(f'  {o:04x} {op:<22} {safe(v)}' for o,op,v in m["instructions"])
+          # Summarise whether SD engine bytecode contains any direct SDK symbols.
+          sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
+          sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
+          report.append("\\n===== COUNTS / LIMITATIONS =====")
+          report.append(f"SDK/callback callsite methods: {len(sdk_hits)}")
+          report.append(f"SD engine methods inspected: {len(sd_methods)}")
+          report.append(f"SD engine methods with direct SDK/callback symbol text: {len(sd_sdk)}")
+          report.append(f"Callback implementation methods inspected: {cb_count}")
+          report.append("A zero direct-reference count does not exclude indirect dependencies through DI, shared utilities, reflection, native code, callbacks, or runtime globals. This report does not prove that the SDK can be omitted.")
+          (out/"mc210-sd-engine-media-sdk-dependency-audit.txt").write_text("\\n".join(report)+"\\n",encoding="utf-8")
+          (out/"mc210-sd-engine-media-sdk-dependency-index.json").write_text(json.dumps({
+              "dex_files":len(dex_files),"methods":len(methods),"sdk_callsites":[{k:v for k,v in m.items() if k not in ("instructions","body")} for m in sdk_hits],
+              "sd_methods":len(sd_methods),"sd_direct_sdk_methods":[{k:v for k,v in m.items() if k not in ("instructions","body")} for m in sd_sdk],
+              "callback_methods":[{k:v for k,v in m.items() if k not in ("instructions","body")} for m in methods if CALLBACK_CLASS in m["class"]]
+          },indent=2),encoding="utf-8")
+          print("\\n".join(report[:80]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-engine-media-sdk-dependency-audit
+          path: output/mc210-sd-engine-media-sdk-dependency-*
+          if-no-files-found: error
+          retention-days: 30
