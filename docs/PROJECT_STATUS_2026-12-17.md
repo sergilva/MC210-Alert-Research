@@ -885,3 +885,47 @@
 **Acção seguinte**
 - Actualizar o pedido técnico para separar três hipóteses: (A) SDK doméstico MERCUSYS/Tapo com suporte MC210; (B) SDK multimédia TP-Link distribuível, cuja API é semelhante a TPMediaKit mas com contrato/documentação externa; (C) SDK comercial TUMS/Device Capability Open SDK. Perguntar qual, se algum, suporta a MC210.
 - Manter o projecto sem alteração de código até receber resposta ou documentação oficial verificável.
+
+
+### 13.45.35 — decisão sobre reutilização/cópia de código MERCUSYS e proibição de contactos externos (23-12-2026)
+
+**Decisão expressa do utilizador**
+- O utilizador reafirmou que não vamos contactar ninguém: não enviar emails, pedidos de SDK, pedidos de esclarecimento ou solicitações de apoio à TP-Link, MERCUSYS, suporte, developers ou terceiros.
+- Fica revogada, para efeitos de próximos passos, qualquer recomendação anterior de contactar dev-support@tp-link.com.cn ou outra equipa. Não voltar a propor contacto externo.
+- O utilizador autorizou considerar a cópia de código da MERCUSYS para a MC210 Alert se isso melhorar a robustez. Esta autorização do utilizador permite investigar tecnicamente essa via, mas não equivale a autorização do titular dos direitos de autor nem resolve, por si só, a licença de redistribuição.
+
+**Decisão técnica provisória**
+- Não excluir à partida reutilização de componentes oficiais. Comparar três vias:
+  1. **Reutilização de binários oficiais**: avaliar se há bibliotecas separáveis e se a sua licença/contrato permite redistribuição e carregamento numa app independente. Não assumir que classes DEX internas do APKM constituem um SDK.
+  2. **Transplante mínimo de código**: só considerar depois de mapear a dependência transitiva, inicialização, DI, callbacks, recursos, serviços, JNI e ciclo de vida. Não copiar indiscriminadamente o APK nem um grande conjunto de classes obfuscadas; isso pode produzir uma integração frágil, difícil de actualizar e dependente de estado privado.
+  3. **Implementação independente por interoperabilidade**: usar os contratos, formatos e comportamentos necessários identificados na auditoria para implementar adaptadores e componentes próprios, mantendo a separação entre autenticação, inventário, sessão SD, transporte, demux e publicação MP4.
+- A melhor solução poderá ser híbrida: reutilizar apenas bibliotecas oficiais efectivamente autónomas e legalmente utilizáveis, e reimplementar as camadas de orquestração/contexto que estão acopladas à aplicação original.
+- Não fabricar TCAccountContext, TPCameraDeviceContext, ALCameraDevice, TPMediaDevice, WifiCameraParam, credenciais de media ou providers globais. A integração só será considerada robusta quando estes objectos e serviços tiverem origem verificável e coerente.
+- O caminho 0.11.11 (UI/Acessibilidade) mantém-se como fallback testado; não o remover até a integração independente passar os mesmos testes end-to-end.
+
+**Repositório e protecção do código**
+- O repositório sergilva/MC210-Alert-Research foi confirmado como **público** através da API GitHub.
+- Por isso, não publicar no repositório código-fonte decompilado, classes proprietárias transplantadas, bibliotecas extraídas sem licença confirmada, chaves, credenciais ou artefactos proprietários adicionais.
+- As auditorias no repositório público devem limitar-se a relatórios de nomes de classes, relações, assinaturas/contratos estritamente necessários e resultados técnicos; não devem incluir corpos de código decompilado.
+- Qualquer protótipo com código proprietário, caso venha a ser tecnicamente e juridicamente admissível, terá de ficar isolado num ambiente privado/local e não ser enviado para o repositório público. Não assumir que a ausência de publicação torna automaticamente lícita qualquer cópia.
+
+**Enquadramento jurídico a respeitar**
+- A Directiva 2009/24/CE, artigos 5.º e 6.º, distingue a observação/estudo do programa e a descompilação estritamente indispensável à interoperabilidade de um programa independente. O artigo 6.º condiciona a excepção a utilizador legítimo, informação não prontamente disponível e limitação às partes necessárias; o n.º 2 restringe a utilização e divulgação da informação obtida.
+- Isto não constitui autorização geral para copiar ou redistribuir o código da MERCUSYS. A aplicação concreta depende dos factos, da licença e da legislação nacional aplicável; não emitir uma conclusão jurídica definitiva.
+- Fonte primária consultada: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A32009L0024 (artigos 5.º e 6.º).
+- A jurisprudência do TJUE no processo C-13/20 sublinha que a descompilação e a reprodução do código são actos abrangidos pelos direitos exclusivos, e que as excepções têm âmbito limitado. Fonte: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=celex%3A62020CJ0013.
+
+**Auditoria iniciada**
+- Novo workflow: .github/workflows/mc210-sd-code-reuse-closure-audit.yml.
+- Commit de criação: 371731e22587626ce3495702995c8dd76a222469.
+- Commit de correcção do parser: d2e7e4322978824f701d42ab1512dcbef68a980f.
+- Run corrigido: 51346536846, estado queued no momento do registo; o run anterior 51346459995 usou a primeira versão do parser e não deve ser tomado como resultado final.
+- Objectivo: calcular uma aproximação da dependência transitiva dos candidatos TPMediaKit, MediaCallBack, inicializador MERCUSYS, factory/gestor SD, sessão de download, demux e providers de media. O relatório conterá nomes de classes e caminhos, não corpos de código.
+- Limitações: análise estática de fontes JADX; não prova dependências de runtime e pode não capturar reflexão, JNI, recursos, DI, serviços ou chamadas dinâmicas. Os resultados terão de ser revistos antes de qualquer decisão de transplante.
+
+**Estado**
+- Não haverá contacto externo.
+- Reutilização/cópia de código oficial: autorizada pelo utilizador como hipótese de trabalho, mas sujeita a avaliação técnica e aos limites de direitos/licença.
+- Repositório público: não colocar nele código proprietário decompilado/transplantado.
+- Integração directa SD: ainda não implementada nem testada.
+- Fallback 0.11.11: preservar.
