@@ -127,15 +127,24 @@ jobs:
           def is_subtype(cls,base):
               if cls not in subtype_cache: subtype_cache[cls]=ancestors_and_interfaces(cls)
               return base in subtype_cache[cls]
+          # Resolve concrete dispatch only for the three SD-engine interfaces
+          # whose implementations determine the selected export engine/broker.
+          # Fan-out over every Java/Kotlin interface in the APK creates a
+          # combinatorial graph (collections, Rx, coroutines, framework adapters).
+          # For other calls retain the exact declared owner target as a static
+          # candidate; this is deliberately conservative, not full JVM dispatch.
+          SPECIAL_SD_DISPATCH_OWNERS={"Lpc1/j0;","Lpc1/w;","Lnc1/a;"}
           def dispatch_targets(owner,name,descriptor,opcode):
               direct=method_by_sig.get((owner,name,descriptor),[])
               if opcode in ("invoke-static","invoke-direct","invoke-super"):
                   return direct
-              candidates=[]
-              for cls in class_meta:
-                  if cls==owner or is_subtype(cls,owner):
-                      candidates.extend(method_by_sig.get((cls,name,descriptor),[]))
-              return candidates
+              if owner in SPECIAL_SD_DISPATCH_OWNERS:
+                  candidates=[]
+                  for cls in class_meta:
+                      if cls==owner or is_subtype(cls,owner):
+                          candidates.extend(method_by_sig.get((cls,name,descriptor),[]))
+                  return candidates
+              return direct
           targets=("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
                    "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;",
                    "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;",
@@ -177,7 +186,7 @@ jobs:
                       hits.append(next_path)
                   if depth<max_depth:
                       target_indices=dispatch_targets(owner,callee,descriptor,op)
-                      if not target_indices and (owner.startswith(SD_PREFIXES) or op=="invoke-interface"):
+                      if not target_indices and owner.startswith(SD_PREFIXES):
                           unresolved.append({"from":edge["from"],"to":edge["to"],"opcode":op})
                       for target_idx in target_indices:
                           if target_idx not in seen:
@@ -197,6 +206,8 @@ jobs:
           (out/"mc210-sd-engine-transitive-callgraph.json").write_text(json.dumps(graph_index,indent=2),encoding="utf-8")
           if visited < 1000:
               raise SystemExit(f"Transitive traversal validation failed: visited only {visited} methods; inspect descriptor parser/dispatch.")
+          if queue:
+              raise SystemExit(f"Transitive traversal incomplete: node cap reached ({visited}/{max_nodes}); {len(queue)} methods remain queued.")
           sd_methods=[m for m in methods if m["class"].startswith(SD_PREFIXES)]
           sd_sdk=[m for m in sd_methods if any(t in m["body"] for t in SDK_TERMS)]
           report.append("\\n===== COUNTS / LIMITATIONS =====")
