@@ -1322,5 +1322,5 @@
 - A inspecção do artefacto revelou que o relatório continha `DEX files inspected: 0` e `methods with bytecode: 0`. A extracção dos APK splits ocorreu, mas o filtro de nomes dos ficheiros DEX estava mal escapado e não seleccionou nenhum `classes.dex`.
 - **Resultado científico: inconclusivo.** Os zeros de callsites, métodos SD e callbacks são consequência de não ter sido analisado qualquer DEX. Não constituem evidência de ausência de dependência.
 - Corrigido o matcher de ficheiros DEX no workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit `d748b4243c99e0d749cf1fadc1fc23bf1e26b303`: passa a reconhecer explicitamente `classes.dex`, `classes2.dex`, etc.
-- Aguardar a nova execução desencadeada pela correcção; validar primeiro que o relatório indica DEX files > 0 e métodos > 0, e só depois interpretar os callsites.
+- A correcção desencadeou a run `51419554260`, job `158884320861`; última consulta: `in_progress`, ainda no checkout, sem artefacto. Validar primeiro que o relatório indica DEX files > 0 e métodos > 0, e só depois interpretar os callsites.
 - Não alterar a arquitectura nem concluir que o Media SDK pode ser omitido até a auditoria corrigida produzir resultados reais.
