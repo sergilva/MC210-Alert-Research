@@ -661,3 +661,62 @@
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriores confirmados pelo utilizador.
 
 - Estado da auditoria seguinte (22-12-2026 23:24 UTC): Run `51197164064`, job `158130739290`, estado `queued`; ainda sem checkout, análise ou artefacto. Aguardar e inspeccionar antes de retirar conclusões.
+
+
+### 13.45.29 — resultado da auditoria da entrada pública TPMediaKit e população de MediaDevice (23-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-public-media-sdk-entry-audit.yml`.
+- Commit `f0bdd2cad1aede6cf4f17585497edeeef6515111`; Run `51197164064`; job `158130739290`: completed/success, todos os passos concluídos.
+- Artefacto `mc210-sd-public-media-sdk-entry-audit`, ID `17607600270`, ZIP SHA-256 `befad5d2f02f2c540a4922a51bb513b882e76cebbcbad8e4d9c44e9a27c245e2`.
+- Relatório `mc210-sd-public-media-sdk-entry-audit.txt`, 538 296 bytes. Descarregado e inspeccionado em `/mnt/data/mc210_public_sdk_audit/mc210-sd-public-media-sdk-entry-audit.txt`. Análise estática JADX dos splits APKM; sem execução do SDK, pedidos à câmara/cloud ou teste no Pixel.
+
+**Descoberta principal — chamada real a TPMediaKit**
+- A pesquisa global de referências encontrou um callsite de `TPMediaKit.initSDK(Application, AppType, boolean, MediaCallBack)` no código decompilado, em `l90.d`, método de uma tarefa de inicialização interna.
+- O callsite passa explicitamente `AppType.MERCUSYS`, obtém a instância `Application` do contexto global e fornece uma implementação concreta `l90.d$e$b` de `MediaCallBack`.
+- Portanto, a API pública `TPMediaKit.initSDK` não está apenas declarada: há código da própria distribuição MERCUSYS que a invoca com o tipo MERCUSYS.
+- Isto corrige a conclusão da secção 13.45.28, que dizia não ter sido encontrado callsite no código decompilado. O callsite existe e foi localizado nesta auditoria.
+- O método `TPMediaKit.initSDK` configura opções de media, regista o callback através de `t31.b.a(Application, callback)`, configura o server URL, executa inicialização interna e, no fim, chama `cb1.v1.a()`, instalando o provider `h31.a` em `h31.b`.
+- A classe `t31.b` mantém referências estáticas à Application e ao callback `t31.a`, e inicializa componentes globais do SDK multimédia.
+- A auditoria identificou a implementação de callback associada ao callsite, mas não extraiu ainda de forma integral e validada o grafo de registo da tarefa `l90.d` no arranque da app nem o contrato externo completo de todos os métodos do callback.
+
+**Contrato de inicialização — dimensão real**
+- `TPMediaKit` é uma classe Java pública e `initSDK` é um método estático público no binário analisado. A API recebe Application, enum AppType, um booleano de configuração e uma implementação de `MediaCallBack`.
+- `MediaCallBack` é uma interface extensa, não um callback mínimo. O contrato inclui serviços cloud síncronos/assíncronos, tokens, chaves, identidade, credenciais de media/P2P, parâmetros de stream, capacidades por dispositivo, endpoints, configuração de áudio, localização de cache e estatísticas, entre outros.
+- O callback MERCUSYS é implementado pela aplicação e delega várias respostas em gestores/contextos oficiais. Isto indica que a integração pressupõe um conjunto amplo de serviços de aplicação; não basta chamar `initSDK` com um callback vazio nem passar o token AccountV2 isoladamente.
+- A extracção dirigida não recuperou o ficheiro fonte da enum `AppType` nem a documentação de distribuição/licenciamento. O valor `MERCUSYS` está confirmado no callsite, mas não se deve inferir que a enum/API seja uma oferta pública licenciada para terceiros.
+
+**População de MediaDevice e ligação ao gestor**
+- O callsite de sincronização em `TPIoTClientManager` percorre os dispositivos internos já carregados, selecciona objectos `ALCameraDevice` que satisfazem as condições do fluxo e converte-os através de `w1(ALCameraDevice)` em `MediaDevice`.
+- Em seguida chama `MediaDeviceAPI.refreshDeviceList(lista, callback)`; existe também um caminho de recuperação que constrói a lista e chama `MediaDeviceAPI.loadDeviceIntoSDK(lista)`.
+- `MediaDeviceAPI.realRefreshDeviceList` exige que o provider global `h31.b` já esteja instalado; se não estiver, devolve `false`. Com provider instalado, converte `MediaDevice` em `TPMediaDevice`, resolve `MediaDeviceListRepository` do contentor cloud e actualiza o gestor multimédia.
+- A conversão copia campos fornecidos pelo `MediaDevice`; não cria a identidade cloud, os dados completos de câmara, a autenticação nem a sessão de transporte.
+- O fluxo de sincronização demonstra que a camada multimédia é povoada a partir do inventário interno `ALCameraDevice` da aplicação. Não demonstra que o nosso catálogo AccountV2, por si só, consiga construir um `ALCameraDevice` equivalente para a MC210.
+
+**Manifest e ciclo de vida**
+- O relatório encontrou o provider AndroidX Startup no Manifest, mas não uma declaração de componente Android independente que constitua, por si só, uma API de integração para terceiros.
+- O callsite `l90.d` está associado a inicialização interna; falta confirmar a cadeia completa de dependências/ordenação que garante que Application, ambiente, callback, inventário de câmaras e contexto de conta estão prontos antes do SDK de media.
+- Não se deve concluir que a mera invocação isolada de `TPMediaKit.initSDK` seja suficiente numa aplicação externa.
+
+**Conclusão revista**
+- A hipótese de uma entrada de inicialização multimédia formal ficou substancialmente reforçada: o APK contém uma classe/método público e o próprio código MERCUSYS chama-o com `AppType.MERCUSYS`.
+- O SDK instala o provider global e dispõe de API de carregamento de `MediaDevice`; a aplicação MERCUSYS alimenta-a com objectos derivados do seu inventário `ALCameraDevice`.
+- Porém, “public” na visibilidade Java não significa SDK público/redistribuível nem autorização para incorporar os binários. A interface de callback é extensa e acoplada a serviços oficiais; o nosso login AccountV2 validado não equivale a todo esse contrato.
+- A lacuna técnica mais importante passa a ser reconstruir, sem copiar código proprietário nem aceder ao sandbox da MERCUSYS, a origem suportada do inventário/contexto e verificar se a TP-Link disponibiliza o SDK multimédia a integradores com licença e documentação.
+- Não foi gerado APK, não houve execução do motor SD e não há prova nova de exportação directa em segundo plano.
+
+**Próxima acção**
+1. Fazer auditoria estreita ao inicializador `l90.d`: classe hospedeira, registo/ordenação da tarefa, dependências e implementação integral do callback MERCUSYS, omitindo valores sensíveis.
+2. Extrair o contrato `AppType` e os campos de `MediaDevice` produzidos por `w1(ALCameraDevice)`, comparando-os com o que as APIs oficiais de terceiros realmente fornecem; não inventar campos.
+3. Procurar documentação/SDK oficial de integradores e, em paralelo, preparar pedido formal à TP-Link/MERCUSYS para SDK Android redistribuível com suporte de Playback SD/Download em background para MC210.
+4. Só avançar para PoC de integração se a disponibilidade/licença do SDK e a origem suportada dos objectos necessários forem confirmadas. Manter Accessibility 0.11.11 como contingência testada.
+
+**Estado**
+- Run 51197164064: concluído com sucesso e artefacto inspeccionado.
+- Callsite `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)`: CONFIRMADO no código decompilado.
+- Provider `h31.a`: instalação no fim de `initSDK` confirmada.
+- Alimentação do gestor por `MediaDeviceAPI`: callsites oficiais confirmados; origem MC210 fora da app oficial ainda não provada.
+- SDK distribuível/licença de terceiros: NÃO CONFIRMADO.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
+- Fallback 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+- Próximo build APK: não autorizado nem necessário nesta fase.
