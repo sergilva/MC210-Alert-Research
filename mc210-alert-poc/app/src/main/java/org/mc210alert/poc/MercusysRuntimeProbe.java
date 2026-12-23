@@ -32,8 +32,9 @@ final class MercusysRuntimeProbe {
         StringBuilder out = new StringBuilder();
         out.append("DIAGNÓSTICO DO RUNTIME MERCUSYS\n\n");
         try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(
-                    PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES);
+            int packageFlags = Build.VERSION.SDK_INT >= 28
+                    ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+            PackageInfo info = context.getPackageManager().getPackageInfo(PACKAGE, packageFlags);
             out.append("Pacote instalado: confirmado\n");
             out.append("Versão instalada: ").append(info.versionName).append('\n');
             if (!EXPECTED_VERSION.equals(info.versionName)) {
