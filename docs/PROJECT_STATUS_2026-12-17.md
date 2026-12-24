@@ -3424,3 +3424,14 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Inspeccionar métodos exactos de aquisição diária e listagem de detecções, identificando o endpoint/repository de rede, parâmetros temporais e CameraComponent.
 - Verificar se há chamada independente da UI ou se o único caller é ViewModel/Fragment.
 - Sem alterações à APK, sem execução de código MERCUSYS, sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+
+### Suplemento 13.46.04-A — scanner de construtores e callsites preparado
+- Corrigido no workflow o descritor de `TPCameraDeviceContext` para o package real `com.tplink.libtapocameranetwork.TPCameraDeviceContext`.
+- Acrescentados índices DEX de:
+  - todos os callsites dos construtores `PlaybackMainViewModel(TPCameraDeviceContext)` e `PlayBackRepository(TPCameraDeviceContext)`;
+  - todas as chamadas a métodos de `PlayBackRepository`, com caller, método, descritor e opcode.
+- Commit `8ad683d755eb27949f2188715c960f2d10ae4bce`; workflow blob SHA `0a4785c6b594a94cfc5dc1d15b877484adc15538`.
+- Branch confirmado nesse commit. A API Actions ainda não apresentava a nova run no último poll; não presumir execução.
+- A próxima run deverá fechar se os ViewModels/repos são criados exclusivamente por UI factories/Fragments ou se existe callsite alternativo reutilizável em background.
+- Inspecção adicional do inventário anterior: os principais produtores/transformadores de `SnapshotPlaybackItem` são `PlayBackBaseRepository.C2`, `o2`, `P2`, e o ViewModel `PlayBackControlViewModel.b7`. O método `C2` constrói `DetectionList`/wrapper `iz0/q`; precisa de rastreio até à resposta de rede para identificar a chamada concreta que devolve os clips.
