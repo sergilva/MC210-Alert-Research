@@ -2403,3 +2403,27 @@
 - Não interpretar a ausência de fontes `gc/` no artefacto anterior como ausência dessas classes na APKM: a primeira auditoria só copiava os 761 ficheiros seleccionados por tokens e não extraía o pacote do scheduler.
 - Nenhuma app/APK foi alterada ou executada; sem teste Pixel, pedido cloud ou exportação. Fallback Accessibility 0.11.11 intacto.
 - Próxima acção: consultar run/job/steps; quando concluir, descarregar o artefacto, verificar SHA-256 e inspeccionar as fontes `gc/` e o grafo de tarefas. Se o scheduler estiver numa dependência externa não incluída no APKM, registar isso como limitação e seguir o comportamento através dos callsites/callbacks, sem assumir uma ordem.
+
+### 13.45.79 — validação do artefacto ampliado e correcção do selector de scheduler (24-12-2026)
+
+**Artefacto da segunda execução**
+- Run `51602579002`, job `159494725551`: `completed/success`.
+- Artefacto `17774078660`, 4 439 173 bytes; SHA-256 `329518d564104139f96328992647a0e82cf374e82a466571568ba74728b2cd47`, conferido localmente.
+- ZIP extraído em `/mnt/data/mc210_media_refresh_temporal2/`.
+- O JSON confirma 55 880 fontes Java, 835 fontes seleccionadas, 290 ocorrências de referências a métodos/nomes pesquisados, 2 callsites MediaDevice e 12 ocorrências de inicialização.
+- A tentativa de incluir scheduler continuou incompleta por erro no selector: os caminhos relativos são prefixados por `base/sources/`, logo `rel.startswith("gc/")` não seleccionava `base/sources/gc/...`. A ausência de fontes `gc` no ZIP desta execução não demonstra ausência das classes no APKM.
+- Correcção: selector agora testa `"/gc/" in rel`, preservando o caminho completo. Commit `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.
+- Nova run automática `51608802047`, job `159515594026`; na última consulta encontrava-se `in_progress`, ainda no checkout. Sem artefacto disponível. Aguardar conclusão e validar o novo ZIP antes de interpretar o scheduler.
+
+**Descoberta adicional: callback de reload**
+- Na fonte integral `TPMediaKit.java`, o adaptador interno que implementa `t31.a` encaminha `reloadDeviceFromMemoryToSDK()` para o `MediaCallBack` passado a `TPMediaKit.initSDK`. Se callback ausente, devolve `false`.
+- Na fonte integral `l90/d.java`, o callback MERCUSYS implementa esse método como `TPIoTClientManager.l4()`.
+- A pesquisa global desta execução encontrou apenas o override em `l90/d.java` e o forwarding no adaptador `TPMediaKit.java`; não encontrou um chamador Java adicional que permita identificar o gatilho.
+- `l4()` percorre o mapa IoT já existente, converte câmaras em `MediaDevice` e chama `MediaDeviceAPI.loadDeviceIntoSDK`. Não inicia sincronização cloud nem cria a lista de dispositivos. Portanto, este callback é uma via de recarga cache/memória, não a solução para materializar a MC210 quando o mapa está vazio.
+- A invocação do callback pode ser solicitada pela camada Media SDK/native bridge; a fonte Java analisada não permite afirmar quando ou em que condições o faz. Não assumir que ocorre automaticamente no arranque.
+- O caminho de arranque MERCUSYS chama `super.l`, que cria `gc.f` via `gc.f.h()`, regista tarefas base, e depois o contexto `l90.d` regista `e,c,g,f,C0725d`, chamando `m()` e `b()`. Sem fonte do scheduler `gc.f/gc.c`, ainda não se pode inferir ordem, concorrência, retries ou semântica de espera destas chamadas.
+
+**Limites**
+- Nenhuma app/APK executada ou alterada; nenhuma chamada cloud nem exportação; sem teste Pixel nesta etapa.
+- Fallback Accessibility 0.11.11 intacto.
+- Próximo passo: analisar fontes `base/sources/gc/` do artefacto da run `51608802047`; se não existirem, identificar o módulo/split que fornece as classes ou obter a sua implementação por DEX. Depois fechar as regras do scheduler e relacioná-las com a ordem `TPMediaKit.initSDK` ↔ `RestoreCachedDeviceListTask`.
