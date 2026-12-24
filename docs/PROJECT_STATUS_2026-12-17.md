@@ -3030,3 +3030,43 @@
 - Commit da expansão: `120e4a5379a209ec4755c02aef7cc0f1bf54b478`; blob SHA do workflow `f6f804036a7e1a251cd6188aa64654e3594195a6`.
 - O trigger do workflow é a alteração do próprio ficheiro ou do APKM, pelo que a actualização documental não dispara uma repetição.
 - Próximo passo: consultar a run gerada por este commit; em sucesso, verificar artefacto/checksum e inspeccionar os métodos adicionados, bem como todos os writes de `PlayBackControlViewModel.v5`. Se o dump integral de `TPIoTClientManager` for demasiado volumoso, restringir a extracção aos métodos `P1`, resolução por ID e estado de rede/localidade.
+
+
+## Adenda 13.45.97 — gate de elegibilidade fechado e pesquisa global de WifiCameraParam pendente (24-12-2026)
+
+### Run 51667101739 — Download Gate and Context Audit (expansão)
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51667101739`, job `159710133340`: `completed/success`.
+- Commit analisado: `120e4a5379a209ec4755c02aef7cc0f1bf54b478`.
+- Artefacto `17801900354`, `mc210-download-gate-context-audit`, 178 515 bytes.
+- SHA-256 GitHub e verificado localmente: `dcce28aac6167d140b61c092f342e7c639ce432b625b5c38a4dbf9342ce0a081`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_gate_context2/`.
+- 17 DEX; 21 classes-alvo, todas encontradas; 13 callsites de `h.M(String)`. Dump inclui `r81.g`, `utils.b`, `CameraComponent`, `ALCameraDevice`, `TPIoTClientManager`, os ViewModels e o motor SD.
+- Auditoria estática; sem execução de código MERCUSYS, pedidos cloud, alteração APK ou teste Pixel.
+
+### Semântica exacta do gate `h.M(deviceId)`
+- `M` é uma conjunção de três condições, com short-circuit:
+  1. `r81.g.g(deviceId)`;
+  2. `r81.g.o(deviceId)`;
+  3. `h.S(deviceId)`.
+- `r81.g.g`: resolve o dispositivo pelo `TPIoTClientManager.P1(deviceId)`, normaliza o dispositivo pai quando é subdispositivo/canal, e exige `getTDPDevice() != null`. Não compara SSID/BSSID/IP nem exige explicitamente que o TDP seja descoberto na rede actual; exige que o objecto BaseALIoTDevice tenha o registo TDP associado.
+- `r81.g.o`: resolve o dispositivo e exige que seja `ALCameraDevice` com `isEncryptTypeV4() == true`.
+- `h.S`: exige `utils.b.a() == true`, resolve o dispositivo por `TPIoTClientManager.P1`, e exige `h.R(device) == true`.
+- `h.R`: exige `ALCameraDevice`, `CameraComponent != null` e `CameraComponent.isSupportRemoteRecordDownload() == true`.
+- `utils.b.a()` é um gate/feature rollout de conta para a estratégia de download remoto:
+  - consulta preferência persistida associada ao contexto global cloud; se existir registo anterior de dispositivo com suporte a download remoto, chama `TPIoTClientManager.Q4(true)` e fixa o resultado como true;
+  - caso contrário, obtém `TCAccountRepository.H0().getCloudUserName()`, consulta uma flag persistida por username e guarda o resultado em cache estático.
+  - Os logs internos descrevem esta decisão como elegibilidade/gray rollout para optimização de estratégia de transporte, não como teste de Wi-Fi.
+- Portanto, `h.M` não é um teste explícito de mesma rede. É: dispositivo no mapa IoT com TDP associado + cifragem V4 + rollout/flag de conta + capacidade de download remoto declarada pelo CameraComponent.
+- A mensagem UI `play_back_clip_not_local_hint` não descreve com precisão isolada todas estas condições; não deve ser interpretada como prova de que a exportação remota da MC210 exige mesma Wi-Fi. O teste remoto confirmado pelo utilizador continua válido.
+- A capacidade `isSupportRemoteRecordDownload` é efectivamente consultada pelo gate; não é apenas um método auxiliar sem ligação ao menu.
+- Distinção: `h.P(device)` é outro predicado, que verifica tipo ALCameraDevice, exclui Hub/NVR/channel e consulta `isSupportRecordDownload()`; não é o gate `h.M`.
+
+### Proveniência de `WifiCameraParam` — resultado parcial
+- Na classe `PlayBackControlViewModel`, campo `v5` é inicializado a null no construtor. O dump integral da classe mostra vários getters/leitores e **nenhuma escrita posterior dentro da própria classe**.
+- `PlayBackClipViewModel.x2(SnapshotBean)` lê `PlayBackControlViewModel.v5` e passa-o a `Liy0/a.Y(WifiCameraParam)`; a leitura, por si, não cria os parâmetros.
+- O caminho alternativo `PlaybackClipPlayViewModel.z2(SnapshotBean)` constrói um `WifiCameraParam` próprio quando o campo auxiliar do SnapshotBean existe: deviceId, MAC e enum SDK `TAPO_CAMERA`; define `isDualShotCamera` e associa-o directamente à tarefa. Isto é um caminho distinto e não prova que o enum TAPO_CAMERA seja o tipo correcto para MC210 no caminho principal.
+- O artefacto actual só contém classes seleccionadas, não todos os métodos que possam referenciar o campo `PlayBackControlViewModel.v5` a partir de outras classes. Assim, a ausência de escrita dentro da classe não é ainda prova de que o campo nunca seja preenchido externamente/reflection.
+- Próxima auditoria acrescenta scan de todos os métodos de todos os 17 DEX para qualquer leitura/escrita do field exacto `PlayBackControlViewModel.v5:WifiCameraParam`, guardando método/caller e corpo completo. O objectivo é provar se há setter/callsite externo ou se o campo permanece null neste percurso.
+- Commit da expansão global: `4341fe8f140c79305274b3d2313c6b4b68ee9387`; content SHA do workflow `6cf5a4fd8c1479e92556349dbe4acaf1c2596509`. Run automática a consultar.
+- Nenhuma app/APK foi alterada ou executada; fallback Accessibility 0.11.11 intacto.
