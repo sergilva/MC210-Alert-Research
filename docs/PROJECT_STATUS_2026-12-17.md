@@ -3492,3 +3492,30 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit `5606f2bd8d14337720839e7240be2240bdd1fe6a`; workflow content SHA `d34ec56a4b77b1b454c6d95f2be5c3716693dc27`.
 - Branch confirmado no commit. Última consulta ainda não mostrava nova run Actions; não assumir execução. Poll antes de interpretar resultados.
 - Objectivo: ligar o request concreto de `getVodUserId` e `searchSnapshotInternal` ao método API, DTO, parâmetros de data/paginação e resposta `DetectionList`; determinar o mínimo de chamadas de repositório headless.
+
+
+
+## Adenda 13.46.05 — primeira identificação da API de pesquisa de Playback (24-12-2026)
+
+### Run 51672826463 — snapshot query callsites
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51672826463`, job `159729146076`: `completed/success`.
+- Commit analisado `5606f2bd8d14337720839e7240be2240bdd1fe6a`.
+- Artefacto `17802713979`, 471 551 bytes; SHA-256 `794da285158b6616fe9f7e79c77fdfc602e2c5d1d1700f5a3d272d6a1656baab`, verificado localmente.
+- ZIP extraído em `/mnt/data/mc210_run516728/`; inventário inclui 1 462 callsites de PlayBackBaseRepository e 1 771 callsites para a classe `hz0/wh` (contagens brutas, não representam requests únicos).
+- Foram identificadas as seguintes chamadas directas do repositório à API obtida por `CameraBaseRepository.R()`:
+  - `PlayBackBaseRepository.J4(CameraComponent,int,long,long,Liz0/l)` → `hz0/wh.P7(CameraComponent,int,long,long,int,int,String)`. A chamada transmite a CameraComponent, índice/tipo, intervalo temporal, dois parâmetros de paginação e uma String devolvida por `libtapoiotnetwork.utils.h.b()`.
+  - `H4(int,String,Liz0/l)` → `hz0/wh.N7(int,String,int,int)`.
+  - `N4(TimeZone,Liz0/l)` → `hz0/wh.va(long,long,int,int)`.
+  - `W5(CameraComponent,Liz0/m,int)` prepara intervalos por data e chama `e6(...)`; esta última cria a lambda `cz0/t1`, que encaminha para `W0` e `c5`.
+  - `h6(CameraComponent,ty0/a,Liz0/m,boolean)` cria lambda `cz0/p1`.
+- `J2()` chama `hz0/wh.Ua()`; `M3()` chama `hz0/wh.Ia()`. Ainda não se atribuiu com segurança semântica a estas duas chamadas (poderão integrar preparação/identificação de utilizador, mas isso não foi provado).
+- O caminho de calendário respeita `CameraComponent.isSupportUtcDst()` e timezone guardada no repositório. Para câmaras com suporte UTC/DST, usa um intervalo de página; noutros ramos, pode dividir a consulta em dois dias quando a hora local atravessa uma fronteira.
+- Não se deve ainda chamar a `P7` endpoint final de snapshot sem inspeccionar a implementação de `hz0/wh`, a annotation/route e o DTO. O nome da classe/API é ofuscado; os nomes de método não são semânticos.
+- O método `P3(CameraComponent)` tem string de log `getUserID` e fluxo separado; requer inspeção integral antes de concluir se obtém VOD user ID ou outro dado.
+
+### Próxima auditoria lançada
+- Acrescentadas fontes `hz0/wh`, lambdas `cz0/p1`, `cz0/t1`, `cz0/f2`, `cz0/l1`, `cz0/m1`, `cz0/v1`, DTOs `DetectionList` e `SnapshotPlaybackItem`, e `CameraBaseRepository`.
+- Commit `d492465020a91df5c4676bbf69b63d146893a8f6`; workflow content SHA `113d9ec4d105c2d0112be2b2725fb2b2416c2363`.
+- Objectivo: mapear rota/API, request DTO, significado dos parâmetros e resposta; resolver `getUserID`/VOD user ID; distinguir a pesquisa de snapshots da consulta diária de playback.
+- Nenhuma alteração APK/runtime; Accessibility 0.11.11 intacta.
