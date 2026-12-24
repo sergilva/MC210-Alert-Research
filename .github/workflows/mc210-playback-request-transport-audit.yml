@@ -219,20 +219,25 @@ jobs:
                   if any(x in out for x in needles) or "TPHomeLoadingManager" in out or "TPIoTClientManager$j0" in out or "Lru/h;" in out or "Lru/a;" in out:
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
-          from androguard.core.bytecodes.apk import APK
+          from androguard.core.apk import APK
           apk=APK("base.apk")
-          manifest={
-            "package":apk.get_package(),
-            "permissions":apk.get_permissions(),
-            "activities":[],
-            "services":[],
-            "receivers":[],
-            "providers":[]
-          }
-          for kind, getter in (("activities",apk.get_activities),("services",apk.get_services),("receivers",apk.get_receivers),("providers",apk.get_providers)):
-            for name in getter():
-              manifest[kind].append({"name":name,"exported":apk.get_element("application",kind[:-1] if kind!="activities" else "activity")})
-          (Path("audit")/"android-manifest-components.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+          manifest={"package":apk.get_package(),"permissions":apk.get_permissions(),"components":[]}
+          axml=apk.get_android_manifest_xml()
+          android_ns="{http://schemas.android.com/apk/res/android}"
+          for el in axml.iter():
+            tag=el.tag.split("}")[-1]
+            if tag not in ("activity","activity-alias","service","receiver","provider"): continue
+            comp={"type":tag,"name":el.get(android_ns+"name"),"exported":el.get(android_ns+"exported"),"intent_filters":[]}
+            for filt in el.findall("intent-filter"):
+              f={"actions":[],"categories":[],"data":[]}
+              for child in filt:
+                ct=child.tag.split("}")[-1]
+                if ct=="action": f["actions"].append(child.get(android_ns+"name"))
+                elif ct=="category": f["categories"].append(child.get(android_ns+"name"))
+                elif ct=="data": f["data"].append(dict(child.attrib))
+              comp["intent_filters"].append(f)
+            manifest["components"].append(comp)
+          (out/"android-manifest-components.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
           lines=[]
           for dexname,c,methods in classes:
             owner=c.get_name()
