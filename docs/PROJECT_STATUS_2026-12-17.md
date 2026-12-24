@@ -4126,3 +4126,37 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Novos alvos: callsites de `e4`, `Z1`, `T4`, `L3`, `w1`, `F4`, construtor do TPIoTClientManager e entrada `TCDeviceRepository.T); métodos de reconciliação T4/L3/w1/F4 adicionados ao dump.
 - A API de Actions ainda não devolveu a nova execução no primeiro polling. Não considerar a auditoria iniciada/concluída até identificar o run ID; verificar novamente na próxima etapa.
 - Run automática localizada: `51686212668`, run number 15, commit `eeb56d950869b8eb0e2ce518bc8dd33fe896a0f2`; estado `queued` no último polling. Próxima etapa: aguardar, descarregar artefacto, validar SHA e analisar callers e métodos de materialização.
+
+
+## Adenda 13.46.21 — Run 51686212668: callers do refresh e reconciliação de câmaras (24-12-2026)
+
+### Execução e integridade
+- Run `51686212668`, run number 15, job `159773310347`: completed/success; todos os passos concluídos.
+- Commit auditado: `eeb56d950869b8eb0e2ce518bc8dd33fe896a0f2`.
+- Artefacto `17809556394`, `mc210-playback-request-transport-audit`; SHA-256 ZIP verificado localmente: `bfb3d3ccde7f7b4f3dc154277f53e84c96e09d697f8e9c45b41b6a38f1b11dab`.
+- Conteúdo: 17 DEX, 164 classes seleccionadas, 962 callsites; dump de métodos 2 301 916 bytes. Análise estática; sem execução no Pixel, pedidos cloud ou alteração da APK.
+
+### 1. Chamadores directos de e4 — refresh cloud completo
+- O grafo ampliado identificou os chamadores directos de `TPIoTClientManager.e4(account, connectivityStatus, options)`: `HomeMainViewModel$n.e(Long)`, `HomeRoomDeviceViewModel.R2()`, e ViewModels de CameraHub, Relay, Homebase migration/mirror-screen e DeviceShare; também os métodos internos `TPIoTClientManager.X3(...)` e `c4(...)`.
+- Os ViewModels externos confirmam que vários caminhos de UI podem iniciar refresh, mas não constituem prova de execução headless.
+- `X3(...)` cria explicitamente `DeviceListRefreshOptions` com os tipos `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA`, `MER_DOORBELL` e `MER_CAMERA`; consoante `c3()`, chama `e4(...)` ou `d4(...)`. A inclusão explícita de `MER_CAMERA` no selector genérico é uma descoberta importante: o refresh oficial foi concebido para abranger câmaras MERCUSYS.
+- `c4(...)` é semelhante, mas limita o selector a `TAPO_HUB`; não é o caminho da MC210.
+- `e4(...)` chama `L1()` (Thing cloud), consulta conectividade Wi-Fi e preparação BLE, e no ramo não simplificado inclui `G1(account)`; callbacks posteriores reconciliam a lista.
+
+### 2. Reconciliação cloud → ALCameraDevice
+- `TPIoTClientManager.L3(TCDeviceBean)` verifica `isCameraObject()` e instancia `ALCameraDevice(TCDeviceBean)` quando verdadeiro; os restantes tipos seguem outros modelos.
+- O método de reconciliação `S2(...)` percorre resultados cloud, chama `L3` para os `TCDeviceBean` que não correspondem a entradas existentes e insere os objectos resultantes no mapa interno por deviceIdMD5; associa também ThingDevice/TCDeviceBean a entradas correspondentes. A análise anterior já identificara a associação do contexto via `T4`.
+- `F4()` percorre esse mapa, transforma ALCameraDevice em MediaDevice através de `w1()` e só então verifica `CameraComponent.isSupportRemoteRecordDownload()` para activar/carregar capacidade de download remoto.
+- Esta sequência demonstra que existe um pipeline oficial coerente para materializar câmaras MERCUSYS, mas não prova que a resposta efectiva da conta contenha a MC210 nem que todos os seus dados/capacidades estejam presentes no refresh específico.
+
+### 3. Limitação actual — gatilho de entrada ainda não fechado
+- `X3()` e `c4()` aparecem como chamadas internas de `e4()` nos fluxos auditados, mas o inventário actual não forneceu os respectivos chamadores de topo. O método `x2(account, connectivityStatus)` executa preparação e encadeia `Z1(account)`; `Z1` chama `M1()`, mas a origem de `x2` continua por identificar.
+- `E0()` e `F0()` são wrappers sintéticos que chamam `L1()` e `M1()`; não demonstram por si só agendamento no arranque.
+- O construtor de `TPIoTClientManager` inicializa mapas e LiveData vazios. A existência do singleton/manager não equivale a refresh cloud nem a mapa de dispositivos povoado.
+- Próxima auditoria deve localizar os callers de `x2`, `X3`, `c4`, `E3`, `l4`, `TPIoTClientManager` e do método de reconciliação, incluindo serviços, lifecycle observers, inicializadores e tarefas de arranque; seguir também a proveniência de `uw0/a`, `ConnectivityStatus` e `DeviceListRefreshOptions`.
+
+### 4. Próximo passo técnico
+- Expandir o selector para callers de `x2/X3/c4`, lifecycle/startup, provider DI e classes de tarefas/serviços; incluir os corpos completos dos callbacks de `e4` e a cadeia de `TCDeviceRepository.T/U` até à reconciliação.
+- Procurar um gatilho oficial que possa ser invocado de um serviço próprio depois de inicializar correctamente o contexto de conta, sem lançar Activities nem carregar a Application MERCUSYS por classloader.
+- Manter o motor SD sem execução PoC até termos a sequência mínima, os campos obrigatórios e o caminho de contexto/Media SDK demonstrados.
+- Não houve alteração à app/APK nem ao fallback Accessibility 0.11.11.
