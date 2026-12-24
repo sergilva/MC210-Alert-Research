@@ -3378,3 +3378,15 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Localizar quem constrói PlaybackMainViewModel e atribui `e`, o método API que devolve DetectionList/SnapshotPlaybackItem, os seus parâmetros obrigatórios e dependências de `TPCameraDeviceContext`/CommonCameraRepository.
 - Determinar se o repository de Playback pode ser chamado em background com o contexto IoT já disponível, sem instanciar fragmentos/ViewModels nem abrir Home/Preview.
 - Nenhuma alteração APK/runtime; fallback Accessibility 0.11.11 intacto.
+
+
+
+### Suplemento 13.46.03-A — auditoria seguinte de Playback headless preparada (24-12-2026)
+- Actualizado o workflow `.github/workflows/mc210-download-gate-context-audit.yml` para incluir fontes integrais de:
+  - `PlaybackMainViewModel` (origem do field `e));
+  - `PlayBackRepository` e `PlayBackBaseRepository` (contrato de obtenção de clips);
+  - `TPCameraDeviceContext` (contexto IoT);
+  - `iz0/q` (wrapper/lista de detecções entregue a `PlayBackControlViewModel.b7()`).
+- Commit `9ffdb6e392499bb8204fb239204637206085b041`; workflow blob SHA `a404e0140b6884623e1b1d74dbfb29387bb2c07a`.
+- Branch confirmado nesse commit. No último poll, ainda não havia nova run visível na API Actions; não assumir que executou. Voltar a consultar antes de prosseguir com análise.
+- Esta auditoria deverá revelar o construtor/atribuição de `PlaybackMainViewModel.e`, os métodos de rede/repositório e os parâmetros de contexto. Continua sem executar código MERCUSYS.
