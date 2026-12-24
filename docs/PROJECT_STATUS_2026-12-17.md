@@ -4282,3 +4282,14 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Correcção mínima aplicada: removida apenas a vírgula excedente; sem alterações à lógica de selecção, análise DEX ou ao APKM.
 - Workflow corrigido no commit `65cba503381535a31fa3509ae94f04b6255c4dd2`, blob SHA `7e8b0dbbfc299b7841ab117b3a6d52223ad9c223`. O push deste commit desencadeia nova execução; aguardar Run e Job, validar o passo de extracção e descarregar/verificar o artefacto antes de aceitar conclusões.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
+
+
+### Correcção e análise concluída — Run 21 (51688981215)
+- A Run 21 repetiu com sucesso a auditoria após a correcção da vírgula duplicada. Job `159782461990`, todos os passos concluídos com sucesso.
+- Artefacto `17810635518`, nome `mc210-playback-request-transport-audit`, ZIP SHA-256 `e534c01c176eacb95b08f1f766860ec8d1ffc97105ab46c40e9d52cdc2299f3c`. Conteúdo: 17 DEX, 191 classes seleccionadas, 2 122 referências de chamadas, 26 acessos ao campo `ThingCloudRepository.C`, 33 325 linhas de métodos.
+- Descoberta concreta: `vq1/a$a.d()` obtém o `TCAccountContext` através de `fx0/a.h()`, resolve `TPHomeLoadingManager` com `qt/f.a(context, class)`, obtém `TCAccountBean`, estado de conectividade e TDP, e invoca `TPHomeLoadingManager.D(account, tdp, connectivity, true)`. O construtor de `TPHomeLoadingManager` recebe o mesmo `TCAccountContext` e resolve `TCAccountRepository` e `TPIoTClientManager` a partir do contentor oficial.
+- `TPHomeLoadingManager.D()` chama `TPIoTClientManager.P4(CLOUD_SUCCESS)`, prepara o estado de carregamento e, através de Rx, prossegue para `K()`. No ramo Wi-Fi, `K()` chama `TPIoTClientManager.v4(account, false)` e depois `E(ONLINE, connectivity)`. Isto é uma cadeia real de refresh e não apenas construção do manager.
+- Limitação importante: a outra referência directa encontrada a `TPHomeLoadingManager.D()` é `HomeMainViewModel.s5()`, um caller de UI. A origem/gatilho de `vq1/a$a.d()` ainda não foi resolvida; por isso, ainda não está provado que este caminho possa ser iniciado headless pela MC210 Alert.
+- A Run 21 não prova ainda que `v4()` por si só execute a sincronização cloud completa, nem que a MC210 seja convertida e inserida nos mapas/contextos Media SDK em segundo plano.
+- Próxima auditoria: seguir `b81/a` (registo de contextos por conta), `vq1/a` (provider MERCUSYS) e `HomeMainViewModel.s5`, incluindo chamadas de interface/reflexão, para descobrir o gatilho de `vq1/a$a.d()` e separar a via de login da via de UI.
+- Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
