@@ -3880,3 +3880,37 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run anterior `51679579087`, run number 8, job `159751452274`, estado `in_progress` (checkout em execução) na última consulta. Esta run testa a correcção do nome da classe `g3` e selecção de callbacks internos.
 - As duas execuções estão serializadas pelo runner. A Run 9 incorpora o inventário de campo `C`; a Run 8 não o contém.
 - Próxima acção: aguardar a Run 8, validar artefacto e checksum, depois a Run 9; confirmar se o inventário encontra todos os writers de `C`. Se o método de annotations Retrofit continuar ilegível, extrair Smali/metadata DEX separadamente.
+
+
+## Adenda 13.46.15 — Runs 51679579087 e 51679643439: encaminhamento IoT e mapa ThingInfo (24-12-2026)
+
+### Execução e integridade
+- Run 51679579087: job 159751452274, completed/success; commit auditado 5ef2b0e8b2d9947b4d23a983d0a527fd414ada01; artefacto 17806746737, 122 310 bytes; SHA-256 4c9ef23fbbcc8f4b25cbe84a77b1473214033d58d5179367d48ed5beb8b483bb, validado localmente.
+- Run 51679643439: job 159751664855, completed/success; commit auditado b122932530a1a986b89b282a029953376f11526a; artefacto 17805974768, 126 380 bytes; SHA-256 8355087dceb6b15326aed842b59129bda5393ac7133853824279b6cedf51e24c, validado localmente.
+- Ambas usam APKM verificado, 17 DEX; 71 classes seleccionadas e 913 callsites. A segunda acrescenta inventário de 26 referências ao campo ThingCloudRepository.C.
+- Análise exclusivamente estática; sem execução do código MERCUSYS, tráfego, alterações APK ou teste Pixel.
+
+### 1. Resultado Run 51679579087 — limite da extracção de g3
+- Apesar da correcção anterior, o artefacto não contém a classe Lcom/tplink/libiotcloud/repository/g3;. O nome incluído no selector era IoTEdgeRegionTransfer$g3, mas o DEX revela que o Callable é uma classe top-level ofuscada com nome com.tplink.libiotcloud.repository.g3.
+- Portanto, o corpo de g3.call() continua por extrair; não inferir a condição exacta de selecção app/edge.
+- A cadeia IoTJwtManager foi extraída integralmente. O construtor recebe contexto HTTP de conta h90/a, resolve AuthApi pelo Retrofit. E() constrói AuthParams com três valores de contexto e chama AuthApi.appAuth(securityServerUrl, params); o callback guarda AuthResult, incluindo JWT e expiração. G() devolve JWT em cache. S() resolve URLs através de WebServiceV2Api.getAppServiceUrl(userId, AppServiceUrlParams); o resultado alimenta appServerUrl, cloudGatewayUrl e securityServerUrl. Há semáforos/fluxo reactivo para serializar refresh.
+- O JWT IoT é uma credencial distinta do token AccountV2 e não pode ser substituído por ele. Não registar nem reproduzir parâmetros, JWT ou valores de conta.
+- IoTEdgeRegionTransfer.t() instancia explicitamente com.tplink.libiotcloud.repository.g3 e liga o callback IoTEdgeRegionTransfer$a.
+- O callback seleciona appServerUrl quando o Callable devolve true e existe JWT não vazio; caso contrário usa edgeAppServerUrl. Quando o Callable devolve false, escolhe edgeAppServerUrl. Sem o corpo de g3, não se conhece a condição de retorno.
+
+### 2. Resultado Run 51679643439 — acessos a ThingCloudRepository.C
+- O construtor de ThingCloudRepository inicializa C como ConcurrentHashMap vazio.
+- K0(thingUrl, sessionId, params) faz C.get(sessionId), lê ThingInfo.appServerUrl e ThingInfo.edgeAppServerUrl se existir e entrega URLs/JWT ao IoTEdgeRegionTransfer.
+- O inventário encontrou 26 referências ao campo C. Entre os métodos de ThingCloudRepository surgem <init>, K0, D2, l2, n2, G1, I1, N0, U1, a2, c1 e j3; não surgem writers em classes internas ThingCloudRepository$* no inventário.
+- O extract de métodos, contudo, não preservou os corpos de todos os métodos que tocam C. A listagem de referências identifica métodos mas, nesta versão do JSON, não inclui o opcode (iget/iput) nem o fluxo de valores. Não é legítimo classificar a2/c1 como writers ou afirmar que o mapa é preenchido por eles sem essa confirmação.
+- Os 26 acessos parecem concentrar-se na própria classe ThingCloudRepository; a hipótese de preenchimento por callback interno externo não foi demonstrada. É necessário extrair todos os métodos do repository, guardar opcode e fluxo de dados e rastrear as origens das listas/ThingInfo.
+
+### 3. Correcção lançada após análise
+- O workflow .github/workflows/mc210-playback-request-transport-audit.yml foi novamente ampliado para incluir o nome DEX correcto Lcom/tplink/libiotcloud/repository/g3;, todos os métodos de ThingCloudRepository, todos os métodos de ThingApi e opcode explícito nas referências a ThingCloudRepository.C.
+- Commit da correcção: 2ec2ca9702912b928637beced3c26b1036b33433; blob SHA workflow f87a6f7344adcd63f43017eedb3dc3ca2cbd4f6c.
+- A run desencadeada por este commit ainda não foi identificada na consulta de runs por commit; verificar listagem global da branch e estado Actions.
+
+### 4. Conclusão e próximo passo
+- A cadeia IoT exige contexto HTTP da conta, resolução de endpoints de serviço, JWT IoT, ThingInfo por sessionId e decisão app/edge. A autenticação AccountV2 já validada pelo utilizador não satisfaz isoladamente esse contrato.
+- O ponto crítico agora é determinar como ThingCloudRepository obtém ThingInfo e se existe um método de sync/consulta headless que povoe C para a MC210. Em paralelo, extrair g3 para fechar a política app/edge.
+- Não iniciar PoC Android/runtime ou APK até identificar a sequência e os campos concretos. Não foi alterada a app; fallback Accessibility 0.11.11 intacto.
