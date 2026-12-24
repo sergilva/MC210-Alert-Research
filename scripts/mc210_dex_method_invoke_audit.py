@@ -58,7 +58,8 @@ def parse_dex(data, origin):
                 diff,p=uleb(b,p); flags,p=uleb(b,p); code,p=uleb(b,p); idx+=diff
                 if idx>=len(methods): continue
                 m=methods[idx]
-                defined[idx]={"owner":owner,"name":m["name"],"proto":m["proto"],"access_flags":flags,"code_off":code,"group":group}
+                current_method_idx=idx
+                defined[current_method_idx]={"owner":owner,"name":m["name"],"proto":m["proto"],"access_flags":flags,"code_off":code,"group":group}
                 if not code: continue
                 insns_size=u32(code+12); q=code+16; end=q+insns_size*2; pc=0
                 while q<end:
@@ -92,7 +93,7 @@ def parse_dex(data, origin):
                         raise ValueError(f'invalid instruction width {width} at {origin} {owner}->{m["name"]} pc={pc} op={hex(op)}')
                     if mid is not None and mid<len(methods):
                         invokes.append({"caller":f'{owner}->{m["name"]}{m["proto"]}',
-                                        "caller_method_idx":idx,"pc":pc,"opcode":hex(op),
+                                        "caller_method_idx":current_method_idx,"pc":pc,"opcode":hex(op),
                                         "target":methods[mid]})
                     q += width*2; pc += width
     return {"origin":origin,"dex_version":b[4:7].decode("ascii","replace"),
