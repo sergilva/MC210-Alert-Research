@@ -2094,3 +2094,42 @@
 1. Consultar run `51493124903`, job e logs; confirmar que o extractor encontra as classes por package correcto e publica o artefacto.
 2. Se surgir novo `MISSING`, corrigir com base nos paths reais registados, não presumir ausência de classes.
 3. Verificar checksum do ZIP, inspeccionar fontes integrais e actualizar esta secção com resultados concretos antes de avançar para análise de `WifiCameraParam` e classificação MC210.
+
+
+### 13.45.69 — auditoria corrigida de SD context e WifiCameraParam (24-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-context-wifiparam-audit.yml`.
+- Run `51493124903`, job `159133551114`: `completed/success`; todos os passos de verificação APKM, extracção dos APK splits, JADX/extracção das classes e upload concluídos com sucesso.
+- Commit analisado: `c32b858819894dc76d730c95081ab85ea5ca1246`.
+- Artefacto: `17730464642`, `mc210-sd-context-wifiparam-audit.zip`, 53 003 bytes.
+- SHA-256 local e GitHub: `a1cc497e443a9f63fffe906958b8cfe25ed22dc3f69374641f9e2cc79505e64f`.
+- ZIP contém inventário e 18 fontes Java: factory/requests `pc1/g0`, `pc1/i0`, `pc1/f0`, `pc1/j`, `pc1/j0`; callbacks `iy0/a`, gestor `wn/s`; media registry `h31/a,b,c`; transporte `k41/i0`; e `ThingDevice`, `MediaDevice`, `TPCameraDeviceContext`, `ALCameraDevice`, `CameraBasicInfo`, `CameraComponent`, `WifiCameraParam`.
+
+**Contrato real do pedido SD e factory**
+- `pc1.i0` é o objecto `VideoInfo` que a factory recebe. O construtor exige `deviceIdMD5`, `clientID`, `startTime`, `endTime`, `sampleRate` e `mimeType`; mantém ainda `videoTimeUs` gerado localmente, `mediaType`, `channelID`, `eventType[]`, `programs` e `WifiCameraParam`.
+- `pc1.g0.h(VideoInfo, callback)` reutiliza um motor por pedido; se `WifiCameraParam.isDualShotCamera()==false` e `h31.c.G(deviceIdMD5)==false`, instancia `pc1.f0`; caso contrário instancia `pc1.j`. Regista o callback e inicia o motor. A decisão não é uma simples classificação estática do modelo: depende também do registo global Media SDK.
+- `h31.c.G(id)` obtém `TPMediaDevice` por `h31.c.p(id)` e lê `isDualShotCamera()`. `p(id)` delega em `h31.b.f159604a.d(id)`. `h31.b.a(callback)` instala o provider global; sem provider ou sem dispositivo, `p(id)` devolve null e `G(id)` é false.
+- Consequência: a selecção do motor depende de um `TPMediaDevice` real, registado pelo callback/provider global; não basta conhecer o deviceId/MAC a partir do AccountV2. Não se deve preencher `isDualShotCamera=false` por suposição nem assumir que o ramo `pc1.f0` é correcto sem registo.
+- `WifiCameraParam` tem exactamente quatro propriedades: `deviceId`, `mac`, `deviceType`, `isDualShotCamera`. O construtor de três argumentos preenche apenas deviceId/MAC/deviceType; o booleano tem de ser definido separadamente quando necessário.
+- `pc1.i0.r(WifiCameraParam)` associa este objecto. A factory consulta-o para a decisão dual-shot; os motores recebem-no no request e o fluxo de promoção de ficheiro também o usa.
+- O caminho de conversão do gestor `wn.s.j(iy0.a)` constrói VideoInfo a partir do estado de download. Só quando `iy0.a.v()` (origem/identificador de dispositivo) não é null é que substitui o deviceId por `l71.c.c(v)` e associa `iy0.a.D()` como WifiCameraParam. Assim, a origem do parâmetro é o estado de evento/download preparado antes do pedido; não é gerado automaticamente pelo construtor de VideoInfo.
+- `wn.s.h(iy0.a)` prepara callback/LiveData, cria VideoInfo, chama `pc1.g0.h`, regista a tarefa e persiste o SnapshotBean. `wn.s.G(Context,SnapshotBean)` retoma uma tarefa já presente no mapa; não cria uma nova tarefa a partir de um SnapshotBean arbitrário.
+- `wn.s.E(...) ` promove o resultado concluído. Para câmaras não abrangidas pelo ramo especial, consulta `TPIoTClientManager.T1(deviceId).getCameraDevice()` e chama helper de gestão com categoria `RECORD_VIDEO`; no ramo especial usa o MAC de `WifiCameraParam`. O callback não é substituto da inicialização do contexto/câmara.
+
+**Contexto da câmara**
+- `TPCameraDeviceContext` estende `TPBaseDeviceContext<ALCameraDevice>`; o construtor de dois argumentos recebe `deviceIdMD5` e `TCAccountContext`. O construtor alternativo recebe `TCAccountContext` e `ALCameraDevice`, e copia o deviceIdMD5 e o objecto IoT real.
+- O contexto expõe Thing URL, Thing name, Thing Model ID/model, Thing Gateway URL (incluindo V2) e CloudVideo device model. Estes valores derivam do `ALCameraDevice`/contexto real; não são substituíveis pelo alias Hall ou pelo tipo REST.
+- `ALCameraDevice` contém `CameraBasicInfo` e metadados de Thing; `CameraComponent` contém capacidades/versões de componentes. O motor SD não depende apenas de um ID: precisa do contexto IoT autenticado e de capacidades reais que são carregadas no pipeline Thing/SDK.
+- A auditoria confirma que o selector/factory e os DTOs foram correctamente extraídos. Não confirma ainda a fonte concreta que popula `iy0.a.D()`, o callback `h31.a` no runtime MERCUSYS, nem a criação/registro de `TPMediaDevice` da MC210 antes do pedido.
+
+**Estado e implicações**
+- A sequência estática do pedido ficou mais precisa: evento/SnapshotBean → estado `iy0.a` → `VideoInfo` + `WifiCameraParam` → factory `pc1.g0` → motor `pc1.f0` ou `pc1.j` → sessão/transportes → callback → promoção MP4.
+- A descoberta decisiva é que `WifiCameraParam` e o registo global `TPMediaDevice` são dependências explícitas da escolha e execução do motor. Criar manualmente um `VideoInfo` com campos adivinhados não constitui uma PoC válida.
+- Nenhuma aplicação/APK foi alterada; nenhuma classe MERCUSYS foi executada; não houve pedido cloud nem teste Pixel. O fallback Accessibility 0.11.11 mantém-se intacto. A exportação remota SD da MC210 permanece confirmada pelo utilizador.
+
+**Próxima etapa**
+1. Seguir os callsites que constroem `iy0.a` e preenchem `D(WifiCameraParam)`, especialmente `PlaybackClipPlayViewModel.z2(SnapshotBean)` e a construção do estado no fluxo de reprodução.
+2. Inspeccionar a implementação concreta do callback/provider `h31.a` registado pelo adapter MERCUSYS (`x.f185591a`) e a forma como `TPMediaDevice` é populado para a MC210.
+3. Fechar os parâmetros obrigatórios `clientID`, timestamps, channel, eventType, sampleRate, mimeType e deviceIdMD5 a partir do evento SD real, sem inventar defaults.
+4. Só então decidir se é possível instanciar legitimamente o motor dentro da nossa app; manter a fronteira de isolamento Android e não usar classloader inter-apps.
