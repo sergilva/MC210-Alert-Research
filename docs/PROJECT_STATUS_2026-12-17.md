@@ -4125,3 +4125,4 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow actualizado no commit `eeb56d950869b8eb0e2ce518bc8dd33fe896a0f2`, content SHA `9e405810444df2839818c0bc85cc1fd4f1c025fe`.
 - Novos alvos: callsites de `e4`, `Z1`, `T4`, `L3`, `w1`, `F4`, construtor do TPIoTClientManager e entrada `TCDeviceRepository.T); métodos de reconciliação T4/L3/w1/F4 adicionados ao dump.
 - A API de Actions ainda não devolveu a nova execução no primeiro polling. Não considerar a auditoria iniciada/concluída até identificar o run ID; verificar novamente na próxima etapa.
+- Run automática localizada: `51686212668`, run number 15, commit `eeb56d950869b8eb0e2ce518bc8dd33fe896a0f2`; estado `queued` no último polling. Próxima etapa: aguardar, descarregar artefacto, validar SHA e analisar callers e métodos de materialização.
