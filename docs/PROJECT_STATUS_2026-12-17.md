@@ -4000,3 +4000,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 5. Só depois determinar se a listagem Thing pode ser executada em serviço headless e se inclui a MC210. Não iniciar PoC nem alterar APK antes disso.
 
 - Artefacto local: /mnt/data/mc210-playback-request-transport-audit.zip; extraído em /mnt/data/mc210_run516820/.
+
+
+### Estado da repetição com selectors exactos — Run 51683356339
+- A alteração de selector foi publicada no commit `a6f15d3c60e06a5a2f7473e5e298a39a54ad12f9`.
+- Run automática `51683356339`, run number 12, job `159763882556`; estado `queued` na consulta de 24-12-2026 23:06 UTC.
+- Esta execução inclui agora os descriptors exactos de `g3`, `a5/b5/c5`, `TPIoTClientManager` e `vq1/a$a`, além dos métodos N1/w4/f.
+- Documento actualizado por este registo de estado; aguardar conclusão da Run 51683356339 antes de aceitar os corpos das classes como auditados.
