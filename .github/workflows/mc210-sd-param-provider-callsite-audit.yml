@@ -1,0 +1,99 @@
+name: MC210 SD Parameter and Media Provider Callsite Audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-sd-param-provider-callsite-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      open("work/apks/"+n.split("/")[-1],"wb").write(z.read(n))
+          PY
+      - name: Decompile and locate SD parameter/provider callsites
+        run: |
+          set -euo pipefail
+          JADX_VERSION=1.5.1
+          curl -L --fail -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          mkdir -p /tmp/jadx-out
+          for apk in work/apks/*.apk; do
+            base=$(basename "$apk" .apk)
+            /tmp/jadx/bin/jadx --show-bad-code --no-res --threads-count 2 -d "/tmp/jadx-out/$base" "$apk" >/dev/null 2>&1 || true
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, hashlib, shutil, re
+          root=Path("/tmp/jadx-out")
+          files=list(root.rglob("*.java"))
+          patterns=[
+            r"new\\s+WifiCameraParam",
+            r"WifiCameraParam",
+            r"MediaDeviceCallBack",
+            r"MediaDeviceListRepository",
+            r"setMediaDevice",
+            r"PlaybackClipPlayViewModel",
+            r"getDeviceIdMD5",
+            r"new\\s+TPMediaDevice",
+          ]
+          hits={p:[] for p in patterns}
+          selected=set()
+          for f in files:
+            try: s=f.read_text(errors="ignore")
+            except: continue
+            for pat in patterns:
+              if re.search(pat,s):
+                hits[pat].append(str(f))
+                if pat in (r"new\\s+WifiCameraParam",r"WifiCameraParam",r"MediaDeviceCallBack",r"MediaDeviceListRepository",r"setMediaDevice",r"PlaybackClipPlayViewModel",r"new\\s+TPMediaDevice"):
+                  selected.add(f)
+            if f.name in {"d.java","MediaDeviceAPI.java","TPIoTClientManager.java","AppContext.java"} and any(x in str(f) for x in ["com/tplink/mercusys/","com/tplink/libmediaapi/","com/tplink/libtapocameranetwork/"]):
+              selected.add(f)
+          # Retain exact PlaybackClipPlayViewModel declarations and any class declaring/implementing h31.a.
+          for f in files:
+            s=f.read_text(errors="ignore")
+            if "PlaybackClipPlayViewModel" in s or re.search(r"implements[^\\{;]*\\bh31\\.a\\b",s) or re.search(r"implements[^\\{;]*MediaDeviceCallBack",s):
+              selected.add(f)
+          outroot=Path("output/classes")
+          inventory=[]
+          for f in sorted(selected):
+            rel=f.relative_to(root)
+            out=outroot/rel
+            out.parent.mkdir(parents=True,exist_ok=True)
+            data=f.read_bytes()
+            shutil.copyfile(f,out)
+            inventory.append({"file":str(rel),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"output":str(out)})
+          report={"java_files":len(files),"selected_files":len(inventory),"matches":hits,"selected":inventory}
+          Path("output/callsite-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print("Java files:",len(files),"selected:",len(inventory))
+          for pat,paths in hits.items():
+            print("\\nPATTERN",pat,"count",len(paths))
+            for p in paths[:80]: print(p)
+          for x in inventory: print("EXTRACT",x["file"],x["bytes"],x["sha256"])
+          if not any(hits[r"new\\s+WifiCameraParam"]):
+            print("WARNING: no explicit WifiCameraParam constructor call found")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-param-provider-callsite-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
