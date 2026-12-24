@@ -3273,3 +3273,18 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O método `h.M) depende do estado IoT/TDP/capacidade/elegibilidade já documentado; não basta possuir deviceIdMD5.
 - Próxima auditoria: localizar todos os callsites de `SnapshotBean` constructors e setter `Q(String)` (campo p), método `jc1/a.h(String)), e origem do contexto de Playback que alimenta `PlayBackClipViewModel.d`. Em paralelo, confirmar se a lista SD/Playback produz SnapshotBean com os campos necessários para MC210 sem abrir Home/Preview.
 - Nenhuma implementação runtime iniciada; fallback Accessibility 0.11.11 intacto.
+
+
+
+### Suplemento 13.46.01-A — nova auditoria de writers e normalização (24-12-2026)
+- O workflow `.github/workflows/mc210-download-gate-context-audit.yml` foi ampliado para:
+  - extrair a classe `jc1/a` (normalização/hash de IDs);
+  - varrer todos os métodos dos 17 DEX à procura de invocações dos construtores de `SnapshotBean`;
+  - localizar invocações do setter `SnapshotBean.Q(String)` (escreve o campo `p`, devolvido por `q()`);
+  - localizar callsites de `jc1/a.h(String)`;
+  - exportar caller, método, descriptor, opcode e instrução para `snapshotbean-provenance-callsites.json`.
+- Commit: `cf8f4e81048108002eeb949723143b1ec98865db`; workflow blob SHA `6dbf73d21d71898f80560ee7ca02c4ead848e1f0`.
+- A execução correspondente ainda não apareceu na lista de runs no último poll; verificar Actions antes de concluir. Não tratar ausência temporária na API como falha nem como sucesso.
+- A auditoria é estática e só cobre invoke direto nos DEX base extraídos; não exclui reflexão/JNI/callbacks dinâmicos.
+- Ponto técnico a fechar: o campo `SnapshotBean.p` (`q()`) é opcional e, quando presente, `PlayBackClipViewModel.h2()` aplica `jc1/a.h()` para obter o identificador usado no gate `h.M()). Na construção de VideoInfo, o deviceIdMD5 base continua a vir de `SnapshotBean.f()`; a string auxiliar normalizada é transportada num campo adicional. A semântica/origem de `p` não está ainda demonstrada.
+- Sem alterações à APK; fallback Accessibility 0.11.11 intacto.
