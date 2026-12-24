@@ -697,8 +697,7 @@
 - Não foi gerado APK, não houve execução do motor SD e não há prova nova de exportação directa em segundo plano.
 
 **Próxima acção**
-1. Fazer auditoria estreita ao inicializador `l90.d`: classe hospedeira, registo/ordenação da tarefa, dependências e implementação integral do callback MERCUSYS, omitindo valores sensíveis.
-2. Extrair o contrato `AppType` e os campos de `MediaDevice` produzidos por `w1(ALCameraDevice)`, comparando-os com o que as APIs oficiais de terceiros realmente fornecem; não inventar campos.
+1. Fazer auditoria estreita ao inicializador `l90.d`: classe hospedeira, registo/ordenação da tarefa, dependências e implementação integral do callback MERCUSYS, omitindo valores sensíveis.2. Extrair o contrato `AppType` e os campos de `MediaDevice` produzidos por `w1(ALCameraDevice)`, comparando-os com o que as APIs oficiais de terceiros realmente fornecem; não inventar campos.
 3. Procurar documentação/SDK oficial de integradores e, em paralelo, preparar pedido formal à TP-Link/MERCUSYS para SDK Android redistribuível com suporte de Playback SD/Download em background para MC210.
 4. Só avançar para PoC de integração se a disponibilidade/licença do SDK e a origem suportada dos objectos necessários forem confirmadas. Manter Accessibility 0.11.11 como contingência testada.
 
@@ -1397,8 +1396,7 @@
 - Inspecção do workflow revelou um erro no parser: a regex capturava o nome do método juntamente com o início do descritor, por exemplo `h(Lpc1/i0;`, enquanto o índice interno usa apenas `h`. Assim, as chamadas internas não correspondiam a `method_by_owner_name` e a BFS não avançava para os métodos chamados.
 - **Conclusão: a run é válida para as referências directas das classes-raiz, mas não é uma auditoria transitiva.** Não usar os 46 métodos como prova de independência nem os 11 caminhos como grafo completo.
 
-**Correcção aplicada**
-- Commit `322ed1f7dca641428e3dab408b5c101c9f091746`: primeira alteração do parser, ainda com escape de regex incorrecto.
+**Correcção aplicada**- Commit `322ed1f7dca641428e3dab408b5c101c9f091746`: primeira alteração do parser, ainda com escape de regex incorrecto.
 - Commit `a21feb8bcbb6e014933266337bf4ad26f9b441df`: corrigido o escape; a regex passa a excluir parênteses do nome do método e separar o descritor.
 - O novo push deve desencadear outra run. Aguardar o artefacto e validar que o número de métodos visitados excede claramente 46, que existem caminhos com profundidade >1 e que as chamadas internas SD são efectivamente resolvidas.
 - O workflow também regista chamadas internas SD não resolvidas para diagnóstico. A análise continua estática e não resolve automaticamente dispatch virtual/interface, reflexão ou callbacks.
@@ -2035,3 +2033,48 @@
 2. Confirmar que todas as classes foram extraídas; se alguma continuar ausente, procurar pelo nome da classe no inventário JADX, sem relaxar silenciosamente os gates.
 3. Inspeccionar a fonte integral de `l90.d`, `o0`, `AppContext` e `TPIoTClientManager`; resolver os packages reais de ThingCloudRepository, CommonCameraRepository e MediaDeviceAPI.
 4. Manter a distinção entre sucesso técnico da auditoria e prova runtime. Não iniciar PoC ou APK nesta fase.
+
+### 13.45.67 — fontes integrais: bootstrap Media SDK e sincronização cloud de câmaras (24-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-media-task-device-sync-audit.yml`.
+- Correcção do workflow: commit `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
+- Run `51487918698`, job `159116219484`: `completed/success`; verificação do APKM, descompilação e extracção por nome Java, e upload concluídos.
+- Commit analisado: `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
+- Artefacto `mc210-media-task-device-sync-audit`, ID `17728066736`, 1 206 822 bytes; SHA-256 ZIP `99649429d55d143a6b063cd4664609415cded15f58faa2f50d8adee8f7cafff3`. Checksum local coincide com o digest GitHub.
+- Foram extraídas as fontes integrais de `l90.d`, Application MERCUSYS e base, `TPIoTClientManager`, `ThingCloudRepository`, `CommonCameraRepository` e `MediaDeviceAPI`. Inspecção local em `/mnt/data/media_sync_audit/`.
+- Auditoria estática JADX; não executou código MERCUSYS, não fez pedidos cloud e não testou o Pixel.
+
+**Bootstrap real da Application e Media SDK**
+- `com.tplink.mercusys.component.core.lifecycle.AppContext` estende `o0`, que por sua vez estende `MultiDexApplication`. O `o0.onCreate()` executa inicialização Hilt e chama `super.onCreate()`; a Application MERCUSYS define depois o seu `onCreate()`.
+- A cadeia de arranque estática é: `AppContext.onCreate() → super.onCreate() → AppContext.l() → k0.s().u(Context) → vq1/a$a.k(lt.a) → b81/a.l(k0)`; após `l()`, a Application chama `b81/a.i()` e `vq1/a.g(...)`.
+- O contexto especializado `l90.d` (TapoAppContext) substitui `AppContext.l(Application,lt.b)`. Chama `super.l`, configura módulos e regista tarefas no executor `gc.f`; entre elas está a tarefa interna `e`, que depende de `SPInitTask` e declara `c() == true`.
+- O corpo integral da tarefa `e.run()` prepara `q71.c.b(Application)), instala adapter `x.f185591a`, pode preencher cinco parâmetros condicionais quando `d.this.s()` é verdadeiro e chama `TPMediaKit.initSDK(AppContext.f109920b, AppType.MERCUSYS, z.d(), new b())`. O callback `b` implementa `MediaCallBack`.
+- Fica assim fechada a cadeia estática Application → contexto especializado → scheduler → chamada de inicialização Media SDK, incluindo a dependência declarada em `SPInitTask`. Continua sem prova de execução efectiva no Pixel, conclusão assíncrona antes do primeiro pedido SD, ou suficiência isolada da chamada initSDK. O callback e a configuração condicional são dependências reais; não as omitir numa eventual avaliação de portabilidade.
+- A tentativa de classloader inter-processos continua recusada pelo Android com `SecurityException`; esta descoberta não altera a decisão de não usar `CONTEXT_IGNORE_SECURITY`, não contornar isolamento e não executar classes MERCUSYS fora do processo oficial.
+
+**Sincronização online e origem dos dispositivos**
+- `TPIoTClientManager.X3(...)` constrói `DeviceListRefreshOptions` com `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA`, `MER_DOORBELL` e `MER_CAMERA`; escolhe `e4` (online) ou `d4` (offline) consoante `c3()`.
+- `e4` combina o resultado de `L1()` (Thing cloud), descoberta TDP e estado BLE; depois aplica as lambdas de reconciliação e filtro de tipos. `d4` segue o ramo offline e não é equivalente à sincronização cloud online.
+- `L1()` chama `N1()`; `N1()` delega em `f135491z.X0(pd1.a.f184115a)`, o repositório Thing cloud já associado ao gestor. A listagem Thing é assim obtida através do contexto/repositório oficial, não através do catálogo REST AccountV2.
+- A conversão estática é explícita: `ThingDevice.isCameraObject()` → `TPIoTClientManager.M3(ThingDevice)` → `new ALCameraDevice(ThingDevice)`. A reconciliação `S2(...)` combina ThingDevice, TCDeviceBean, descoberta TDP e mapa existente; `R5(...)` também associa ThingDevice e cria ALCameraDevice quando necessário, actualiza contexto e chama `E4()/x4()`.
+- O método `f4(DeviceListRefreshOptions)` não cria dispositivos: filtra objectos que já estão em `f135480o` e passa-os a `g4`, que aplica o filtro de tipos. Não o confundir com o refresh online `e4`.
+- `w4()` restaura cache local serializada e chama `E4()`; não substitui `L1()/e4()` nem prova que a cache contenha a MC210.
+- `F4()` percorre o mapa já povoado, constrói `MediaDevice` para câmaras por `w1(ALCameraDevice)` e chama `MediaDeviceAPI.refreshDeviceList`. `l4()` também percorre o mapa e chama `MediaDeviceAPI.loadDeviceIntoSDK`. Ambos são a fase de carregamento no Media SDK, não a origem dos dispositivos.
+- `MediaDeviceAPI.createTpMediaDevice(MediaDevice)` copia para `TPMediaDevice` os campos essenciais do dispositivo (deviceId, MAC, modelo, estado remoto/local, P2P, appServerUrl, IoT Thing URL, versão, tipo, canal, capacidades e flags de câmara); `loadDeviceIntoSDK` devolve falso se o provider global do Media SDK não estiver disponível e, caso contrário, chama `MediaDeviceListRepository.refreshDeviceList`.
+- `CommonCameraRepository.H3()` só pede componentes quando o `ALCameraDevice` ainda não tem `CameraComponent`; usa Thing URL e Thing name do `TPCameraDeviceContext`, chama `ThingCloudRepository.C1`/ThingApi `getThingComponent`, e `S1(ThingComponentResult)` converte cada `ThingComponent(id,ver_code)` em `ComponentBean`, construindo `CameraComponent` e associando-o ao dispositivo.
+- Esta sequência fecha o desenho estático: Thing cloud → ThingDevice → ALCameraDevice → contexto/capacidades → MediaDevice → TPMediaDevice → Media SDK. Não prova que o nosso token AccountV2, isoladamente, permita reproduzir o contexto oficial, nem que a resposta real da MC210 tenha todas as capacidades necessárias. A conversão não deve ser simulada com campos inventados.
+
+**Conclusões e lacunas**
+- A auditoria corrigida eliminou a falha de paths e entregou as fontes necessárias. O bootstrap Media SDK e as fases distintas de sincronização Thing, reconciliação, criação de contexto/capacidades e carregamento Media SDK estão agora ligados por callsites concretos.
+- Ainda falta extrair o contrato concreto de `f135491z.X0` e os valores/condições de refresh, a origem e preenchimento de `WifiCameraParam`, o registo global usado por `Lh31/c.G(deviceId)), e a sequência exacta até `PlaybackClipPlayViewModel.z2(SnapshotBean)` para a MC210.
+- A enumeração SDK `MER_CAMERA` continua distinta do tipo REST AccountV2 `MER.IPCAMERA`; a conversão ocorre no pipeline Thing/SDK, não se pode mapear por simples igualdade de strings.
+- Não houve alteração da app, APK nova, execução do motor SD, pedido cloud experimental ou teste Pixel. O fallback Accessibility 0.11.11 permanece intacto e comprovado. A exportação remota SD da MC210 continua confirmada pelo utilizador.
+
+**Próxima etapa**
+1. Auditar o contrato de `f135491z.X0`, a classe concreta do repositório Thing e a construção dos parâmetros de paginação/filtro usados por `L1()/N1()`.
+2. Seguir `TPIoTClientManager.U4/T4/e5` e `w1(ALCameraDevice)` até à construção de `TPCameraDeviceContext`, Thing URL/name, credenciais e `WifiCameraParam`.
+3. Identificar o registo global consumido por `Lh31/c.G(deviceId)` e provar como é preenchido para a MC210, sem sintetizar capacidades.
+4. Só depois avaliar uma PoC isolada e licenciável do motor SD. Não iniciar runtime/APK enquanto a sequência mínima e dependências não estiverem fundamentadas.
+5. Manter este ficheiro como documento único de continuidade; preservar o fallback Accessibility sem alterações.
+
