@@ -4119,3 +4119,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Extrair corpos completos de callbacks `g0/f0/e0/d0`, o mapper de `TCDeviceBean`/ThingInfo para ALCameraDevice e a criação do CameraComponent; confirmar que o alias MC210 e deviceId são preservados.
 - Mapear o construtor de TPIoTClientManager e o DI provider em contexto headless, e verificar se é possível instanciar/obter os mesmos singletons sem executar Activity/UI. Manter a proibição de classloader/inicialização insegura de Application oficial.
 - Documento-mestre actualizado; nenhuma alteração à app/APK ou ao fallback Accessibility 0.11.11.
+
+
+### Próxima auditoria de callers e contexto — 24-12-2026
+- Workflow actualizado no commit `eeb56d950869b8eb0e2ce518bc8dd33fe896a0f2`, content SHA `9e405810444df2839818c0bc85cc1fd4f1c025fe`.
+- Novos alvos: callsites de `e4`, `Z1`, `T4`, `L3`, `w1`, `F4`, construtor do TPIoTClientManager e entrada `TCDeviceRepository.T); métodos de reconciliação T4/L3/w1/F4 adicionados ao dump.
+- A API de Actions ainda não devolveu a nova execução no primeiro polling. Não considerar a auditoria iniciada/concluída até identificar o run ID; verificar novamente na próxima etapa.
