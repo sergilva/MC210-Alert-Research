@@ -3619,3 +3619,29 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Nova execução automática Run `51675201324`, criada em 24-12-2026 22:05:11Z, estado inicial `queued`; commit head coincide exactamente com o commit acima. Job/artefacto ainda não disponíveis nesta consulta.
 - Próximo passo: aguardar a run, verificar job/logs e artefacto, validar SHA-256 e inspeccionar corpos/callsites. Não tratar a run como concluída.
 - Nenhuma alteração APK/runtime; fallback Accessibility 0.11.11 intacto.
+
+
+## Adenda 13.46.08 — resultado da auditoria da implementação Playback (24-12-2026)
+
+### Run 51675201324 — request builder e dispatcher, primeira leitura
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`, commit de expansão `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`.
+- Run `51675201324`, job `159736937875`: `completed/success`.
+- Artefacto `17804712629`, `mc210-download-gate-context-audit`, 530 377 bytes.
+- SHA-256 ZIP: `f69a931718070b53db2f95b6c003e92d1e1909197fccb6c5cc75cc7922e4eb46`, coincide com o digest publicado pelo GitHub e verificado localmente.
+- Conteúdo: 17 DEX; dump de métodos/callsites; 14 ficheiros; análise estática, sem execução MERCUSYS, pedido cloud/câmara ou teste Pixel.
+
+### Resultado concreto
+- `hz0/wh.P7(CameraComponent,int,long,long,int,int,String)` escolhe transporte via `Ja(EnumCameraTransportType)` e aplica `hz0/z1`.
+- `hz0/z1.apply()` chama `hz0/wh.W2(...)`, que encaminha os parâmetros para `qz0/xg.Y9(CameraComponent,int,long,long,int,int,String)`.
+- `qz0/xg.Y9(...)` chama `qz0/gh.q1(CameraComponent,int,long,long,int,int,String)`, recebe um objecto `Request`, e passa-o a `qz0/xg.td(Request)`. Aplica ainda o operador Rx `s1(1)` e um mapper de resposta `qz0/df`.
+- Isto identifica o request builder e o dispatcher exactos, mas não revela ainda o conteúdo serializado do pedido nem o transporte físico. `qz0/gh` não foi incluído nesta extracção; `qz0/xg.td(Request)` surge sem bytecode na classe-base.
+- A operação VOD user ID é separada: `hz0/mg.apply()` chama `qz0/xg.Tc()`; este cliente constrói outro `Request` através de `qz0/gh` e passa-o ao dispatcher.
+- A selecção de transporte `hz0/wh.Ja(...)` foi extraída: BLE explícito, ramo parent transport para subdispositivos e ramo self transport nos restantes casos; helpers `hb/jb/t9/N9/ja` ainda precisam de ser seguidos até à implementação concreta.
+- Não se pode concluir que `td` seja HTTP/REST, nem atribuir protocolo, endpoint ou unidade dos timestamps sem analisar o request builder, as implementações de transporte e os DTOs.
+
+### Próxima auditoria lançada
+- Novo workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Commit: `a5074d81ef21df1ef0838ec4ceb822764f407378`.
+- Objectivo: extrair `qz0/gh`, a classe-base `qz0/xg`, todas as subclasses/implementações que declarem `td(Request)`, e os helpers de selecção `hz0/wh`; identificar o corpo do request, o dispatcher concreto e o transporte.
+- A nova run é desencadeada pelo commit; consultar estado, job e artefacto antes de interpretar.
+- Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11. Não iniciar PoC runtime até fechar o contrato mínimo do request e o contexto de transporte.
