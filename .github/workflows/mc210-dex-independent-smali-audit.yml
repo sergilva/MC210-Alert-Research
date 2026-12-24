@@ -1,0 +1,39 @@
+name: MC210 Independent DEX Smali Cross-check
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-dex-independent-smali-audit.yml"
+      - "scripts/mc210_dex_independent_smali_audit.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install independent smali disassembler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool --version
+      - name: Verify APKM and extract every APK split
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+      - name: Disassemble DEX independently and cross-check callsites
+        run: |
+          set -euo pipefail
+          python3 scripts/mc210_dex_independent_smali_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-dex-independent-smali-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
