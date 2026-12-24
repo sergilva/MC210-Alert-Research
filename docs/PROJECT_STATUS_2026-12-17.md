@@ -1874,3 +1874,46 @@
 - Job `159051805595`: `in_progress`.
 - Checkout em execução; validação/extracção dos DEX, análise de callsites e upload ainda pendentes.
 - Não existem resultados parciais de análise. A próxima conversa deve consultar primeiro esta run/job antes de lançar auditorias duplicadas.
+
+
+### 13.45.63 — auditoria do ciclo de vida do provider concluída (24-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-provider-lifecycle-wiring-audit.yml`.
+- Run `51468611519`, job `159051805595`: `completed/success`; validação/extracção APKM, análise DEX e upload concluídos.
+- Commit analisado: `37f157151390d1f0444f837b5acec959ba681978`.
+- APKM oficial 2.4.931, 17 DEX; checksum de entrada validado contra `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`.
+- Artefacto `mc210-provider-lifecycle-wiring-audit`, ID `17720570871`, ZIP SHA-256 `f44c80355bea4ce49005d6e54825eb0bfc8031f630fb41bbd6c916daf91f8404`; checksum local coincide.
+- Relatório JSON/TXT inspeccionado. Auditoria estática DEX, sem execução MERCUSYS, pedidos cloud ou teste Pixel.
+- Contagens: 17 DEX, 367 registos de classes lifecycle, 6 métodos chamadores; chamadas observadas: k0.<init> 2, k0.u 1, k0.b 2, k0.c 0, b81/a.l 1, vq1/a.g 1, vq1/a$a.k 1, AppContext.l 1.
+
+**Sequência de arranque confirmada**
+- Manifest/Android já identificava `AppContext` como Application; esta auditoria confirma no bytecode que `AppContext.onCreate()` chama `AppContext.l()`.
+- `AppContext.l()` obtém a instância singleton `k0.s()`, chama `k0.u(Context)`, e mais tarde chama `k0.b()` e `AppContext.o(Context, lt.a)`; executa também `AppContext.i()`.
+- `k0.u(Context)` constrói `lt.a` e configura parâmetros a partir de contexto, preferências/utilitários de terminal e métodos de `k0`; chama `vq1/a$a.k(lt.a)` e, imediatamente depois, `b81/a.l(k0)`.
+- `b81/a.l(provider)` é portanto efectivamente chamado no caminho normal de `Application.onCreate`, através de `AppContext.l → k0.u`. O provider não depende de login manual nem de abrir Home para ser registado.
+- Depois de `AppContext.l()` regressar, `AppContext.onCreate()` chama `b81/a.i()` e `vq1/a.g(Application, lt.b, Class)`. O callsite de `vq1/a.g` está assim depois do registo do provider.
+- A auditoria identifica a ordem estática dos callsites, mas não prova execução efectiva no Pixel nem a conclusão assíncrona de tarefas internas.
+
+**O que permanece por fechar**
+- A auditoria regista chamadas para `vq1/a$a.k(lt.a)`, mas não extraiu o corpo do método de bootstrap `vq1/a$a.l(Application)`; não atribuir-lhe semântica sem nova extracção.
+- O método `vq1/a.g(Application,lt.b,Class)` delega em `vq1/a$a.j(...)`; a sua ligação exacta ao bootstrap de ambiente/media e aos componentes necessários ao SD ainda requer leitura dos corpos.
+- `k0.c()` não tem callsites directos no conjunto de invocações pesquisado (zero); isso não significa que devolva null. O método implementa o contrato do provider e pode ser chamado indirectamente por interface dentro de `b81/a.l`; o extractor por referência directa não resolve dispatch virtual.
+- `k0.b()` tem dois callsites directos observados: em `AppContext.l()` e `RetrieveAccountViewModel.H2()`. O seu retorno é `lt.a`, parâmetros de ambiente, não o bean de conta.
+- Os métodos de interface `k0.a/b/c/d/e/f` e os campos de instância precisam de análise semântica individual para distinguir versão, contexto, TCAccountBean, subscrição e listas. Não inferir os valores apenas pelos descritores.
+- O resultado anterior de que `b81/a.l` chama `provider.b()` e `provider.c()` mantém-se baseado na auditoria provider/account-sync anterior; esta run de lifecycle confirma a ligação ao arranque, não reabre os corpos de `b81/a.l`.
+
+**Nova auditoria de seguimento**
+- Criado workflow `.github/workflows/mc210-provider-runtime-bootstrap-audit.yml`, commit `82b917ff62164b756af80cb3632048788ae62d13`.
+- O workflow recolhe bytecode/instruções dos métodos `k0`, `AppContext`, `b81/a`, `vq1/a`, `vq1/a$a`, `SP.L`, e callsites relacionados, sem publicar corpos Java completos nem valores sensíveis.
+- A run automática desencadeada por este commit deve ser localizada e inspeccionada antes de se considerar o bootstrap fechado.
+- Próximo objectivo: seguir `vq1/a$a.l(Application)`, `vq1/a$a.k(lt.a)`, `vq1/a$a.j(...)`, `vq1/a.g(...)`, `b81/a.i()` e os métodos do provider até ao `TCAccountContext` e ao contentor IoT. Determinar se o arranque prepara apenas ambiente/cloud ou também inicializa media runtime.
+- Nenhuma alteração à MC210 Alert, nenhuma APK nova, nenhuma chamada cloud experimental e nenhum teste no Pixel nesta etapa. Fallback Accessibility 0.11.11 preservado.
+- A exportação remota SD da MC210 permanece confirmada pelo utilizador; a integração directa do motor SD continua por implementar/testar.
+
+**Retoma**
+1. Consultar a run criada pelo commit `82b917ff62164b756af80cb3632048788ae62d13`; confirmar job, SHA do checkout, artefacto e checksum.
+2. Inspeccionar corpos DEX dos métodos bootstrap e os callsites, tendo em atenção dispatch de interface.
+3. Fechar origem e estrutura de `TCAccountBean`/contexto, comparando apenas estruturalmente com o fluxo AccountV2 já validado.
+4. Prosseguir depois para sincronização cloud Thing → `ThingDevice/ALCameraDevice/TPCameraDeviceContext` → `WifiCameraParam` → factory SD.
+5. Não iniciar PoC runtime/APK enquanto a sequência mínima não estiver fundamentada.
