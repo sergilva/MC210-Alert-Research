@@ -2133,3 +2133,13 @@
 2. Inspeccionar a implementação concreta do callback/provider `h31.a` registado pelo adapter MERCUSYS (`x.f185591a`) e a forma como `TPMediaDevice` é populado para a MC210.
 3. Fechar os parâmetros obrigatórios `clientID`, timestamps, channel, eventType, sampleRate, mimeType e deviceIdMD5 a partir do evento SD real, sem inventar defaults.
 4. Só então decidir se é possível instanciar legitimamente o motor dentro da nossa app; manter a fronteira de isolamento Android e não usar classloader inter-apps.
+
+
+### 13.45.70 — nova auditoria de callsites dos parâmetros e provider Media SDK (24-12-2026)
+
+- Com base nas lacunas da auditoria 13.45.69, foi criado o workflow `.github/workflows/mc210-sd-param-provider-callsite-audit.yml`.
+- Objectivo: procurar sistematicamente todos os callsites de `WifiCameraParam`, respectivos construtores/atribuições, `PlaybackClipPlayViewModel`, `MediaDeviceCallBack`, `MediaDeviceListRepository`, `TPMediaDevice` e classes MERCUSYS de arranque/provider; extrair fontes integrais e inventário com SHA-256.
+- Commit que adicionou o workflow: `20c06266e62e2ddc61b18c154f34315ce824be8f`.
+- Run automática: `51495488940`, job `159141286633`; no momento deste registo estava `in_progress`, com checkout em execução e extracção ainda pendente. Não presumir resultado nem artefacto.
+- Este workflow é apenas auditoria estática. Não executa classes MERCUSYS, não acede à conta/câmara, não altera APK e não testa Pixel.
+- Próxima acção: consultar run/job/steps/logs; se concluir, descarregar e verificar artefacto, identificar o callsite exacto que constrói `iy0.a` e `WifiCameraParam`, e a implementação concreta do provider global `h31.a`. Se falhar, corrigir o extractor de acordo com os paths/erros observados. Actualizar esta secção com resultado e checksum.
