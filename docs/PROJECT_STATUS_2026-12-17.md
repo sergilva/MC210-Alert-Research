@@ -4076,3 +4076,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Objectivos: (1) obter o corpo de `IoTEdgeRegionTransfer.D`; (2) mapear callbacks e chamadores de e4/Z1; (3) seguir a reconciliação TCDeviceBean/ThingInfo até ALCameraDevice, TPCameraDeviceContext e provider Media SDK; (4) identificar se existe entrada de refresh executável sem UI e que estado exige.
 - A alteração desencadeia uma nova run automática. Não iniciar PoC Android/runtime ou APK até a sequência mínima e os campos obrigatórios estarem demonstrados.
 - O fallback Accessibility 0.11.11 mantém-se intacto e comprovado; nenhuma alteração foi feita à app nem ao motor de exportação nesta etapa.
+
+
+### Correcção de execução da auditoria seguinte — 24-12-2026
+- A primeira tentativa de actualizar o selector produziu o commit `88f63e18f46fc349525b158246a069601b805176`, mas a verificação posterior revelou que o conteúdo do workflow permaneceu sem alteração efectiva (content SHA igual ao anterior). Não associar esse commit a uma nova cobertura de auditoria.
+- Correcção efectiva aplicada ao workflow no commit `2a43492c14c1a6e160f0f849b81c4d40d462781b`; novo content SHA do workflow `9031dc24b7827573a44f8afec9b1175f1c5eac1c`.
+- A alteração acrescenta os métodos `IoTEdgeRegionTransfer.D`, `TPIoTClientManager.E0/F0/e4/d4/q1/J3/Z1` e classes internas de callback do manager ao dump. Aguardar e verificar a nova execução Actions antes de considerar esses alvos auditados.
+- A adenda 13.46.19 mantém-se válida quanto às descobertas da Run 51683902054; apenas o commit de expansão subsequente acima substitui o commit inicialmente indicado para a próxima auditoria.
