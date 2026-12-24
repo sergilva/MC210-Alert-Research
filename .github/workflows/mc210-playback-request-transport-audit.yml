@@ -119,7 +119,7 @@ jobs:
                 for ins in code.get_bc().get_instructions():
                   out=ins.get_output()
                   if "ThingCloudRepository;->C" in out:
-                    field_accesses.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
+                    field_accesses.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"opcode":ins.get_name(),"instruction":out})
                   if any(x in out for x in needles):
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
@@ -153,6 +153,9 @@ jobs:
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/l0;" and name in ("nh","td","<init>")) or
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/y;" and (name=="td" or name=="<init>" or name in ("J0","vi","wi","xi","yi","zi"))) or
                 (owner=="Lqz0/a;" and name in ("<init>","td","fd","fe")) or
+                (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
+                (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
+                (owner=="Lcom/tplink/libiotcloud/repository/g3;") or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
                 (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
