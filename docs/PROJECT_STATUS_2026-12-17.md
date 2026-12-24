@@ -4083,3 +4083,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Correcção efectiva aplicada ao workflow no commit `2a43492c14c1a6e160f0f849b81c4d40d462781b`; novo content SHA do workflow `9031dc24b7827573a44f8afec9b1175f1c5eac1c`.
 - A alteração acrescenta os métodos `IoTEdgeRegionTransfer.D`, `TPIoTClientManager.E0/F0/e4/d4/q1/J3/Z1` e classes internas de callback do manager ao dump. Aguardar e verificar a nova execução Actions antes de considerar esses alvos auditados.
 - A adenda 13.46.19 mantém-se válida quanto às descobertas da Run 51683902054; apenas o commit de expansão subsequente acima substitui o commit inicialmente indicado para a próxima auditoria.
+
+- Execução efectiva criada pelo commit `2a43492c14c1a6e160f0f849b81c4d40d462781b`: Run `51684531740`, run number 14, job `159767753367`; estado `in_progress` na consulta de 24-12-2026. Acompanhar esta run, verificar logs/cobertura do selector e só depois interpretar D/callbacks.
