@@ -110,6 +110,14 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w4(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->L1(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->M1(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->e4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->Z1(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->T4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->L3(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w1(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;-><init>(",
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T("
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->U(",
             "Lvq1/a$a;->f(",
             "Lqz0/xg;->Y9(",
@@ -176,8 +184,8 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
-                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1")) or
-                (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("U","<init>")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4")) or
+                (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("f","k","j")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
