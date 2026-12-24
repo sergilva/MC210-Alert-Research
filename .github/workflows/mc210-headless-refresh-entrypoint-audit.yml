@@ -49,24 +49,24 @@ jobs:
             "home_viewmodel": re.compile(r"HomeMainViewModel|TapoHomeViewModelFactory"),
             "home_refresh_manager": re.compile(r"TPHomeLoadingManager"),
             "preview_refresh": re.compile(r"CameraPreviewViewModel|TapoCameraPreviewFragment"),
-            "mtapi_companion": re.compile(r"vq1\\.a|MTAPI"),
+            "mtapi_companion": re.compile(r"vq1\.a|MTAPI"),
             "startup_component": re.compile(r"AppContext|WelcomeActivity|HomeFragmentV2|HomeActivity"),
             "headless_components": re.compile(r"BroadcastReceiver|JobIntentService|WorkManager|CoroutineWorker|StartupTask|AppStartUpTask"),
           }
           calls={
-            "tp_home_loading_D": re.compile(r"(?:TPHomeLoadingManager|tPHomeLoadingManager)\\s*\\)?[^;\\n]{0,180}\\.D\\s*\\("),
-            "mtapi_companion_d": re.compile(r"(?:vq1\\.a\\.INSTANCE|vq1\\.a\\.Companion|a\\.INSTANCE)\\.d\\s*\\("),
-            "home_vm_construct": re.compile(r"(?:new\\s+HomeMainViewModel|HomeMainViewModel\\.class|TapoHomeViewModelFactory)"),
-            "preview_refresh_b3": re.compile(r"\\.b3\\s*\\("),
-            "preview_refresh_x3": re.compile(r"\\.X3\\s*\\("),
-            "headless_trigger": re.compile(r"(?:onReceive\\s*\\(|doWork\\s*\\(|onHandleWork\\s*\\(|enqueueUniqueWork|PeriodicWorkRequest|OneTimeWorkRequest)"),
+            "tp_home_loading_D": re.compile(r"(?:TPHomeLoadingManager|tPHomeLoadingManager)\s*\)?[^;\n]{0,180}\.D\s*\("),
+            "mtapi_companion_d": re.compile(r"(?:vq1\.a\.INSTANCE|vq1\.a\.Companion|a\.INSTANCE)\.d\s*\("),
+            "home_vm_construct": re.compile(r"(?:new\s+HomeMainViewModel|HomeMainViewModel\.class|TapoHomeViewModelFactory)"),
+            "preview_refresh_b3": re.compile(r"\.b3\s*\("),
+            "preview_refresh_x3": re.compile(r"\.X3\s*\("),
+            "headless_trigger": re.compile(r"(?:onReceive\s*\(|doWork\s*\(|onHandleWork\s*\(|enqueueUniqueWork|PeriodicWorkRequest|OneTimeWorkRequest)"),
           }
           records=[]; selected=set(); callsites={k:[] for k in calls}
           for f in files:
             try: s=f.read_text(errors="ignore")
             except Exception: continue
             lines=s.splitlines()
-            rel=str(f.relative_to(root)).replace("\\\\","/")
+            rel=str(f.relative_to(root)).replace("\\","/")
             labels=[k for k,p in patterns.items() if p.search(s)]
             hits=[]
             for n,line in enumerate(lines,1):
@@ -91,7 +91,7 @@ jobs:
             "com/tplink/libbaseui/base/core/AppContext.java",
           )
           for f in files:
-            norm=str(f).replace("\\\\","/")
+            norm=str(f).replace("\\","/")
             if any(norm.endswith("/"+x) for x in exact):
               selected.add(f)
           out=Path("output/classes"); inventory=[]
@@ -103,14 +103,14 @@ jobs:
                   "callsites":callsites,"source_matches":records,"inventory":inventory}
           Path("output/headless-refresh-entrypoint-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
           with open("output/headless-refresh-entrypoint-audit.txt","w") as w:
-            w.write(f"JAVA_FILES={len(files)} SELECTED={len(inventory)}\\n")
+            w.write(f"JAVA_FILES={len(files)} SELECTED={len(inventory)}\n")
             for label,items in callsites.items():
-              w.write(label+"\\n")
-              for x in items: w.write(json.dumps(x,ensure_ascii=False)+"\\n")
-            w.write("SOURCE_MATCHES\\n")
+              w.write(label+"\n")
+              for x in items: w.write(json.dumps(x,ensure_ascii=False)+"\n")
+            w.write("SOURCE_MATCHES\n")
             for x in records:
-              w.write(x["path"]+" ["+",".join(x["labels"])+"]\\n")
-              for h in x["calls"]: w.write(f"  L{h['line']} [{h['kind']}] {h['text']}\\n")
+              w.write(x["path"]+" ["+",".join(x["labels"])+"]\n")
+              for h in x["calls"]: w.write(f"  L{h['line']} [{h['kind']}] {h['text']}\n")
           print(f"JAVA_FILES={len(files)} SELECTED={len(inventory)}")
           for label,items in callsites.items():
             print(label, len(items))
