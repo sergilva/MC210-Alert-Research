@@ -3288,3 +3288,45 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A auditoria é estática e só cobre invoke direto nos DEX base extraídos; não exclui reflexão/JNI/callbacks dinâmicos.
 - Ponto técnico a fechar: o campo `SnapshotBean.p` (`q()`) é opcional e, quando presente, `PlayBackClipViewModel.h2()` aplica `jc1/a.h()` para obter o identificador usado no gate `h.M()). Na construção de VideoInfo, o deviceIdMD5 base continua a vir de `SnapshotBean.f()`; a string auxiliar normalizada é transportada num campo adicional. A semântica/origem de `p` não está ainda demonstrada.
 - Sem alterações à APK; fallback Accessibility 0.11.11 intacto.
+
+
+
+## Adenda 13.46.02 — origem real do campo auxiliar e MD5 (24-12-2026)
+
+### Run 51669883972 — SnapshotBean writers / normalização
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51669883972`, job `159719337180`: `completed/success`.
+- Commit analisado `cf8f4e81048108002eeb949723143b1ec98865db`.
+- Artefacto `17802940590`, ZIP 264 723 bytes.
+- SHA-256 GitHub e verificado localmente: `3fac12b24ba4a42d14e587f216cbbe9c60dc8a889855619e58410aee0e7edf74`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_snapshot_provenance/`.
+- 17 DEX, 1 117 ocorrências directas de construtores/SnapshotBean.Q/jc1.a.h; o número é lexical bruto, não representa 1 117 writers únicos.
+- Construtores de SnapshotBean: 8 callsites directos no universo DEX. Principais:
+  - `PlayBackControlViewModel.b7(DetectionList wrapper)`: constrói cada SnapshotBean a partir de `SnapshotPlaybackItem`.
+  - `PlaybackClipPlayViewModel.b2()`: constrói SnapshotBean auxiliar para o caminho alternativo de clip e chama `Q(String)`.
+  - `SnapshotBeanDao.g(Cursor,int)`: reconstitui linhas persistidas.
+  - outros construtores sem argumento em caminhos específicos.
+- No callsite normal `PlayBackControlViewModel.b7()`, os argumentos passados ao construtor são, por ordem:
+  1. field `PlayBackControlViewModel.B`;
+  2. `PlayBackRepository.O3()`;
+  3. `SnapshotPlaybackItem.getFileId()`;
+  4. `getStartTime()`;
+  5. `getEndTime()`;
+  6. `getType()`;
+  7. `getEvents1()`;
+  8. **`getSrcDeviceId()`**;
+  9. `getChnEvents()`.
+- O construtor de SnapshotBean atribui o primeiro argumento a `deviceIdMD5` (campo a) e o oitavo argumento a `p` (campo devolvido por `q()`). Assim, no caminho normal SD, `SnapshotBean.q()` é preenchido com o `srcDeviceId` do `SnapshotPlaybackItem`; não é um campo arbitrário nem um token.
+- `PlayBackClipViewModel.h2(SnapshotBean)` usa `SnapshotBean.q()` se não nulo e aplica `jc1/a.h()`; se q for null, usa o ID guardado no contexto Playback (`this.d`).
+- `jc1/a.h(String)` é comprovadamente MD5: obtém bytes da String, aplica `MessageDigest.getInstance("md5")`, calcula digest e converte bytes para hexadecimal minúsculo. Logo, o valor derivado de `srcDeviceId` é o deviceIdMD5 usado pelo gate.
+- No caminho alternativo `PlaybackClipPlayViewModel.w2(Intent)`, recebe `key_hub_device_id`, `key_device_id`, MAC, hub flag, timestamps e user ID; guarda os IDs originais e calcula os respectivos MD5 com `jc1/a.h()`. `b2()` copia o hub ID para `SnapshotBean.q()`; depois `z2()` calcula gate ID por `f2()`, que selecciona o ID MD5 apropriado conforme hub/subdevice.
+- A classe `SnapshotBeanDao` também invoca `Q(String)` ao materializar dados persistidos. O setter Q não é usado apenas no caminho alternativo: faz parte da persistência ORM.
+- A lista SD normal não depende de um campo `q` fabricado: a fonte é `SnapshotPlaybackItem.getSrcDeviceId()` e o MD5 do contexto é campo separado.
+
+### Consequência para MC210
+- O esquema normal de Playback contém os dois identificadores necessários: `deviceIdMD5` do contexto de Playback e `srcDeviceId` por registo.
+- A correlação de evento FCM deve procurar o `SnapshotPlaybackItem`/SnapshotBean pelo dispositivo, intervalo temporal e duração, usando o registo real devolvido pelo sistema; não é necessário inventar fileId nem timestamps.
+- O caminho normal de Download obtém o ID gate a partir de `srcDeviceId` (MD5) quando disponível; caso contrário recorre ao ID do contexto.
+- Esta descoberta reduz a incerteza de construção de SnapshotBean, mas não prova que o endpoint/caminho de obtenção da lista Playback possa ser invocado headless nem que a MC210 esteja carregada no mapa IoT/TDP.
+- Próxima etapa: confirmar como `PlayBackControlViewModel.B` é inicializado (MD5 do device ID ou outra fonte), como `SnapshotPlaybackItem` é obtido sem UI, e se o serviço de Playback pode obter a lista SD em background com o contexto da MC210. Depois, mapear os dados reais para um adaptador independente do ViewModel.
+- Nenhuma app/APK alterada ou executada; sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
