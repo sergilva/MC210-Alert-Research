@@ -33,7 +33,7 @@ jobs:
                       Path(n).write_bytes(z.read(n))
           print("DEX_COUNT",len(list(Path(".").glob("classes*.dex"))))
           PY
-      - name: Extract request builder, dispatcher and transport implementations
+      - name: Extract playback request contracts and transport internals
         run: |
           set -euo pipefail
           python3 -m pip install --disable-pip-version-check androguard==4.1.3
@@ -41,43 +41,74 @@ jobs:
           from pathlib import Path
           from androguard.core.dex import DEX
           import json
-          owners={
+          targets={
             "Lqz0/gh;":"camera request builder",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
-            "Lcom/tplink/libtapocameranetwork/common/EnumCameraTransportType;":"transport type enum",
+            "Lcom/tplink/libtapocameranetwork/model/Method;":"camera RPC method enum",
+            "Lcom/tplink/libtapocameranetwork/model/Module;":"camera RPC module enum",
+            "Lcom/tplink/libtapocameranetwork/model/Section;":"camera RPC section enum",
+            "Lcom/tplink/libtapocameranetwork/model/Wrapper;":"camera RPC wrapper",
+            "Lcom/tplink/libtapocameranetwork/model/DailyPlaybackUtcFilter;":"daily playback UTC filter DTO",
+            "Lcom/tplink/libtapocameranetwork/model/MultipleResponse;":"local transport response envelope",
+            "Lqz0/df;":"playback response mapper",
+            "Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;":"IoT remote session",
+            "Ltz0/a;":"cloud REMOTE transport dispatcher",
+            "Ltz0/f;":"cloud REMOTE request executor",
+            "Lcom/tplink/libtapocameranetwork/transport/local/f0;":"local transport dispatcher",
+            "Lcom/tplink/libtapocameranetwork/transport/local/l0;":"local NVR dispatcher",
+            "Lcom/tplink/libtapocameranetwork/transport/local/y;":"local queued POST dispatcher",
           }
           classes=[]
           callsites=[]
+          needles=[
+            "Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;->h(",
+            "Ltz0/f;->b(",
+            "Ltz0/a;->td(",
+            "Lcom/tplink/libtapocameranetwork/transport/local/f0;->mh(",
+            "Lcom/tplink/libtapocameranetwork/transport/local/l0;->nh(",
+            "Lqz0/gh;->q1(",
+            "Lqz0/xg;->Y9(",
+            "Lqz0/xg;->td(",
+            "Lhz0/wh;->Ja(",
+          ]
           for dexpath in sorted(Path(".").glob("classes*.dex")):
             d=DEX(dexpath.read_bytes())
             for c in d.get_classes():
               owner=c.get_name()
               methods=list(c.get_methods())
-              supername=c.get_superclassname()
-              if owner in owners or supername=="Lqz0/xg;" or any(m.get_name()=="td" and "Lcom/tplink/libtapocameranetwork/model/Request;" in m.get_descriptor() for m in methods):
-                classes.append((dexpath.name,c,methods,supername))
+              if owner in targets:
+                classes.append((dexpath.name,c,methods))
               for m in methods:
                 code=m.get_code()
                 if code is None: continue
                 for ins in code.get_bc().get_instructions():
                   out=ins.get_output()
-                  if any(x in out for x in ["Lqz0/gh;->q1(","Lqz0/xg;->Y9(","Lqz0/xg;->td(","Lhz0/wh;->Ja(","Lhz0/wh;->hb(","Lhz0/wh;->jb(","Lhz0/wh;->t9(","Lhz0/wh;->N9(","Lhz0/wh;->ja("]):
+                  if any(x in out for x in needles):
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
           lines=[]
-          for dexname,c,methods,supername in classes:
+          for dexname,c,methods in classes:
             owner=c.get_name()
-            lines.append(f"===== CLASS {owner} | {owners.get(owner,'subclass/dispatcher implementation')} | {dexname} =====")
-            lines.append("SUPER "+str(supername))
+            lines.append(f"===== CLASS {owner} | {targets[owner]} | {dexname} =====")
+            lines.append("SUPER "+str(c.get_superclassname()))
             try: lines.append("INTERFACES "+str(list(c.get_interfaces())))
             except Exception: pass
             for m in methods:
               name=m.get_name(); desc=m.get_descriptor()
-              wanted=(owner=="Lqz0/gh;" and (name=="q1" or name in ("Tc","V3","q2"))) or (owner=="Lqz0/xg;" and name in ("Y9","td","<init>")) or (owner=="Lhz0/wh;" and name in ("Ja","hb","jb","t9","N9","ja","P7","Ua","W2")) or (name=="td" and "Lcom/tplink/libtapocameranetwork/model/Request;" in desc)
-              if owner=="Lcom/tplink/libtapocameranetwork/model/Request;" or owner=="Lcom/tplink/libtapocameranetwork/common/EnumCameraTransportType;":
-                wanted=True
+              wanted=(
+                (owner=="Lqz0/gh;" and name in ("q1","Tc","V3","q2")) or
+                (owner=="Lqz0/xg;" and name in ("Y9","td","<init>")) or
+                (owner=="Lhz0/wh;" and name in ("Ja","hb","jb","t9","N9","ja","P7","Ua","W2")) or
+                (owner=="Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;" and (name=="h" or name=="<init>")) or
+                (owner=="Ltz0/a;" and name in ("td","<init>")) or
+                (owner=="Ltz0/f;" and (name=="b" or name=="<init>")) or
+                (owner=="Lcom/tplink/libtapocameranetwork/transport/local/f0;" and name in ("mh","td","<init>")) or
+                (owner=="Lcom/tplink/libtapocameranetwork/transport/local/l0;" and name in ("nh","td","<init>")) or
+                (owner=="Lcom/tplink/libtapocameranetwork/transport/local/y;" and (name=="td" or name=="<init>")) or
+                owner in targets and owner not in ("Lqz0/gh;","Lqz0/xg;","Lhz0/wh;","Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;","Ltz0/a;","Ltz0/f;","Lcom/tplink/libtapocameranetwork/transport/local/f0;","Lcom/tplink/libtapocameranetwork/transport/local/l0;","Lcom/tplink/libtapocameranetwork/transport/local/y;")
+              )
               if not wanted: continue
               lines.append(f"--- METHOD {name}{desc} ---")
               code=m.get_code()
@@ -88,9 +119,9 @@ jobs:
                 for ins in code.get_bc().get_instructions():
                   lines.append(f"{off:04x} {ins.get_name():<24} {ins.get_output()}")
                   off+=ins.get_length()
-          (out/"request-transport-methods.txt").write_text("\n".join(lines),encoding="utf-8")
-          (out/"request-transport-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
-          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"super":s,"methods":len(ms)} for d,c,ms,s in classes],"target_callsites":len(callsites)},indent=2),encoding="utf-8")
+          (out/"playback-transport-methods.txt").write_text("\n".join(lines),encoding="utf-8")
+          (out/"playback-transport-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
+          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"methods":len(ms)} for d,c,ms in classes],"target_callsites":len(callsites),"output_lines":len(lines)},indent=2),encoding="utf-8")
           print("SELECTED_CLASSES",len(classes))
           print("TARGET_CALLSITES",len(callsites))
           print("OUTPUT_LINES",len(lines))
