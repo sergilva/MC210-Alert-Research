@@ -4085,3 +4085,37 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A adenda 13.46.19 mantém-se válida quanto às descobertas da Run 51683902054; apenas o commit de expansão subsequente acima substitui o commit inicialmente indicado para a próxima auditoria.
 
 - Execução efectiva criada pelo commit `2a43492c14c1a6e160f0f849b81c4d40d462781b`: Run `51684531740`, run number 14, job `159767753367`; estado `in_progress` na consulta de 24-12-2026. Acompanhar esta run, verificar logs/cobertura do selector e só depois interpretar D/callbacks.
+
+
+## Adenda 13.46.20 — Run 51684531740: Edge routing e sincronização IoT (24-12-2026)
+
+### Execução e integridade
+- Run `51684531740`, job `159767753367`: completed/success; todos os passos concluídos.
+- Commit auditado: `2a43492c14c1a6e160f0f849b81c4d40d462781b`.
+- Artefacto `17808438203`, `mc210-playback-request-transport-audit`, 230 139 bytes.
+- SHA-256 verificado localmente: `54ea1d68c231ad08b4512e3061314b6f7a27c230038352d4bd2b26be662dfa16`.
+- Extracção: 17 DEX, 164 classes seleccionadas, 931 callsites; dump de métodos 2 301 916 bytes. Auditoria estática, sem execução no Pixel.
+
+### 1. IoTEdgeRegionTransfer — resultado exacto
+- O método `D(String,String)` não escolhe directamente URL; apenas chama `y(String,String)` e devolve o boolean.
+- `y(deviceId, edgeServerUrl)` só devolve true se ambas as condições forem satisfeitas: (a) existe registo de ban do servidor IoT global para esse device/servidor, válido por até uma hora (`x(deviceId)` consulta mapa `l`); (b) existe registo de ban do servidor edge para o edgeServerUrl, válido por até uma hora (`C(edgeServerUrl)` consulta mapa `m`).
+- O callback `IoTEdgeRegionTransfer$a.a(Boolean)` escolhe o primeiro URL (argumento `b`) apenas quando o resultado é true e `IoTJwtManager.G()` devolve JWT não vazio; em qualquer outro caso escolhe o segundo URL (argumento `c`).
+- Assim, a decisão é failover/ban-state + presença de JWT IoT, não uma escolha baseada apenas na região do dispositivo. Os mapas de ban são persistidos por conta em SharedPreferences. Não confundir com o token AccountV2.
+- O callable `g3.call()` faz o pedido de decisão/transferência; `t(...) ` encadeia-o com o callback acima. O corpo de `g3.call()` é simples delegação para `q(...)`; a lógica decisiva está no método y e callback.
+
+### 2. Refresh online e callbacks
+- `TPIoTClientManager.e4(account, connectivityStatus, options)` é o método de refresh online completo. Compõe o fetch cloud `L1()`, estado Wi-Fi `j4(...)`, preparação BLE `S4(...)` e, no ramo não simplificado, `G1(account)`; depois aplica callbacks `g0/f0/e0/d0` para reconciliar e publicar a lista.
+- O callback `e0` recebe a lista de dispositivos e `DeviceListRefreshOptions`, faz reconciliação e notifica o callback de conclusão. A classe interna `g0` e restantes callbacks fazem parte da composição de refresh; o mapa interno é materializado durante esta cadeia, não pela simples chamada REST AccountV2.
+- `F4()` percorre valores do mapa `o`; para cada `ALCameraDevice` que não seja dual-lens sub, cria `MediaDevice` via `w1(ALCameraDevice)`. Quando CameraComponent existe, lê `isSupportRemoteRecordDownload()`; se suportado, activa a capacidade remota e agenda o carregamento correspondente. Isto confirma o elo ALCameraDevice → MediaDevice, mas só depois do mapa estar povoado e do CameraComponent estar disponível.
+- `TCDeviceRepository.U` e o ramo MER-specific permanecem no repositório de dispositivos cloud; esta auditoria ainda não prova que o resultado específico MER seja a mesma lista entregue ao e4 nem que, isoladamente, construa os contextos do motor SD.
+
+### 3. Conclusão arquitectural
+- A cadeia oficial de sincronização que precisamos reproduzir/reutilizar é mais extensa do que AccountV2 login: requer TCAccountContext/cliente IoT, fetch Thing/TC, refresh e reconciliação no TPIoTClientManager, mapa de ALCameraDevice, CameraComponent e provider Media SDK.
+- A cadeia é tecnicamente identificável e os métodos centrais estão agora concretos; ainda não foi localizado um gatilho headless público/estável nem provado que o refresh seja executável sem o ciclo de vida/UI oficial. Não iniciar runtime PoC até identificar construtor/contexto de manager, callback de refresh, conta/contexto e registo Media SDK com campos obrigatórios.
+- A MC210 concreta tem capability de exportação remota SD confirmada pelo utilizador; a lacuna é a materialização do contexto oficial e execução do motor na nossa app, não a capacidade remota da câmara.
+
+### 4. Próxima auditoria
+- Seguir callers directos de `e4`, `Z1`, `L1`, `M1` e `TCDeviceRepository.T/U` até ViewModel/serviço/worker; mapear quem fornece `ConnectivityStatus`, `DeviceListRefreshOptions` e `uw0/a` (conta).
+- Extrair corpos completos de callbacks `g0/f0/e0/d0`, o mapper de `TCDeviceBean`/ThingInfo para ALCameraDevice e a criação do CameraComponent; confirmar que o alias MC210 e deviceId são preservados.
+- Mapear o construtor de TPIoTClientManager e o DI provider em contexto headless, e verificar se é possível instanciar/obter os mesmos singletons sem executar Activity/UI. Manter a proibição de classloader/inicialização insegura de Application oficial.
+- Documento-mestre actualizado; nenhuma alteração à app/APK ou ao fallback Accessibility 0.11.11.
