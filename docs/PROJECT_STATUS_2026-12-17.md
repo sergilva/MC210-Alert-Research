@@ -397,8 +397,7 @@
 **Estado**
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
-- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.
-- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.
 - Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.
 - O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.
 - A análise pública da secção 13.45.20 sugere que o caminho de download SD é local à rede Wi-Fi e distinto de RTSP/ONVIF Profile S. O novo workflow pretende confirmar no código se o motor SD pode ser separado do bootstrap cloud, sem fabricar contexto nem contornar autenticação.
@@ -797,8 +796,7 @@
 4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
 **Estado**- Run `51314458624`: concluído com sucesso; artefacto inspeccionado.
 - Run `51314413958`: concluído com sucesso; artefacto inspeccionado.- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
-- Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.
-- Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
+- Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.- Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
 - Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.
 - SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
@@ -1197,7 +1195,6 @@
 - No momento desta actualização, ainda não foi confirmado um run/artefacto associado ao commit; verificar Actions antes de usar resultados.
 
 ### 13.45.44 — auditorias v2 e descoberta do bootstrap Media SDK (23-12-2026)
-
 **Auditoria LoginV2Result → TCAccountBean v2**
 - Run `51394894618`, job `158798838179`: completed/success.
 - Artefacto `17689237223`, `mc210-loginv2-tcaccountbean-mapping-audit-v2`; SHA-256 `202924fece5bec182442ca371472adbac3c9bc9681abc497ef95f6d523526fdb`.
@@ -1598,7 +1595,6 @@
 - Regex corrigida no commit `60c5b2d6ae90fbe2cc485bf9f174f0be3b46cf0d`; verificação do ficheiro confirmou `re.sub(r"\s+","",...)` nos dois pontos.
 - Para garantir uma nova execução da versão corrigida, foi criado commit adicional `0838dd5a3fe7ccd8c8c9b6adaf9665fedd751edd` no próprio workflow, com comentário explicativo. A run 15 `51451298557` está associada ao commit anterior `208f48c...` e deve ser considerada inválida para testar a regex corrigida.
 - Aguardar a run desencadeada pelo commit `0838dd5...`; validar o SHA do checkout, o artefacto, as chamadas não resolvidas e a resolução efectiva de overloads.
-
 **Estado do projecto**
 - Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste no Pixel.
 - Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
@@ -1997,7 +1993,6 @@
 - O inventário passa a localizar fontes pelo nome Java e a validar presença, evitando assumir package paths não confirmados. Para `AppContext.java`, filtra os dois packages relevantes (MERCUSYS e libbaseui).
 - A correcção não altera APK, aplicação ou runtime; apenas a auditoria estática.
 - A nova execução automática deste commit deve ser consultada antes de assumir sucesso. Ainda não há artefacto validado nesta adenda.
-
 **Retoma**
 1. Consultar a run desencadeada pelo commit `f83dc4f9050ea96c76057568f43bba8f769c80cd`, job, logs, artefactos e checksum.
 2. Confirmar que todas as classes foram extraídas; se alguma continuar ausente, procurar pelo nome da classe no inventário JADX, sem relaxar silenciosamente os gates.
@@ -2397,8 +2392,7 @@
 
 **Execução, integridade e âmbito**
 - Workflow: `.github/workflows/mc210-media-refresh-temporal-audit.yml`.
-- Commit analisado: `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.
-- Run `51608802047`, job `159515594026`: `completed/success`; todos os passos, incluindo descompilação e upload, concluídos.
+- Commit analisado: `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.- Run `51608802047`, job `159515594026`: `completed/success`; todos os passos, incluindo descompilação e upload, concluídos.
 - Artefacto `17778001388`, `mc210-media-refresh-temporal-audit`, 4 450 877 bytes.
 - SHA-256 GitHub e verificado localmente: `f5ccf4a8dee9f3a8fed30eaf6382c22656e16266660d0ed5147ed96bbc9086ff`.
 - ZIP descarregado para `/mnt/data/mc210-media-refresh-temporal-audit.zip`, checksum conferido e extraído em `/mnt/data/mc210_media_refresh_temporal3/`.
@@ -2798,7 +2792,6 @@
 - A versão corrigida foi verificada por leitura do ficheiro no commit: INVOKE, METHOD, classes(\d+)?\.dex e strings newline aparecem com escapes Python simples (uma barra no source), e a condição selecciona o owner do invoke-alvo, não exige que o caller seja uma das classes-alvo.
 - Run de referência após a correcção: 51660836396, commit ccca733744815bb1169192806da346ec8d11a9d8; job 159689386584. Na última consulta estava queued, sem passos executados. Não há artefacto nem resultado Smali ainda.
 - A run 51660759446 foi falhada por regex; não é resultado sobre a APK ou sobre os callsites. As execuções antigas não devem ser usadas como cross-check.
-
 **Ponto exacto de retoma**
 1. Consultar run 51660836396 / job 159689386584 até conclusão.
 2. Se falhar, obter logs e corrigir a causa real; não aceitar gate verde sem verificar APK_WITH_DEX, DEX_COUNT, número de ficheiros Smali, erros de desassemblagem e os cinco callsites obrigatórios.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - `Liy0/a(SnapshotBean)` copia:
   - `SnapshotBean.f()` → campo interno `c), devolvido por `Liy0/a.e()`;
   - conserva o próprio SnapshotBean;
-  - `SnapshotBean.r()` → timestamp inicial interno;
-  - define modo de tarefa 2 e chama inicialização temporal.
+  - `SnapshotBean.r()` → timestamp inicial interno;  - define modo de tarefa 2 e chama inicialização temporal.
 - `Liy0/a.e()` volta a devolver `SnapshotBean.f()` quando há SnapshotBean associado. Portanto o identificador-base passado a `Lwn/s.j()) e ao primeiro argumento de `VideoInfo` é o deviceIdMD5 já persistido no SnapshotBean.
 - `Liy0/a.w()` / `k()` devolvem start/end directamente do SnapshotBean quando presente; não dependem de valores calculados pela UI.
 - `Lwn/s.j()` cria `VideoInfo` com deviceIdMD5, channel ID, start/end, sample rate e MIME type. Copia event types/programas e, se existir `Liy0/a.v()), normaliza essa string via `l71/c.c()` e atribui-a ao campo auxiliar de VideoInfo; copia `Liy0/a.D()) para WifiCameraParam, inclusive quando null.
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run `51675636749`, job `159738401467`: `completed/failure`.
 - APKM passou SHA-256 e foram extraídos os 17 DEX sem erro.
 - A fase de análise falhou por `NameError: name 'dexp' is not defined`, numa referência errada à variável do loop ao registar o nome do DEX. Não foi uma falha de JADX/Androguard, nem evidência de ausência das classes.
-- Corrigido o campo para usar `dexpath.name` no workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
-- Commit correctivo: `374746e0fa9b3ebcadf88e33b923833415ed9c11`; a alteração desencadeia nova execução automática.
+- Corrigido o campo para usar `dexpath.name` no workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.- Commit correctivo: `374746e0fa9b3ebcadf88e33b923833415ed9c11`; a alteração desencadeia nova execução automática.
 - Não houve artefacto nesta run; nenhum resultado novo de implementação foi inferido a partir dela.
 - APK e fallback Accessibility 0.11.11 permanecem inalterados.
 
@@ -3778,3 +3769,36 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit: `8100b70ae0762c75f08cb1a57cec3de2f5ab9847`; blob SHA workflow `121ca5fe811d7e296ced8d915399452e3ec7c89c`.
 - Run automática `51677463710`, job `159744432616`; status `in_progress` na primeira consulta. Checkout ainda em execução, sem artefacto.
 - Próximo passo: aguardar resultado, verificar se o extractor consegue ler annotations; se a API Androguard não as expuser, corrigir o script ou usar decompilação Smali/JADX. Não assumir ausência de rota/endpoints.
+
+## Adenda 13.46.12 — Run 51677463710: ThingCloudRepository.K0 e encaminhamento regional (24-12-2026)
+
+### Execução e integridade
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51677463710`, job `159744432616`: `completed/success`.
+- Commit auditado: `8100b70ae0762c75f08cb1a57cec3de2f5ab9847`.
+- Artefacto `17804753815`, ZIP SHA-256 `425f8aca306f51b024d8862ef8de750eae8390212407a2ea75b7875aa129651c`, verificado localmente.
+- 17 DEX; 32 classes; dump 1 080 664 bytes; análise estática apenas.
+
+### 1. ThingCloudRepository.K0
+- `K0(thingUrl, sessionId, ThingServiceParams)` consulta mapa interno `C` por sessionId, recupera `ThingInfo` quando disponível e lê `appServerUrl` e `edgeAppServerUrl`.
+- Entrega `IoTJwtManager`, sessionId e ambos os URLs a `IoTEdgeRegionTransfer.t(...)`.
+- Depois aplica callbacks internos `ThingCloudRepository$m`, `w3`, `l`, `i` e scheduler. `L0()` é wrapper de K0 com tratamento de erro e scheduler.
+- O método não constrói directamente uma chamada Retrofit visível. O próximo alvo é o conteúdo de `IoTEdgeRegionTransfer.t` e o preenchimento do mapa `C` com ThingInfo.
+
+### 2. Contexto de conta e API
+- `AbstractIoTCloudRepository(Lh90/a)` recebe contexto de conta HTTP e resolve `WebServiceV2Api` pelo Retrofit do contexto.
+- `ThingCloudRepository(Lh90/a)` resolve `ThingApi` e outras APIs pelo cliente Retrofit, e resolve `MqttRepository`, `IoTJwtManager` e `IoTEdgeRegionTransfer` pelo contentor de DI.
+- `ThingApi` contém métodos Retrofit `executeThingService`, `executeThingServiceQos0`, `executeThingServiceSync` e `executeThingServiceSyncV2`; os corpos são interfaces sem bytecode.
+- A leitura de annotations via API actual do Androguard devolveu AttributeError; isto é limitação do extractor, não ausência de annotations/rotas. O próximo workflow alarga a extracção e inclui a rota regional e o mapa de ThingInfo.
+- O artefacto não permite ainda declarar endpoint, headers, JWT exacto, política de fallback ou request HTTP final.
+
+### 3. Estado
+- A cadeia IoT_REMOTE passa por contexto HTTP de conta + ThingCloudRepository + ThingInfo + IoTJwtManager + IoTEdgeRegionTransfer. A sessão remota por si só não basta.
+- Não se demonstrou ainda que este caminho foi o utilizado nos dois testes reais de exportação MC210; não inferir a partir da existência do código.
+- Sem alterações APK/runtime; Accessibility 0.11.11 preservado.
+
+## Suplemento 13.46.12-A — auditoria de encaminhamento regional lançada
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml` ampliado para extrair `IoTEdgeRegionTransfer`, `IoTJwtManager`, `ThingInfo` e callbacks internos `ThingCloudRepository$m/w3/l/i/h`.
+- Commit: `43fbbe962c19b7c0c8bbaefff0ab1e62a99d82d0`; blob SHA workflow `821ef483f28692515342446546c0a2cd5a69bff5`.
+- Run automática `51677882139`, job ainda por iniciar na última consulta; estado run `queued`.
+- Objectivo: descobrir como `IoTEdgeRegionTransfer.t` selecciona endpoint/região, como obtém/usa JWT e como é preenchido o mapa `ThingInfo`. Não executar pedidos nem alterar APK.
