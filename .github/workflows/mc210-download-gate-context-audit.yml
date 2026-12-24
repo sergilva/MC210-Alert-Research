@@ -43,6 +43,11 @@ jobs:
           import json
           targets={
             "Lcom/tplink/libtapocameraapi/utils/h;":"device eligibility helper",
+            "Lr81/g;":"device eligibility sub-helper",
+            "Lcom/tplink/libtapocameraapi/utils/b;":"camera runtime environment helper",
+            "Lcom/tplink/libtapocameranetwork/model/CameraComponent;":"camera capability component",
+            "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;":"IoT camera device model",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"global IoT device manager",
             "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;":"active SD download ViewModel",
             "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;":"playback context and WifiCameraParam provider",
             "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;":"alternate playback clip ViewModel",
