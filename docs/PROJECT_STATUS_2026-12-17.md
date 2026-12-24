@@ -2718,3 +2718,8 @@
 - Correcção aplicada no script `scripts/mc210_dex_method_invoke_audit.py`, commit `2d30c4ea1a254f578302d7c2fecddeec94bf518d`: tabela de larguras revista para opcodes Dalvik/DEX standard, mantendo tratamento de payloads packed-switch/sparse-switch/array-data e acrescentando validação de limites para cada instrução. Qualquer code_item truncado ou largura inválida passa a falhar explicitamente em vez de gerar callsites silenciosamente incompletos.
 - Nova execução automática lançada pelo push do script; localizar pelo `head_sha` `2d30c4ea1a254f578302d7c2fecddeec94bf518d`. Só aceitar resultados após job verde, artefacto íntegro e análise das chamadas.
 - O artefacto `17795173048` é diagnóstico preliminar e não deve ser usado para conclusões negativas ou contagens finais.
+
+**Repetição após correcção do parser**
+- Run `51655018853`, run number 3, job `159670137077`, commit `2d30c4ea1a254f578302d7c2fecddeec94bf518d`.
+- Na última consulta, job ainda `in_progress`, no checkout; os passos de verificação APKM, parsing e upload estavam pendentes. Não existe ainda artefacto nem resultado para validar.
+- A execução anterior `51653334966` teve sucesso operacional, mas o seu relatório é preliminar e não deve fundamentar conclusões devido à falha descoberta no mapa de larguras Dalvik.
