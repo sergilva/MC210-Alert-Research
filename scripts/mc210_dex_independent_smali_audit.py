@@ -15,8 +15,8 @@ TARGETS={
  "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;":{"j","h"},
  "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;":{"b"},
 }
-INVOKE=re.compile(r'^\\s*invoke-[^\\s]+\\s+\\{.*?\\},\\s*(L[^;]+;)->([^\\s(]+)(\\(.*)$')
-METHOD=re.compile(r'^\\s*\\.method\\s+.*?([^\\s]+)(\\(.*)$')
+INVOKE=re.compile(r'^\s*invoke-[^\s]+\s+\{.*?\},\s*(L[^;]+;)->([^\s(]+)(\(.*)$')
+METHOD=re.compile(r'^\s*\.method\s+.*?([^\s]+)(\(.*)$')
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True); Path("output").mkdir(exist_ok=True)
@@ -28,7 +28,7 @@ def main():
             p=ROOT/f"{i:02d}_{n.rsplit('/',1)[-1]}"
             p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(z.read(n))
             with zipfile.ZipFile(p) as az:
-                dex=[x for x in az.namelist() if re.fullmatch(r"classes(\\d+)?\\.dex",x)]
+                dex=[x for x in az.namelist() if re.fullmatch(r"classes(\d+)?\.dex",x)]
             if dex: apk_paths.append((p,dex))
     results=[]; decode_errors=[]; total_dex=0; smali_files=0
     for i,(apk,dex_entries) in enumerate(apk_paths):
@@ -82,7 +82,7 @@ def main():
     for x in results:
         lines.append(f'{x["caller_owner"]}->{x["caller"]} => {x["target_owner"]}->{x["target_name"]}{x["target_proto"]} [{x["smali"]}:{x["line"]}]')
     for x in missing: lines.append("MISSING "+json.dumps(x))
-    TXT.write_text("\\n".join(lines)+"\\n",encoding="utf-8")
-    print("\\n".join(lines))
+    TXT.write_text("\n".join(lines)+"\n",encoding="utf-8")
+    print("\n".join(lines))
     if decode_errors or missing: raise SystemExit("independent smali cross-check failed")
 if __name__=="__main__": main()
