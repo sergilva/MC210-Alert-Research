@@ -52,6 +52,8 @@ jobs:
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
             "Lru/h;":"application bootstrap and dependency injection root",
+            "Lru/a;":"application bootstrap lifecycle callback",
+            "Lru/h$a;":"application lifecycle and process callback",
             "Ll90/d;":"Tapo app context and Media SDK initialization",
             "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;":"cloud environment startup task",
             "Lcb1/v1;":"Media SDK device provider registration",
@@ -134,6 +136,12 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;->C(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;-><init>(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;->a(",
+            "Lru/h;->l(",
+            "Lru/h;->g(",
+            "Lru/a;->",
+            "Lru/h$a;->",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;",,
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->X3(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c4(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c3(",
@@ -184,7 +192,7 @@ jobs:
                   out=ins.get_output()
                   if "ThingCloudRepository;->C" in out:
                     field_accesses.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"opcode":ins.get_name(),"instruction":out})
-                  if any(x in out for x in needles):
+                  if any(x in out for x in needles) or "TPHomeLoadingManager" in out or "TPIoTClientManager$j0" in out or "Lru/h;" in out or "Lru/a;" in out:
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
           lines=[]
