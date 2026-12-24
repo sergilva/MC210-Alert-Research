@@ -3390,3 +3390,37 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit `9ffdb6e392499bb8204fb239204637206085b041`; workflow blob SHA `a404e0140b6884623e1b1d74dbfb29387bb2c07a`.
 - Branch confirmado nesse commit. No último poll, ainda não havia nova run visível na API Actions; não assumir que executou. Voltar a consultar antes de prosseguir com análise.
 - Esta auditoria deverá revelar o construtor/atribuição de `PlaybackMainViewModel.e`, os métodos de rede/repositório e os parâmetros de contexto. Continua sem executar código MERCUSYS.
+
+
+
+## Adenda 13.46.04 — origem confirmada do ID e dependências do Playback (24-12-2026)
+
+### Run 51670789519 — Playback repository/context audit
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51670789519`, job `159722365908`: `completed/success`.
+- Commit analisado `9ffdb6e392499bb8204fb239204637206085b041`.
+- Artefacto `17802791795`, 376 847 bytes; SHA-256 verificado localmente `e2380f1119d94dd7f94dae732505df9e76931ed129dd8857b9868a90b6627bf7`.
+- ZIP extraído em `/mnt/data/mc210_playback_context_run516707/`.
+- 17 DEX; 33 classes-alvo no inventário. O extractor encontrou as três classes centrais de Playback e `iz0/q`; os hints de `TPCameraDeviceContext`, `MediaDevice` e `TPMediaDevice` estavam errados e não extraíram essas classes.
+
+### Descoberta decisiva: identidade do dispositivo
+- Construtor `PlaybackMainViewModel(Application,TPCameraDeviceContext)` lê directamente `TPCameraDeviceContext.getDeviceIdMD5()` e atribui o valor a `PlaybackMainViewModel.e) e `g`.
+- O mesmo construtor obtém `ALCameraDevice` de `TPCameraDeviceContext.getCameraDevice()` e resolve `CommonCameraRepository` e `CameraSettingRepository` pelo contentor de repositórios, usando o deviceIdMD5.
+- Portanto, a origem do ID base está confirmada: não é calculado a partir da notificação nem de um alias; vem do contexto real da câmara já materializado no runtime IoT.
+- `PlayBackControlViewModel.p6(PlaybackMainViewModel)` copia esse ID para B, usado como deviceIdMD5 em SnapshotBean.
+- O método `PlaybackMainViewModel.j4()` consulta `TPIoTClientManager.P1(e)`, exige que o resultado seja `ALCameraDevice`, verifica propriedades do dispositivo e acede ao `getTdpCameraDevice()`. Isto confirma que o contexto Playback pressupõe um dispositivo no gestor global e o respectivo contexto TDP; não é possível fabricar apenas o ID e esperar que a exportação funcione.
+
+### Repositório Playback
+- `PlayBackBaseRepository(TPCameraDeviceContext)` herda de `CameraRepository` e inicializa estado LiveData, listas, mapas, calendários e estado de playback.
+- `PlayBackRepository(TPCameraDeviceContext)` herda do base e constrói um identificador interno derivado de cloud username + deviceIdMD5 (hash), usado para estado/cache por conta/dispositivo.
+- O wrapper `iz0/q` contém `DetectionList`, um booleano e campos auxiliares; não é, por si só, a chamada de rede.
+- `PlayBackRepository` contém operações para obter dados de playback e metadados (métodos obfuscados como `C7/r7/s7`, `W7/X7`, `a8/b8/c8`), e o base repository agrega resultados de segmentos/deteções. Ainda não foi isolado o método público exacto que devolve a lista SD `SnapshotPlaybackItem` nem a cadeia de chamada que a invoca sem UI.
+- `TPCameraDeviceContext` foi procurado sob o package incorrecto `.../device/`; o descritor real indica `com.tplink.libtapocameranetwork.TPCameraDeviceContext`. Corrigir o selector na próxima auditoria.
+- O caminho de dados continua a exigir: contexto TPCameraDeviceContext válido → ALDevice no TPIoTClientManager → CameraComponent/SD capability → PlayBackRepository → DetectionList/SnapshotPlaybackItem → SnapshotBean → motor SD.
+
+### Próximo passo
+- Corrigir o package hint de TPCameraDeviceContext.
+- Acrescentar ao scanner DEX índice de todos os construtores e callsites para `PlaybackMainViewModel` e `PlayBackRepository`, e todas as chamadas aos métodos públicos/operacionais do repository.
+- Inspeccionar métodos exactos de aquisição diária e listagem de detecções, identificando o endpoint/repository de rede, parâmetros temporais e CameraComponent.
+- Verificar se há chamada independente da UI ou se o único caller é ViewModel/Fragment.
+- Sem alterações à APK, sem execução de código MERCUSYS, sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
