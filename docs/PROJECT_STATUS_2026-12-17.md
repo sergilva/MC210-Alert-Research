@@ -2390,3 +2390,16 @@
 3. Determinar se existe um mecanismo suportado de refresh cloud em background no SDK (por exemplo, serviço/receiver/work task) que não dependa de criar HomeMainViewModel; não iniciar uma PoC até localizar esse método e as suas pré-condições.
 4. Preservar a distinção entre restaurar cache e sincronizar cloud; não fabricar `ALCameraDevice`, `MediaDevice`, `TPMediaDevice`, `WifiCameraParam` ou capacidades.
 5. Manter este ficheiro como único documento-mestre. Sem alterações à APK ou ao fallback Accessibility 0.11.11 nesta etapa.
+
+### 13.45.78 — auditoria dirigida do scheduler de tarefas de arranque (24-12-2026; em curso)
+
+- A leitura das fontes integrais de `AppContext` e `l90.d` mostrou que as tarefas `e` (init Media SDK) e `f` (restore cache) são registadas no executor `gc.f`, mas a classe do scheduler e as regras de ordenação/dependências não ficaram incluídas no artefacto anterior.
+- O método base `AppContext.l(Application, lt.b)` cria o executor por `gc.f.h()`, chama `gc.f.e(Application)`, regista tarefas base e chama `m()`. O contexto MERCUSYS acrescenta `e,c,g,f,C0725d` e chama `m()`/ `b()`.
+- A tarefa `e` de `l90.d` declara dependência de `SPInitTask`; a tarefa `f` declara dependências de `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask`. Não foi localizada uma dependência explícita `e → f` ou `f → e`.
+- Foi ampliado o workflow `.github/workflows/mc210-media-refresh-temporal-audit.yml` para incluir todas as fontes JADX sob `gc/`, bem como as fontes integrais de `AppContext`, `l90.d` e `AppStartUpTaskExecutor/Registry`.
+- Commit da ampliação: `f53e2f598b90324c72236f3a4d67e13b5ce66851`.
+- Nova run automática: `51602579002`, job `159494725551`; estado consultado: `in_progress`, checkout em curso, sem artefacto ainda.
+- Objectivo: confirmar se as classes `gc.f/gc.c/gc.b` estão incluídas no APKM, extrair a implementação do scheduler e determinar se as dependências definem ordenação, concorrência, retries e conclusão das tarefas. A auditoria também deve validar a ordem relativa entre inicialização do Media SDK e restauração da cache.
+- Não interpretar a ausência de fontes `gc/` no artefacto anterior como ausência dessas classes na APKM: a primeira auditoria só copiava os 761 ficheiros seleccionados por tokens e não extraía o pacote do scheduler.
+- Nenhuma app/APK foi alterada ou executada; sem teste Pixel, pedido cloud ou exportação. Fallback Accessibility 0.11.11 intacto.
+- Próxima acção: consultar run/job/steps; quando concluir, descarregar o artefacto, verificar SHA-256 e inspeccionar as fontes `gc/` e o grafo de tarefas. Se o scheduler estiver numa dependência externa não incluída no APKM, registar isso como limitação e seguir o comportamento através dos callsites/callbacks, sem assumir uma ordem.
