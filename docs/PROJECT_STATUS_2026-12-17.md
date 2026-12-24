@@ -2704,3 +2704,7 @@
 - A falha não constitui resultado sobre referências/callsites DEX; não foi gerado artefacto.
 - Workflow corrigido no commit 9ccb5935cbc62b9d264a898acfe1d57d1d7748f6: percorre todas as entradas APK, atribui prefixo numérico aos nomes de saída para evitar colisões de basename, regista cada entrada e apenas falha se não encontrar APK algum.
 - Nova run automática esperada pelo push deste commit; identificar pelo head_sha 9ccb5935cbc62b9d264a898acfe1d57d1d7748f6 e continuar a partir da verificação/extracção.
+
+**Repetição lançada**
+- Run corrigida: `51653334966`, run number 2, job `159664509334`, commit `9ccb5935cbc62b9d264a898acfe1d57d1d7748f6`.
+- Estado na última consulta: `in_progress`; o checkout estava em execução. Os passos de extracção e parsing ainda não tinham começado; sem artefacto.
