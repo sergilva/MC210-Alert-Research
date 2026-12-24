@@ -398,7 +398,6 @@
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
 - Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)
-
 - Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.
 - Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.
 - Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.
@@ -798,7 +797,6 @@
 **Próximo passo**1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
 2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
 4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
-
 **Estado**
 - Run `51314458624`: concluído com sucesso; artefacto inspeccionado.
 - Run `51314413958`: concluído com sucesso; artefacto inspeccionado.
@@ -1197,8 +1195,7 @@
 3. Construir o grafo de dependências do motor SD e determinar que parte pode ser isolada sem inicializar a Application/DI oficial e sem fabricar objectos de conta/dispositivo.
 4. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado; não alterar nem criar APK de integração directa sem evidência técnica e teste real.
 
-**Auditoria adicional de MediaCallBack**
-- Foi criado o workflow `.github/workflows/mc210-media-callback-registration-audit.yml`, commit `7486b87535604db410fed0d73618f3bfd8edcb94`.
+**Auditoria adicional de MediaCallBack**- Foi criado o workflow `.github/workflows/mc210-media-callback-registration-audit.yml`, commit `7486b87535604db410fed0d73618f3bfd8edcb94`.
 - Esta auditoria alarga a pesquisa a todos os ficheiros Java de todos os splits, em vez de limitar a pesquisa às raízes de pacotes usadas na auditoria anterior. Recolhe referências a `MediaCallBack`, `l90.d`, `TPMediaKit` e potenciais métodos de registo/bootstrap, emitindo apenas metadados e linhas sanitizadas.
 - O objectivo é localizar adapters, pontos de registo e caminhos de criação de callbacks que a pesquisa JNI e a pesquisa restrita anterior não conseguiram explicar.
 - A existência de referências textuais não será tratada como prova de chamada real; os candidatos terão de ser confirmados no grafo DEX e no fluxo de execução.
@@ -1598,7 +1595,6 @@
   - `Lpc1/w;`: 4 assinaturas declaradas, 2 classes implementadoras (`Lpc1/f0;` e `Lpc1/j;`), 8 métodos efectivos.
 - BFS: 502 métodos visitados/enfileirados, profundidade configurada 8, fila esgotada, 55 caminhos para serviços/runtime partilhados e zero caminhos truncados.
 - Portanto, o gate das três interfaces está agora satisfeito. Isto valida a descoberta de implementadores e o dispatch destas interfaces, mas não prova por si só completude de todas as chamadas internas.
-
 **19 chamadas SD ainda não resolvidas — causa provável**
 - O JSON de grafo lista 19 chamadas internas não resolvidas. Incluem chamadas directas a construtores/métodos SD, por exemplo `Lpc1/i0;.<init>`, `Lwn/s.E`, `Lnc1/b.g`, `Lwc1/b.<init>`, além de chamadas às interfaces já analisadas.
 - Ao comparar o parser com os índices, detectou-se uma inconsistência: os descritores lidos de instruções são normalizados removendo espaços, mas `m.get_descriptor()` era guardado sem a mesma normalização em `method_by_sig` e `declared_method_sigs`. O próprio relatório de implementadores mostra descritores com espaços (por exemplo `(Ljava/lang/String; I)V`), enquanto as referências do callsite são normalizadas (`(Ljava/lang/String;I)V`). Isto explica plausivelmente as falhas de correspondência, mas ainda carece de confirmação numa nova run.
@@ -1998,7 +1994,6 @@
 
 
 ### 13.45.66 — diagnóstico e correcção da execução falhada da auditoria de fontes integrais (24-12-2026)
-
 **Resultado das duas execuções**
 - Run `51481157556` — `MC210 Bootstrap IoT Media Init Audit`: `completed/success`; job `159093783833`; artefacto `17724584164`, SHA-256 `a840de91e6ad52c83ec795f880b9dedcf0b3b22e13b47f7187a42a0d4d4219e2`. Esta execução não falhou.
 - Run `51483555853` — `MC210 Media Task and Device Sync Audit`: `completed/failure`; job `159101766141`; sem artefacto.
@@ -2397,8 +2392,7 @@
 - Correcção: selector agora testa `"/gc/" in rel`, preservando o caminho completo. Commit `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.
 - Nova run automática `51608802047`, job `159515594026`; na última consulta encontrava-se `in_progress`, ainda no checkout. Sem artefacto disponível. Aguardar conclusão e validar o novo ZIP antes de interpretar o scheduler.
 
-**Descoberta adicional: callback de reload**
-- Na fonte integral `TPMediaKit.java`, o adaptador interno que implementa `t31.a` encaminha `reloadDeviceFromMemoryToSDK()` para o `MediaCallBack` passado a `TPMediaKit.initSDK`. Se callback ausente, devolve `false`.
+**Descoberta adicional: callback de reload**- Na fonte integral `TPMediaKit.java`, o adaptador interno que implementa `t31.a` encaminha `reloadDeviceFromMemoryToSDK()` para o `MediaCallBack` passado a `TPMediaKit.initSDK`. Se callback ausente, devolve `false`.
 - Na fonte integral `l90/d.java`, o callback MERCUSYS implementa esse método como `TPIoTClientManager.l4()`.
 - A pesquisa global desta execução encontrou apenas o override em `l90/d.java` e o forwarding no adaptador `TPMediaKit.java`; não encontrou um chamador Java adicional que permita identificar o gatilho.
 - `l4()` percorre o mapa IoT já existente, converte câmaras em `MediaDevice` e chama `MediaDeviceAPI.loadDeviceIntoSDK`. Não inicia sincronização cloud nem cria a lista de dispositivos. Portanto, este callback é uma via de recarga cache/memória, não a solução para materializar a MC210 quando o mapa está vazio.
@@ -2798,7 +2792,6 @@
 - Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
 - Documento-mestre actualizado no mesmo ficheiro único; esta adenda substitui a run 6 como referência para os índices dos callsites.
 
-
 ### 13.45.92 — início do cross-check independente Smali/Apktool (24-12-2026)
 
 **Objectivo**
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 ## Adenda 13.46.01 — SnapshotBean e proveniência dos parâmetros SD (24-12-2026)
 
-### Run 51669337364 — SnapshotBean audit (sucesso)
-- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+### Run 51669337364 — SnapshotBean audit (sucesso)- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
 - Run `51669337364`, job `159717508008`: `completed/success`.
 - Commit analisado: `cddf8aaf4925cec9c817a27e27ce3ec4a1345bf5`.
 - Artefacto `17800594692`, `mc210-download-gate-context-audit`, 245 389 bytes.
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 ## Adenda 13.46.08 — resultado da auditoria da implementação Playback (24-12-2026)
 
 ### Run 51675201324 — request builder e dispatcher, primeira leitura
-- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`, commit de expansão `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`.
-- Run `51675201324`, job `159736937875`: `completed/success`.
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`, commit de expansão `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`.- Run `51675201324`, job `159736937875`: `completed/success`.
 - Artefacto `17804712629`, `mc210-download-gate-context-audit`, 530 377 bytes.
 - SHA-256 ZIP: `f69a931718070b53db2f95b6c003e92d1e1909197fccb6c5cc75cc7922e4eb46`, coincide com o digest publicado pelo GitHub e verificado localmente.
 - Conteúdo: 17 DEX; dump de métodos/callsites; 14 ficheiros; análise estática, sem execução MERCUSYS, pedido cloud/câmara ou teste Pixel.
@@ -3748,3 +3739,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit: `fb496f527bf42ebefd9cdd748807f9be12b8df57`; blob SHA workflow `81ebc7da32885a58f0164f9d33b7fba8c4b5e7ea`.
 - Run automática `51676970935`, run number 4, push, criada 24-12-2026 22:17:50Z; estado inicial `queued`.
 - Próximo passo: consultar job, validar resultado e artefacto. Se falhar, diagnosticar os logs; não inferir ausência de classes por falha do extractor.
+
+### Suplemento 13.46.10-B — valores wire legíveis do pedido de pesquisa
+- A inicialização dos enums no DEX confirma os valores String:
+  - `Method.SEARCH_VIDEO_WITH_UTC` → `searchVideoWithUTC`;
+  - `Module.PLAYBACK` → `playback`;
+  - `Section.PLAYBACK_TIME_FILTER_UTC` → `search_video_with_utc`.
+- Assim, o envelope construído pelo método é semanticamente `method=searchVideoWithUTC`, `module=playback`, `section=search_video_with_utc`, com dados `DailyPlaybackUtcFilter`.
+- Estes são valores de enum/DTO no cliente; ainda não foi capturada uma mensagem serializada real no transporte nem confirmada a unidade dos timestamps.
