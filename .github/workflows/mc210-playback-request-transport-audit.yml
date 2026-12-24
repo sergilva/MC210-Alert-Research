@@ -52,6 +52,10 @@ jobs:
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;":"application foreground/background lifecycle delegate",
+            "Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;":"shared Android application lifecycle receiver",
+            "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;":"MERCUSYS lifecycle registration context",
+            "Lcom/tplink/mercusys/component/core/lifecycle/t;":"auto-connect lifecycle observer",
+            "Lcom/tplink/mercusys/component/core/lifecycle/y0;":"mesh connection lifecycle observer",
             "Lb81/a;":"account context registry and provider lifecycle",
             "Lvq1/a;":"MERCUSYS provider singleton and lifecycle bridge",
             "Lcom/tplink/iot/viewmodel/home/HomeMainViewModel;":"home screen refresh caller",
@@ -135,6 +139,10 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;-><init>(",
             "Lvq1/a$a;->d(",
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;->",
+            "Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;->",
+            "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;->",
+            "Lcom/tplink/mercusys/component/core/lifecycle/t;->",
+            "Lcom/tplink/mercusys/component/core/lifecycle/y0;->",
             "Lru/a;->",
             "Lru/h;->",
             "Lru/h$a;->",
@@ -211,6 +219,20 @@ jobs:
                   if any(x in out for x in needles) or "TPHomeLoadingManager" in out or "TPIoTClientManager$j0" in out or "Lru/h;" in out or "Lru/a;" in out:
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
+          from androguard.core.bytecodes.apk import APK
+          apk=APK("base.apk")
+          manifest={
+            "package":apk.get_package(),
+            "permissions":apk.get_permissions(),
+            "activities":[],
+            "services":[],
+            "receivers":[],
+            "providers":[]
+          }
+          for kind, getter in (("activities",apk.get_activities),("services",apk.get_services),("receivers",apk.get_receivers),("providers",apk.get_providers)):
+            for name in getter():
+              manifest[kind].append({"name":name,"exported":apk.get_element("application",kind[:-1] if kind!="activities" else "activity")})
+          (Path("audit")/"android-manifest-components.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
           lines=[]
           for dexname,c,methods in classes:
             owner=c.get_name()
@@ -248,10 +270,15 @@ jobs:
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("d","f","k","j")) or
                 (owner=="Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;") or
+                (owner=="Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;") or
+                (owner=="Lcom/tplink/mercusys/component/core/lifecycle/AppContext;") or
+                (owner in ("Lcom/tplink/mercusys/component/core/lifecycle/t;","Lcom/tplink/mercusys/component/core/lifecycle/y0;")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
                 (owner=="Ll90/d;") or
                 owner.startswith("Ll90/d$") or
+                owner.startswith("Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate$") or
+                owner.startswith("Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver$") or
                 owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/") or
                 owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager") or
                 (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
