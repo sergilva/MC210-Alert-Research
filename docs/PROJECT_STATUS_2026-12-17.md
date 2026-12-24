@@ -4274,3 +4274,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A recolha passa agora a incluir todas as instruções DEX que referenciem `TPHomeLoadingManager`, `TPIoTClientManager$j0`, `ru/h` e `ru/a`, não apenas invocações de métodos previamente enumerados. Foram acrescentadas as classes de lifecycle/bootstrap `ru/a`, `ru/h$a` e subclasses internas de `ru/h`.
 - Run `51688595358`, run number 20, commit acima, identificada na API Actions com estado `queued`. Aguardar resultado/artefacto para localizar DI factories, callsites do bootstrap e o produtor do `LoginAndTDPBean`.
 - O documento inclui agora as conclusões integrais da Run 19; nenhuma alteração à APK nem ao fallback Accessibility.
+
+
+### Falha e correcção da auditoria DI/bootstrap — Run 51688595358
+- Run `51688595358`, job `159781201999`, falhou no passo “Extract playback request contracts and transport internals”. Verificação do APKM e extracção dos DEX concluíram com sucesso; a instalação de Androguard também concluiu.
+- Causa exacta no log: `SyntaxError: invalid syntax` na linha 104 do script Python inline, devido a uma vírgula duplicada após o literal `Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;` na lista `needles`. O upload do artefacto foi correctamente ignorado porque a extracção não gerou resultados.
+- Correcção mínima aplicada: removida apenas a vírgula excedente; sem alterações à lógica de selecção, análise DEX ou ao APKM.
+- Workflow corrigido no commit `65cba503381535a31fa3509ae94f04b6255c4dd2`, blob SHA `7e8b0dbbfc299b7841ab117b3a6d52223ad9c223`. O push deste commit desencadeia nova execução; aguardar Run e Job, validar o passo de extracção e descarregar/verificar o artefacto antes de aceitar conclusões.
+- Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
