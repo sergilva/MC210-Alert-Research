@@ -45,6 +45,8 @@ jobs:
           import json, hashlib, shutil
           roots=[Path("/tmp/jadx-out")]
           all_java=list(roots[0].rglob("*.java"))
+          print("Java source files found:",len(all_java))
+          print("Package sample:",[str(p).split("/sources/")[-1] for p in all_java[:12]])
           wanted={
             "Lpc1Factory": ["g0.java"],
             "Lpc1F0": ["f0.java"],
@@ -57,15 +59,15 @@ jobs:
             "LwnExportCoordinator": ["s.java"],
           }
           path_hints={
-            "Lpc1Factory": ("/lpc1/", "g0.java"),
-            "Lpc1F0": ("/lpc1/", "f0.java"),
-            "Lpc1J": ("/lpc1/", "j.java"),
-            "Lpc1Request": ("/lpc1/", "i0.java"),
-            "Lpc1Broker": ("/lpc1/", "j0.java"),
-            "Lh31Classifier": ("/lh31/", None),
-            "Lk41DownloadRequest": ("/lk41/", "i0.java"),
-            "Liy0ClipCallback": ("/liy0/", "a.java"),
-            "LwnExportCoordinator": ("/lwn/", "s.java"),
+            "Lpc1Factory": ("/pc1/", "g0.java"),
+            "Lpc1F0": ("/pc1/", "f0.java"),
+            "Lpc1J": ("/pc1/", "j.java"),
+            "Lpc1Request": ("/pc1/", "i0.java"),
+            "Lpc1Broker": ("/pc1/", "j0.java"),
+            "Lh31Classifier": ("/h31/", None),
+            "Lk41DownloadRequest": ("/k41/", "i0.java"),
+            "Liy0ClipCallback": ("/iy0/", "a.java"),
+            "LwnExportCoordinator": ("/wn/", "s.java"),
           }
           selected=[]
           report={}
