@@ -2427,3 +2427,55 @@
 - Nenhuma app/APK executada ou alterada; nenhuma chamada cloud nem exportação; sem teste Pixel nesta etapa.
 - Fallback Accessibility 0.11.11 intacto.
 - Próximo passo: analisar fontes `base/sources/gc/` do artefacto da run `51608802047`; se não existirem, identificar o módulo/split que fornece as classes ou obter a sua implementação por DEX. Depois fechar as regras do scheduler e relacioná-las com a ordem `TPMediaKit.initSDK` ↔ `RestoreCachedDeviceListTask`.
+
+
+### 13.45.80 — scheduler gc: dependências, concorrência e janela de inicialização Media SDK ↔ cache (24-12-2026)
+
+**Execução, integridade e âmbito**
+- Workflow: `.github/workflows/mc210-media-refresh-temporal-audit.yml`.
+- Commit analisado: `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.
+- Run `51608802047`, job `159515594026`: `completed/success`; todos os passos, incluindo descompilação e upload, concluídos.
+- Artefacto `17778001388`, `mc210-media-refresh-temporal-audit`, 4 450 877 bytes.
+- SHA-256 GitHub e verificado localmente: `f5ccf4a8dee9f3a8fed30eaf6382c22656e16266660d0ed5147ed96bbc9086ff`.
+- ZIP descarregado para `/mnt/data/mc210-media-refresh-temporal-audit.zip`, checksum conferido e extraído em `/mnt/data/mc210_media_refresh_temporal3/`.
+- O artefacto contém agora as fontes `gc/a.java`, `gc/b.java`, `gc/c.java`, `gc/d.java`, `gc/f.java`, `gc/g.java`, bem como fontes integrais de `AppContext`, `l90/d` e `KasaUIModuleUtils`. A correcção do selector `"/gc/" in rel` resolveu a omissão anterior.
+- Análise estática dos 17 splits DEX; não executou código MERCUSYS, não fez pedidos cloud, não alterou a app/APK e não testou o Pixel.
+
+**Semântica efectiva do dispatcher**
+- `gc.f` é o `TaskDispatcher`; `gc.c` é a classe-base `Task`; `gc.g` é o `TaskRunnable`; `gc.a` fornece os executores.
+- `gc.f.m()` exige a main thread, ordena a lista de tarefas através de `hc.b.c(...)`, cria um `CountDownLatch` para as tarefas que declaram `c() == true`, submete as tarefas assíncronas e executa depois, sequencialmente na main thread, as tarefas que declaram `h() == true`.
+- A submissão assíncrona não é uma execução serial. Para cada tarefa com `h() == false`, `gc.f.l()` chama `task.g().submit(new TaskRunnable(...))`. O executor predefinido de `gc.c.g()` é o cached thread pool `gc.a.c()`; algumas tarefas substituem-no explicitamente.
+- `gc.g.run()` aplica a prioridade de thread `task.f()`, marca a tarefa como iniciada, espera no latch das dependências com `task.o()`, executa `run()` e, no fim, assinala a conclusão e liberta as tarefas dependentes através de `TaskDispatcher.j()`.
+- `gc.c.a()` declara as classes de que a tarefa depende. O construtor de `gc.c` cria um `CountDownLatch` com o número dessas dependências. O dispatcher regista os dependentes; quando uma tarefa predecessora termina, chama `i()` em cada dependente, decrementando o respectivo latch. A tarefa dependente só prossegue quando o latch chega a zero.
+- `gc.c.c()` não é a flag de execução em main thread: determina se a tarefa conta para o latch de espera global de arranque. `gc.c.h()` determina execução na main thread. `gc.c.f()` é a prioridade de processo; `gc.c.g()` escolhe o executor.
+- `gc.f.b()` espera apenas as tarefas contabilizadas por `c() == true`, com timeout `WorkRequest.MIN_BACKOFF_MILLIS` (10 000 ms). Em caso de timeout, regista o timeout e define a flag global de arranque; não cancela nem aguarda indefinidamente as tarefas restantes.
+- `gc.g.run()` apanha `Exception` lançada por `task.run()`, regista-a, mas continua para marcar a tarefa como concluída e libertar dependentes. Não existe retry neste dispatcher. Assim, uma dependência pode ser considerada satisfeita mesmo que o seu método `run()` tenha terminado com uma `Exception`; não confundir satisfação do latch com sucesso funcional. A captura não abrange `Error`.
+- Se a espera de dependências for interrompida, `gc.c.o()` regista a interrupção e regressa; `gc.g.run()` continua para executar a tarefa. Também aqui não existe cancelamento automático.
+- O artefacto inclui `hc.b` (`TaskSortUtils`), que constrói o grafo de dependências e produz uma lista ordenada; a classe auxiliar `hc.a` usada pelo algoritmo de ordenação não foi seleccionada no ZIP. Por isso, não atribuir uma ordem total/tie-break exacta à lista. A garantia relevante para a concorrência vem dos latches de dependência em `gc.c/gc.f/gc.g`, não da posição da tarefa na lista.
+
+**Aplicação ao arranque MERCUSYS**
+- A tarefa `l90.d.e` (inicialização Media SDK) declara apenas dependência de `AppContext.SPInitTask`; tem `c() == true), `h() == false), prioridade predefinida 10 e usa o executor cached pool predefinido. No seu `run()`, executa `q71.c.b(Application)`, atribui `q71.x.f185591a`, e chama `TPMediaKit.initSDK(..., AppType.MERCUSYS, ..., MediaCallBack)`. O provider `h31.a` é instalado no fim do `initSDK`, conforme auditorias anteriores.
+- A tarefa `l90.d.f` (`RestoreCachedDeviceListTask`) declara dependências `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask). Não substitui `c()`, `h()) ou `g()`; por herança, `c() == false), `h() == false) e usa o cached pool. O seu `run()` resolve `TPIoTClientManager`, chama `W2(j.c(), d.this.k())) e depois `c0.e().a()`.
+- `AppContext.SPInitTask` declara `c() == true) e prioridade -2. `AppEnvironmentInitTask` declara `c() == true). `CloudEnvironmentInitTask` depende de `SPInitTask` e `AppEnvironmentInitTask`, declara `c() == true) e prioridade 0. `KasaConfigUtilsInitTask` depende de `AppEnvironmentInitTask` e `SPInitTask`, declara `c() == true), prioridade -2 e usa o executor fixo `gc.a.b()`.
+- O grafo explícito estabelece que `e) pode começar depois de `SPInitTask`; `RestoreCachedDeviceListTask` só pode começar depois de AppEnvironment, CloudEnvironment e KasaConfig terminarem. **Não existe dependência declarada entre `e) (initSDK/provider) e `f) (restore cache).**
+- Como ambas são submetidas como tarefas assíncronas, a ordenação da lista não cria uma barreira entre elas. A tarefa `e) pode executar em paralelo com AppEnvironment/CloudEnvironment/KasaConfig; a tarefa `f) pode começar logo que as suas três dependências estejam satisfeitas, independentemente de `e) já ter concluído. Logo, o código não garante que o provider `h31.a` esteja instalado antes de `W2()`/recuperação de cache.
+- A chamada posterior `gc.f.b()` espera tarefas com `c() == true), incluindo `e), mas `RestoreCachedDeviceListTask` tem `c() == false) e não integra esse latch global. A chamada pode regressar depois de `e) terminar (ou após timeout), sem esperar pela conclusão de `f). As dependências de `f` são barreiras locais; não a tornam parte do latch global.
+- Isto confirma uma janela real de concorrência estática entre instalação do provider e recuperação da cache, e confirma que a recuperação pode continuar depois do ponto em que o dispatcher termina a espera global. Não prova que a corrida ocorra no Pixel, nem que `W2()` tente actualizar o Media SDK antes de o provider existir. A ordem efectiva depende do escalonamento e dos tempos de execução.
+
+**Implicações e correcções de interpretação**
+- A conclusão da secção 13.45.77 fica agora refinada: não é apenas que faltava conhecer o scheduler; o scheduler foi identificado e **não impõe uma ordem `initSDK → RestoreCachedDeviceListTask`**. A independência é explícita no grafo de dependências e as duas tarefas são assíncronas.
+- `RestoreCachedDeviceListTask` continua a restaurar cache através de `W2/w4/T4`; não foi demonstrado que faça sync cloud completo `X3/e4/d4), nem que materialize uma lista nova para a MC210.
+- O facto de `TPMediaKit.initSDK` ser contado na espera global melhora a probabilidade de o provider estar pronto quando o método de lifecycle regressa, mas não garante que a tarefa `f` tenha terminado nem que um refresh MediaDevice posterior já tenha sido efectuado.
+- O dispatcher não fornece retry automático para tarefas que lançam `Exception`; o estado de dependência é libertado mesmo nesses casos. Uma integração independente não deve copiar esta semântica sem registar separadamente sucesso/falha e implementar retries idempotentes.
+- O código de ordenação `hc.b` foi obtido, mas a classe auxiliar `hc.a` não está no artefacto seleccionado. Não usar a ordenação impressa/prevista para afirmar uma sequência determinística entre tarefas sem essa classe ou logs runtime.
+
+**Próxima investigação concreta**
+1. Seguir os callsites reais de `HomeMainViewModel.l7/q9/s5`, `TPHomeLoadingManager.D), `vq1.a.Companion.d()) e `CameraPreviewViewModel.X3), incluindo quem os chama e se algum caminho é iniciado por lifecycle/receiver sem UI.
+2. Identificar se a inicialização `TPMediaKit.initSDK) ou o callback `reloadDeviceFromMemoryToSDK()` podem ser usados como barreira suportada antes do refresh IoT; não assumir que o callback é chamado automaticamente.
+3. Determinar se existe método oficial headless para sincronizar a MC210 e alimentar `TPIoTClientManager`/Media SDK, ou se o caminho suportado exige o refresh cloud do Home. Só depois desenhar uma PoC mínima.
+4. Preservar o fallback Accessibility 0.11.11 e os dois testes end-to-end comprovados. Não executar classes MERCUSYS por classloader, não fabricar providers/dispositivos/parametrização e não criar APK PoC nesta fase.
+5. Manter este ficheiro como único documento-mestre. Esta secção regista o artefacto, checksum, regras do scheduler, limitações e ponto exacto de retoma.
+
+**Estado da aplicação**
+- Nenhuma alteração à app/APK nesta etapa; nenhuma chamada cloud, exportação ou teste Pixel.
+- Fallback Accessibility 0.11.11 intacto. A integração directa do motor SD continua a ser a arquitectura-alvo, ainda sem PoC runtime.
