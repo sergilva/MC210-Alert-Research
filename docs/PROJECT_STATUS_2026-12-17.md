@@ -2939,3 +2939,52 @@
 - Deixar de investir em novas variantes do parser DEX para os mesmos callsites: cross-check exacto 33/33 está concluído.
 - Avançar para identificar, dentro do refresh Home/Thing cloud já confirmado, os dados concretos que criam o ThingDevice/ALCameraDevice para a MC210 e se esse caminho pode ser chamado por um componente headless próprio sem invocar Home UI. Seguir os métodos de construção e reconciliação de ThingDevice, incluindo fonte de Thing URL/Thing Name e o caminho de M3(ThingDevice)/S2/R5, sem sintetizar dispositivos ou providers e sem executar código MERCUSYS.
 - Continuar a actualizar exclusivamente este documento-mestre.
+
+
+### 13.45.95 — auditorias repetidas do menu Download e descoberta do gate de rede (24-12-2026)
+
+**Três execuções completas do mesmo workflow**
+- Run 51660944506, job 159689747071: completed/success; artefacto 17797948607; ZIP SHA-256 06444d46079f4c21ca87cf2f9d64f9623b1da95e2d828187d500d92ef114da0f.
+- Run 51661127386, job 159690349866: completed/success; artefacto 17799362383; ZIP SHA-256 c602ae1b57c9f3d6b9f748147f86f7c46d0d50657921b0b4c182bc5756b5a66f.
+- Run 51661262656, job 159690789102: completed/success; artefacto 17798432604; ZIP SHA-256 3ac43538b392c592c9ce67ff883e1c14c9b57eb28016208f2d6adfc3719ec517.
+- As três usaram a mesma APKM oficial, passaram verificação de checksum, extracção, descodificação de recursos e análise DEX. Contagens iguais em todas: 168 métodos exactos adapter/callback; 30 métodos em implementadores da interface; 2 callsites da interface; 370 métodos de fallback; 12 900 ocorrências de recursos, 2 595 XML relevantes, 9 903 métodos DEX seleccionados e 838 métodos focados.
+- A terceira execução foi descarregada para /mnt/data/mc210-full-download-menu-audit.zip; SHA-256 local coincide com o digest GitHub. Extraída em /mnt/data/mc210_menu_audit_latest/. As outras duas têm contagens idênticas, mas os seus ZIPs não foram descarregados para comparação byte a byte; os digests diferentes podem resultar de timestamps/metadata do ZIP e não indicam, por si, diferenças de conteúdo.
+- Estas três runs foram desencadeadas por commits documentais porque o workflow tinha docs/PROJECT_STATUS_2026-12-17.md na lista on.push.paths. Era trabalho redundante, não três testes independentes. Corrigido: removido o caminho documental do trigger no commit 5a79ca2fbddab021626272d38e137e9e094e4ad9; a auditoria do menu só volta a correr por alteração do próprio workflow ou APKM, ou por dispatch manual. A run 51663084905 é a última execução disparada pela alteração do workflow e não acrescenta uma alteração à APKM.
+
+**Percurso do callback de exportação confirmado**
+- Interface SdPlayBackSnapshotNewViAdapter$a tem dois callsites de despacho: c(SnapshotBean) e g(SnapshotBean).
+- Foram encontrados três implementadores concretos de c(SnapshotBean):
+  - PadPlayBackControlNewViFragment$a;
+  - SdPlaybackControlBabyCamFragment$f;
+  - PlayBackControlNewViFragment$e.
+- Os três implementadores seguem a mesma sequência funcional:
+  1. recolhem identificador da câmara e timestamps do SnapshotBean;
+  2. registam telemetria do evento (CameraMainFireBaseUtils.H0);
+  3. chamam com.tplink.libtapocameraapi.utils.h.M(deviceId);
+  4. se o gate falhar, publicam PlaybackMainViewModel.Y (a UI mostra o aviso de clip não local);
+  5. passam a verificação de SaveTipsType.PLAYBACK_DOWNLOAD;
+  6. consultam Lwn/s.t(SnapshotBean) para detectar transferência já activa para o mesmo device ID e mesmos timestamps de início/fim;
+  7. se não existir duplicado, chamam PlayBackClipViewModel.x2(SnapshotBean).
+- O helper de duplicados Lwn/s.t() compara device ID, início e fim do clip com as tarefas já activas; evita duas tarefas iguais, não bloqueia outros clips da mesma câmara.
+- PlayBackClipViewModel.x2():
+  - verifica null e gate h.M(deviceId);
+  - verifica limite de 10 downloads;
+  - constrói Liy0/a a partir do SnapshotBean;
+  - preenche sampleRate/mimeType, programas/áudio, timestamps, channel e outros parâmetros;
+  - copia WifiCameraParam do PlayBackControlViewModel.v5;
+  - chama Lwn/s.h(Liy0/a).
+- Lwn/s.h() constrói VideoInfo (Lpc1/i0), verifica chave duplicada, associa callbacks/LiveData, chama factory Lpc1/j0.h(VideoInfo, callback), regista a tarefa e persiste o estado. É o início do motor SD real, não um pedido CloudVideo.
+- Os três callbacks usam a mesma cadeia de download; a diferença principal está na fragment/host e no método de callback usado para actualizações de UI.
+
+**Gate de rede: evidência e limite**
+- Recursos da APK 2.4.931 incluem a string play_back_clip_not_local_hint: “Unable to download clips. Your phone is not connected to the same network as your MERCUSYS camera.”
+- Os callbacks c(SnapshotBean) chamam h.M(deviceId) imediatamente antes de prosseguir para o download. Quando o gate falha, a UI apresenta esse aviso. Isto associa fortemente h.M à elegibilidade local/rede para o fluxo de menu analisado.
+- Não converter esta evidência estática numa afirmação de que a MC210 exige a mesma Wi-Fi/LAN em todos os cenários. O utilizador já confirmou empiricamente exportação remota SD da MC210. A semântica exacta de h.M, o contexto de device ID e o ramo específico MC210 ainda não foram auditados; a mensagem pode aplicar-se a outros modelos/fluxos, ou a um critério de localidade diferente do cenário remoto testado.
+- A conclusão correcta neste momento é: o callback do menu da APK contém um gate que, quando falha, mostra uma mensagem sobre mesma rede; ainda não está determinado se esse gate bloqueia a MC210 no cenário remoto já validado pelo utilizador. Não alterar a arquitectura nem exigir mesma rede com base apenas nesta string.
+
+**Nova auditoria focalizada**
+- Criado workflow .github/workflows/mc210-download-gate-context-audit.yml, commit 5126bd3eb924ed338a68ea22d58101343a31abb4.
+- Run 51663114994, job 159696951453: na última consulta, checkout e extracção dos DEX passaram; etapa de dump dos métodos estava in_progress.
+- O workflow recolhe classes integrais com.tplink.libtapocameraapi.utils.h, PlayBackClipViewModel, PlayBackControlViewModel, PlaybackClipPlayViewModel, WifiCameraParam, Liy0/a, Lwn/s, Lpc1/g0, h31/a,b,c, os três callbacks, o adapter e helper de overflow q; recolhe também todos os callsites de h.M.
+- Objectivo imediato: determinar a implementação real de h.M, a origem de WifiCameraParam/deviceId no contexto de reprodução, e se o gate é condicionado por modelo/tipo/estado. Não executar código MERCUSYS nem testar pedidos cloud nesta fase.
+- A alteração do workflow de menu removeu o trigger documental; futuras actualizações do ficheiro-mestre não devem provocar auditorias repetidas do menu.
