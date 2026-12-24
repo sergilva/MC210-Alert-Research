@@ -3551,3 +3551,59 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit `f138389b5f2222bda8401ccf47932e96212610ee`; workflow content SHA `25bcefc2b0eda36bb24b5ca8cb53e76a7121add4`.
 - Objectivo: identificar transporte efectivo/route para `P7) e `Ua), request DTOs, parâmetros, gestão de sessão e requisitos de clientId. Distinguir chamada de VOD user ID de pesquisa de clips.
 - Nenhuma alteração APK/runtime; Accessibility 0.11.11 intacta.
+
+
+
+## Adenda 13.46.07 — análise da Run 51673865317: operação Playback e selecção de transporte (24-12-2026)
+
+### Identificação e integridade
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51673865317`, job `159732577059`: `completed/success`.
+- Commit auditado: `f138389b5f2222bda8401ccf47932e96212610ee`.
+- Artefacto `17803562362`, `mc210-download-gate-context-audit`, 479 005 bytes.
+- SHA-256 ZIP GitHub/local: `3ad8b0ee6049e11ddb48143f42e4951aab63608e5f4dcbb46d69074d5b0d30cc` (coincidente).
+- Extraído em `/mnt/data/run51673865317/`; contém 12 ficheiros, incluindo 3,52 MB de dump DEX, 17 DEX e inventários de callsites.
+- A execução foi estática; não executou código MERCUSYS, não fez pedidos à câmara/cloud e não testou o Pixel.
+
+### 1. Pesquisa de gravações: cadeia concreta até ao transporte
+- `PlayBackBaseRepository.J4(CameraComponent,int,long,long,Page)` constrói os parâmetros de paginação:
+  - `pageStart = Page.a()`;
+  - `pageEnd = pageStart + Page.b() - 1`;
+  - encaminha `CameraComponent`, o inteiro de tipo/filtro, timestamps start/end e estes limites para `CameraBaseRepository.R().P7(...)`.
+- O argumento String adicional vem de `com.tplink.libtapoiotnetwork.utils.h.b()` (client ID/runtime helper); não foi decifrada nesta run a semântica integral desse valor.
+- `hz0/wh.P7(...)` não é a implementação HTTP/route: escolhe um transporte através de `Ja(EnumCameraTransportType)`, depois aplica a operação `hz0/z1`.
+- `hz0/z1.apply()` chama `hz0/wh.W2(...)`; esta encaminha os parâmetros para `qz0/xg.Y9(CameraComponent,int,long,long,int,int,String)`.
+- Assim, o caminho estático é:
+  `PlayBackBaseRepository.J4 → CameraBaseRepository.R().P7 → hz0/wh.Ja → hz0/z1 → hz0/wh.W2 → qz0/xg.Y9`.
+- A operação concreta `qz0/xg.Y9`, a sua implementação, serialização, método de protocolo e resposta ainda não foram extraídos. Não atribuir ainda uma rota HTTP nem afirmar que é HTTP/REST.
+- `hz0/wh.Ja` confirma selecção dinâmica de transporte: trata explicitamente BLE quando pedido e disponível; para os restantes casos consulta estado do próprio transporte, distingue subdispositivo/parent transport e resolve o self transport. O corpo de `hb()`, `jb()`, `t9()`, `N9()` e `ja()` não foi completamente classificado nesta run. Isto é consistente com a necessidade de runtime IoT/TDP real e não com uma chamada isolada por URL.
+- Não se pode concluir desta auditoria que a chamada use sempre LAN nem que falhe remotamente. A selecção efectiva depende do contexto e do estado do transporte; a exportação remota SD da MC210 continua empiricamente confirmada pelo utilizador.
+
+### 2. Obtenção do VOD user ID
+- `PlayBackBaseRepository.P3(CameraComponent)` é o método identificado como `getUserID`.
+- `I5(CameraComponent)` verifica `!isBatCamera()` e `isSupportPlaybackV6()`. Se esta condição não for satisfeita, o método devolve localmente `VodUserId(1)`; não envia pedido de rede.
+- Se o caminho V6 se aplicar, verifica um `AtomicBoolean` de pedido em curso, espera pelo resultado partilhado quando necessário, devolve o valor em cache se `u > 0), ou chama `J2()`.
+- `J2()` chama `CameraBaseRepository.R().Ua()`, que usa o transporte `Ja(...)` e operação `hz0/mg`; o resultado é tratado e guardado em `u` por callbacks do repositório.
+- O construtor inicializa `u=-1`. Não assumir um VOD user ID constante. A regra de fallback para 1 depende da capability Playback V6 e do tipo de câmara.
+- `hz0/wh.Ua()` é apenas wrapper; `hz0/mg` ainda precisa de ser inspeccionada para determinar payload e operação real.
+
+### 3. Semântica da paginação e resultado
+- A resposta da pesquisa é `DetectionList`, com `detectionList`, `snapshotEnable` e `toBeContinued`.
+- Os elementos `SnapshotPlaybackItem` contêm `startTime`, `endTime`, `type`, `fileId`, `events1`, `srcDeviceId`, `eventsInfo`, `channelId` e `chnEvents`.
+- O handler `C4(DetectionList)` copia a lista de detecções e a flag `snapshotEnable) para o estado do repositório. A lógica de paginação/continuação tem de ser preservada; não basta chamar uma única página e assumir lista completa.
+- O método `J4` recebe timestamps em milissegundos? O DEX mostra os valores transmitidos sem conversão nessa chamada; outros callsites fazem conversão de segundos para milissegundos em caminhos de calendário. A unidade exacta do contrato de `Y9` deve ser confirmada na implementação/DTO antes de construir requests próprios.
+
+### 4. Implicações arquitecturais
+- Ficou provado que a pesquisa de clips não é uma simples consulta AccountV2 nem um endpoint CloudVideo. É uma operação do cliente de câmara (`hz0/wh`) que resolve transporte dinâmico a partir do `TPCameraDeviceContext` e do estado IoT.
+- O VOD user ID e a consulta de gravações são duas operações separadas, ambas através do mesmo cliente/transporte de câmara.
+- O repositório Playback é reutilizável em princípio, mas a sua construção e a operação dependem de `TPCameraDeviceContext`, `CameraComponent`, client/runtime ID e estado de transporte. Ainda não há prova de um caminho headless autónomo para criar/popular esses elementos no MC210 Alert.
+- A auditoria não demonstra que o método J4 seja, por si só, a consulta final usada para preencher a lista UI; a cadeia de resposta e a lógica de paginação têm de ser ligadas aos callsites públicos que alimentam `SnapshotPlaybackItem`.
+
+### Próxima auditoria técnica
+1. Extrair a implementação de `qz0/xg` e a operação `Y9`, o handler de resposta e os request/response DTOs.
+2. Extrair `hz0/mg` e a cadeia de resposta do `Ua()` para determinar como o VOD user ID é obtido, guardado e renovado.
+3. Fechar `Ja()` e os helpers `hb/jb/t9/N9/ja` para distinguir transportes self, parent, local e relay/remote sem pressupor uma rede específica.
+4. Identificar a unidade dos timestamps, filtros/tipo, significado do client ID e política de paginação/continuação.
+5. Só depois preparar um adaptador headless mínimo sobre o contexto IoT já materializado; não iniciar runtime PoC nem alterar APK antes de fundamentar os campos e a sequência de inicialização.
+
+- Documento-mestre actualizado com esta adenda. Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
