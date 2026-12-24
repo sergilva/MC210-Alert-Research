@@ -1,0 +1,81 @@
+name: MC210 Media Task and Device Sync Audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-media-task-device-sync-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      open("work/apks/"+n.split("/")[-1],"wb").write(z.read(n))
+          PY
+      - name: Decompile and extract complete lifecycle and device sync classes
+        run: |
+          set -euo pipefail
+          JADX_VERSION=1.5.1
+          curl -L --fail -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          mkdir -p /tmp/jadx-out
+          for apk in work/apks/*.apk; do
+            base=$(basename "$apk" .apk)
+            /tmp/jadx/bin/jadx --show-bad-code --no-res --threads-count 2 -d "/tmp/jadx-out/$base" "$apk" >/dev/null 2>&1 || true
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, hashlib
+          roots=[Path("/tmp/jadx-out")]
+          suffixes=[
+            "/l90/d.java",
+            "/com/tplink/mercusys/component/core/lifecycle/AppContext.java",
+            "/com/tplink/mercusys/component/core/lifecycle/o0.java",
+            "/com/tplink/libbaseui/base/core/AppContext.java",
+            "/com/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager.java",
+            "/com/tplink/libtpnetwork/MeshNetwork/MeshNetworkManager.java",
+            "/com/tplink/libtpnetwork/TPCloudNetwork/repository/ThingCloudRepository.java",
+            "/com/tplink/libtpnetwork/camera/repository/CommonCameraRepository.java",
+            "/com/tplink/libmediaapi/MediaDeviceAPI.java",
+          ]
+          found=[]
+          for root in roots:
+            for p in root.rglob("*.java"):
+              rel="/"+str(p.relative_to(root)).replace("\\","/")
+              if any(rel.endswith(s) for s in suffixes):
+                data=p.read_bytes()
+                out=Path("output/classes")/rel.lstrip("/")
+                out.parent.mkdir(parents=True,exist_ok=True)
+                out.write_bytes(data)
+                found.append({"file":rel,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"output":str(out)})
+          Path("output/class-inventory.json").write_text(json.dumps(found,indent=2),encoding="utf-8")
+          print("classes extracted:",len(found))
+          for x in found: print(x["file"],x["bytes"],x["sha256"])
+          missing=[s for s in suffixes if not any(x["file"].endswith(s) for x in found)]
+          print("missing:",missing)
+          if missing:
+            raise SystemExit("Required class source missing; inspect JADX output.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-task-device-sync-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
