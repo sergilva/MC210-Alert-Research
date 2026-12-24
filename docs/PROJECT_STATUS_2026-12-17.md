@@ -2658,3 +2658,40 @@
 - Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel.
 - Fallback Accessibility 0.11.11 intacto; os dois testes end-to-end anteriormente confirmados permanecem a única prova funcional da exportação automática.
 - Próximo passo técnico: deixar de depender de regex em nomes Java para a análise negativa e fazer uma auditoria DEX de referências de método (method_id/callsite invoke) e de dispatch para `TPHomeLoadingManager.D`, `TPIoTClientManager.e4/d4/X3`, além de mapear os triggers/manifest da registry headless. Só depois avaliar um mecanismo oficial headless para obter/reconciliar o contexto real da MC210. Não iniciar ainda PoC runtime, não sintetizar providers/dispositivos e não executar código MERCUSYS por classloader.
+
+
+### 13.45.86 — substituição da pesquisa lexical por auditoria DEX method_id/invoke (24-12-2026)
+
+**Objectivo e desenho**
+- Criada auditoria directamente sobre os DEX dos 17 APK splits, sem depender de nomes de métodos recuperados por JADX.
+- Distingue:
+  1. referências de método presentes na tabela DEX \`method_id\`;
+  2. instruções Dalvik \`invoke-virtual/super/direct/static/interface\`, respectivas variantes \`/range\`, e \`invoke-polymorphic\` que apontam para esses method IDs;
+  3. definições locais dos métodos, extraídas de \`class_data_item\`, para separar método referenciado, método chamado e método implementado.
+- Cada callsite regista DEX de origem, método chamador com descriptor completo, PC da instrução, opcode e alvo exacto owner/name/proto.
+- Alvos iniciais: \`TPHomeLoadingManager.D\`; \`TPIoTClientManager.X3/e4/d4/x2/W2/F4/l4/w4\`; \`TPMediaKit.initSDK\`; \`AppStartUpTaskExecutor\` e \`AppStartUpTaskRegistry\`.
+- O parser percorre as definições/código dos métodos em cada DEX e agrega assinaturas exactas entre splits. Não executa código MERCUSYS nem acede à conta/câmara.
+- Limite de interpretação: chamadas indirectas por reflection, JNI, callbacks, method handles/invoke-custom e dispatch dinâmico precisam de análise complementar; \`invoke-custom\` não é contado como method_id callsite. O relatório separa a presença em method_id de um invoke observado.
+
+**Implementação no repositório**
+- Script: \`scripts/mc210_dex_method_invoke_audit.py\`.
+- Workflow: \`.github/workflows/mc210-dex-method-invoke-audit.yml\`.
+- Commit do script: \`987159bdab4eb40e5faedc2140e43494716a6fb5\`.
+- Commit do workflow: \`850782ba503d9898f8eda35d39cd1491e2c4faf0\`.
+- O workflow verifica o SHA-256 conhecido do APKM, exige os 17 APK splits, percorre todos os ficheiros DEX e publica JSON/TXT com inventário e callsites.
+- Correcção do parser antes da execução: commit \`6f8baeeb5cebf0f8115b291b191a8250be52703f\`; corrigido o descodificador ULEB128 e acrescentada descodificação das larguras das instruções Dalvik para não perder sincronização ao percorrer code_item.
+- Run automática: \`51653207398\`, workflow \`MC210 DEX Method Reference and Invoke Audit\`; job \`159664101929\`.
+- Estado na última consulta: \`in_progress\`, ainda no checkout; os passos de verificação, parsing e upload estavam pendentes. Ainda sem artefacto, checksum ou resultados. Não considerar a auditoria concluída até ao fim do job, validação do artefacto e inspecção dos resultados.
+- APKM esperado: SHA-256 \`fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2\`.
+
+**Ponto exacto de retoma**
+1. Consultar run \`51653207398\` / job \`159664101929\`.
+2. Em sucesso, obter o artefacto \`mc210-dex-method-invoke-audit\`, verificar SHA-256 local, inspeccionar JSON/TXT e confirmar cobertura dos 17 splits/DEX e ausência de erros de parsing.
+3. Auditar especialmente cada invoke para os métodos-alvo, cruzar caller/descriptor com classes Home, Preview, Application, startup e componentes manifestados. Se houver referências sem invoke ou método sem code_off, classificá-las explicitamente.
+4. Se falhar, obter logs, corrigir o parser/workflow, criar nova run e documentar a repetição.
+5. Só depois consolidar se existe ou não um caminho headless real para refresh cloud completo; não usar contagens lexicais como prova negativa.
+
+**Estado operacional**
+- Apenas script de auditoria e workflow foram adicionados; nenhuma APK de aplicação foi construída, instalada ou executada.
+- Nenhuma classe MERCUSYS foi executada; não houve pedido cloud nem teste Pixel nesta etapa.
+- Fallback Accessibility 0.11.11 e os dois testes end-to-end confirmados permanecem intactos.
