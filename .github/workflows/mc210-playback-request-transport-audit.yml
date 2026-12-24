@@ -1,0 +1,103 @@
+name: MC210 Playback Request and Transport Audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-playback-request-transport-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract base DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("base.apk") as z:
+              for n in z.namelist():
+                  if n.startswith("classes") and n.endswith(".dex"):
+                      Path(n).write_bytes(z.read(n))
+          print("DEX_COUNT",len(list(Path(".").glob("classes*.dex"))))
+          PY
+      - name: Extract request builder, dispatcher and transport implementations
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from pathlib import Path
+          from androguard.core.dex import DEX
+          import json
+          owners={
+            "Lqz0/gh;":"camera request builder",
+            "Lqz0/xg;":"playback transport client base",
+            "Lhz0/wh;":"transport selector and playback API wrapper",
+            "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
+            "Lcom/tplink/libtapocameranetwork/common/EnumCameraTransportType;":"transport type enum",
+          }
+          classes=[]
+          callsites=[]
+          for dexpath in sorted(Path(".").glob("classes*.dex")):
+            d=DEX(dexpath.read_bytes())
+            for c in d.get_classes():
+              owner=c.get_name()
+              methods=list(c.get_methods())
+              supername=c.get_superclassname()
+              if owner in owners or supername=="Lqz0/xg;" or any(m.get_name()=="td" and "Lcom/tplink/libtapocameranetwork/model/Request;" in m.get_descriptor() for m in methods):
+                classes.append((dexpath.name,c,methods,supername))
+              for m in methods:
+                code=m.get_code()
+                if code is None: continue
+                for ins in code.get_bc().get_instructions():
+                  out=ins.get_output()
+                  if any(x in out for x in ["Lqz0/gh;->q1(","Lqz0/xg;->Y9(","Lqz0/xg;->td(","Lhz0/wh;->Ja(","Lhz0/wh;->hb(","Lhz0/wh;->jb(","Lhz0/wh;->t9(","Lhz0/wh;->N9(","Lhz0/wh;->ja("]):
+                    callsites.append({"dex":dexp.path if hasattr(dexp,"path") else dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
+          out=Path("audit"); out.mkdir(exist_ok=True)
+          lines=[]
+          for dexname,c,methods,supername in classes:
+            owner=c.get_name()
+            lines.append(f"===== CLASS {owner} | {owners.get(owner,'subclass/dispatcher implementation')} | {dexname} =====")
+            lines.append("SUPER "+str(supername))
+            try: lines.append("INTERFACES "+str(list(c.get_interfaces())))
+            except Exception: pass
+            for m in methods:
+              name=m.get_name(); desc=m.get_descriptor()
+              wanted=(owner=="Lqz0/gh;" and (name=="q1" or name in ("Tc","V3","q2"))) or (owner=="Lqz0/xg;" and name in ("Y9","td","<init>")) or (owner=="Lhz0/wh;" and name in ("Ja","hb","jb","t9","N9","ja","P7","Ua","W2")) or (name=="td" and "Lcom/tplink/libtapocameranetwork/model/Request;" in desc)
+              if owner=="Lcom/tplink/libtapocameranetwork/model/Request;" or owner=="Lcom/tplink/libtapocameranetwork/common/EnumCameraTransportType;":
+                wanted=True
+              if not wanted: continue
+              lines.append(f"--- METHOD {name}{desc} ---")
+              code=m.get_code()
+              if code is None:
+                lines.append("<no code>")
+              else:
+                off=0
+                for ins in code.get_bc().get_instructions():
+                  lines.append(f"{off:04x} {ins.get_name():<24} {ins.get_output()}")
+                  off+=ins.get_length()
+          (out/"request-transport-methods.txt").write_text("\n".join(lines),encoding="utf-8")
+          (out/"request-transport-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
+          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"super":s,"methods":len(ms)} for d,c,ms,s in classes],"target_callsites":len(callsites)},indent=2),encoding="utf-8")
+          print("SELECTED_CLASSES",len(classes))
+          print("TARGET_CALLSITES",len(callsites))
+          print("OUTPUT_LINES",len(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-playback-request-transport-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
