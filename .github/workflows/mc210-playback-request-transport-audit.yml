@@ -50,6 +50,9 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"IoT device manager sync entrypoints",
             "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
+            "Ll90/d;":"Tapo app context and Media SDK initialization",
+            "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;":"cloud environment startup task",
+            "Lcb1/v1;":"Media SDK device provider registration",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
@@ -117,7 +120,19 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w1(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F4(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;-><init>(",
-            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T("
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->X3(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c3(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->E3(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->l4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->S2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->I5(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->R5(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->m3(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->r5(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F1(",
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T(",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->U(",
             "Lvq1/a$a;->f(",
             "Lqz0/xg;->Y9(",
@@ -184,11 +199,17 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
-                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("f","k","j")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
+                (owner=="Ll90/d;") or
+                (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
+                (owner=="Lcb1/v1;") or
+                (owner.endswith("AppStartUpTaskExecutor;")) or
+                (owner.endswith("AppStartUpTaskRegistry;")) or
+                (owner.endswith("TapoAppContext;")) or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
                 (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
