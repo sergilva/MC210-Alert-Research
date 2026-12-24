@@ -1,4 +1,4 @@
-name: MC210 Independent DEX Smali Cross-check
+name: MC210 Independent DEX Smali Cross-check (corrected)
 
 on:
   push:
