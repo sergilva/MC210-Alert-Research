@@ -57,6 +57,9 @@ jobs:
             "Lcom/tplink/libtapocameraapi/repo/playback/PlaybackChannelRepository;":"playback channel repository factory",
             "Lcom/tplink/libtapocameraapi/repo/playback/PlaybackHubRepository;":"playback hub repository factory",
             "Lhz0/wh;":"camera playback API contract",
+            "Lqz0/xg;":"concrete camera playback transport client",
+            "Lhz0/mg;":"VOD user ID transport operation",
+            "Lhz0/z1;":"snapshot query transport operation",
             "Lcz0/p1;":"playback snapshot request lambda",
             "Lcz0/t1;":"date-range playback request lambda",
             "Lcz0/f2;":"snapshot response handler",
@@ -119,6 +122,8 @@ jobs:
           playback_repository_callsites=[]
           playback_base_callsites=[]
           camera_playback_api_callsites=[]
+          concrete_transport_callsites=[]
+          vod_transport_callsites=[]
           wifi_field="Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->v5 Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;"
           for dexpath in sorted(Path(".").glob("classes*.dex")):
               d=DEX(dexpath.read_bytes())
@@ -139,6 +144,10 @@ jobs:
                               playback_base_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if "Lhz0/wh;->" in out:
                               camera_playback_api_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+                          if "Lqz0/xg;->" in out:
+                              concrete_transport_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+                          if "Lhz0/mg;->" in out:
+                              vod_transport_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;->" in out:
                               playback_repository_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if "Lcom/tplink/libtapocameraapi/utils/h;->M(Ljava/lang/String;)Z" in out:
@@ -209,6 +218,12 @@ jobs:
           (out/"camera-playback-api-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in camera_playback_api_callsites],indent=2),encoding="utf-8")
+          (out/"concrete-transport-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in concrete_transport_callsites],indent=2),encoding="utf-8")
+          (out/"vod-transport-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in vod_transport_callsites],indent=2),encoding="utf-8")
           (out/"snapshot-playback-item-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in snapshot_item_callsites],indent=2),encoding="utf-8")
@@ -235,6 +250,8 @@ jobs:
             "playback_repository_callsite_count":len(playback_repository_callsites),
             "playback_base_repository_callsite_count":len(playback_base_callsites),
             "camera_playback_api_callsite_count":len(camera_playback_api_callsites),
+            "concrete_transport_callsite_count":len(concrete_transport_callsites),
+            "vod_transport_callsite_count":len(vod_transport_callsites),
             "playback_context_id_method_count":len(playback_context_methods),
             "wifi_camera_param_v5_field_method_count":len(wifi_param_field_methods),
             "missing_classes":[k for k,v in found.items() if not v]
@@ -248,6 +265,8 @@ jobs:
           print("PLAYBACK_REPOSITORY_CALLSITES",len(playback_repository_callsites))
           print("PLAYBACK_BASE_REPOSITORY_CALLSITES",len(playback_base_callsites))
           print("CAMERA_PLAYBACK_API_CALLSITES",len(camera_playback_api_callsites))
+          print("CONCRETE_TRANSPORT_CALLSITES",len(concrete_transport_callsites))
+          print("VOD_TRANSPORT_CALLSITES",len(vod_transport_callsites))
           print("PLAYBACK_CONTEXT_ID_METHODS",len(playback_context_methods))
           print("WIFI_CAMERA_PARAM_V5_FIELD_METHODS",len(wifi_param_field_methods))
           print("MISSING_CLASSES",[k for k,v in found.items() if not v])
