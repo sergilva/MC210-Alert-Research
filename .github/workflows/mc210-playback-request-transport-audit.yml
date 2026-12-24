@@ -141,7 +141,7 @@ jobs:
             "Lru/a;->",
             "Lru/h$a;->",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;",
-            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;",,
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$j0;",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->X3(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c4(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->c3(",
