@@ -399,7 +399,6 @@
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
 - Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.
 
-
 ### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)
 
 - Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.
@@ -798,7 +797,6 @@
 - Não copiar classes/binários do APKM, não criar callback incompleto, não fabricar `ALCameraDevice`/ `MediaDevice` e não ler o sandbox privado da MERCUSYS.
 - O teste remoto de exportação SD da câmara já confirmado pelo utilizador permanece válido; esta auditoria não altera essa conclusão.
 - Não foi gerado APK, não houve chamada ao motor SD e não há prova nova de exportação directa em segundo plano.
-
 **Próximo passo**
 1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
 2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.
@@ -1198,7 +1196,6 @@
 - Workflow `.github/workflows/mc210-loginv2-tcaccountbean-mapping-audit.yml` revisto no commit `432a652735a840066ff6b031a7d0822cb1aa76f3`.- A versão v2 regista cada invocação `setX(...)` separadamente, extrai os getters apenas do argumento dessa chamada, enumera accessors/campos de `TCAccountBean` e procura callsites globais de `b1(...)`.
 - Novo run: `51394894618`, job `158798838179`; estado observado na última consulta: `in_progress`, ainda no checkout. Artefacto ainda não disponível. Validar o resultado e o relatório antes de aceitar o mapeamento.
 - Não usar a auditoria v1 como fonte de correspondências campo-a-campo.
-
 **Próximos passos**
 1. Concluir e inspeccionar o artefacto da auditoria v2; confirmar se a extracção separada por setter produz relações coerentes e callsites concretos.
 2. Continuar a auditoria Java de `MediaCallBack`, identificando registo, criação de `l90.d$e$b`, adapters e callbacks realmente usados no percurso SD. A auditoria JNI/native não encontrou evidência de implementação nativa por nome.
@@ -1597,8 +1594,7 @@
 ### 13.45.54 — run 51447842641: interfaces SD resolvidas; normalização dos descritores ainda incompleta (23-12-2026)
 
 **Execução e integridade**
-- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `436d4e7aad15bc2c03cbaabacf881c6f4c4f99f7`.
-- Run `51447842641`, job `158981436473`: completed/success.
+- Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `436d4e7aad15bc2c03cbaabacf881c6f4c4f99f7`.- Run `51447842641`, job `158981436473`: completed/success.
 - Artefacto `17711178078`, ZIP SHA-256 `5413a26c659ac2837b3b965ae266a72d00574f3155a8a81a49d2aa50af692aeb`; checksum local coincide com o digest publicado.
 - Artefacto contém cinco ficheiros, incluindo `mc210-sd-interface-implementors.json` e `mc210-sd-dispatch-validation.json`. Foram inspeccionados os JSON e o grafo.
 
@@ -1997,8 +1993,7 @@
 - Objectivo: extrair fontes JADX integrais de `l90.d`, `com.tplink.mercusys.component.core.lifecycle.AppContext`, `o0`, `com.tplink.libbaseui.base.core.AppContext`, `TPIoTClientManager`, `MeshNetworkManager`, `ThingCloudRepository`, `CommonCameraRepository` e `MediaDeviceAPI`. Isto permite confirmar a classe-base efectiva, scheduler e ordem das tarefas, e seguir o refresh cloud sem depender de snippets truncados.
 - Artefacto esperado: `mc210-media-task-device-sync-audit`. Ainda não existe no momento desta adenda.
 
-**Estado técnico**
-- Inicialização Media SDK: chamada `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` identificada estaticamente; dependências de callback e execução efectiva ainda por confirmar.
+**Estado técnico**- Inicialização Media SDK: chamada `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` identificada estaticamente; dependências de callback e execução efectiva ainda por confirmar.
 - Inicialização cloud/provider: caminho estático de arranque confirmado nas auditorias anteriores.
 - Sincronização Thing → `ThingDevice/ALCameraDevice/TPCameraDeviceContext) → `WifiCameraParam`: continua incompleta.
 - Motor SD oficial: fluxo interno estático conhecido, mas ainda sem integração independente ou teste runtime.
@@ -2397,8 +2392,7 @@
 - O método base `AppContext.l(Application, lt.b)` cria o executor por `gc.f.h()`, chama `gc.f.e(Application)`, regista tarefas base e chama `m()`. O contexto MERCUSYS acrescenta `e,c,g,f,C0725d` e chama `m()`/ `b()`.
 - A tarefa `e` de `l90.d` declara dependência de `SPInitTask`; a tarefa `f` declara dependências de `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask`. Não foi localizada uma dependência explícita `e → f` ou `f → e`.
 - Foi ampliado o workflow `.github/workflows/mc210-media-refresh-temporal-audit.yml` para incluir todas as fontes JADX sob `gc/`, bem como as fontes integrais de `AppContext`, `l90.d` e `AppStartUpTaskExecutor/Registry`.
-- Commit da ampliação: `f53e2f598b90324c72236f3a4d67e13b5ce66851`.
-- Nova run automática: `51602579002`, job `159494725551`; estado consultado: `in_progress`, checkout em curso, sem artefacto ainda.
+- Commit da ampliação: `f53e2f598b90324c72236f3a4d67e13b5ce66851`.- Nova run automática: `51602579002`, job `159494725551`; estado consultado: `in_progress`, checkout em curso, sem artefacto ainda.
 - Objectivo: confirmar se as classes `gc.f/gc.c/gc.b` estão incluídas no APKM, extrair a implementação do scheduler e determinar se as dependências definem ordenação, concorrência, retries e conclusão das tarefas. A auditoria também deve validar a ordem relativa entre inicialização do Media SDK e restauração da cache.
 - Não interpretar a ausência de fontes `gc/` no artefacto anterior como ausência dessas classes na APKM: a primeira auditoria só copiava os 761 ficheiros seleccionados por tokens e não extraía o pacote do scheduler.
 - Nenhuma app/APK foi alterada ou executada; sem teste Pixel, pedido cloud ou exportação. Fallback Accessibility 0.11.11 intacto.
@@ -2798,7 +2792,6 @@
 
 
 ### 13.45.91 — repetição DEX após correcção de caller_method_idx (24-12-2026)
-
 - Run corrigida 51658657129, job 159682180105, commit 70e0646d52f7ee9d52313218a9f0bff33e68be74: completed/success. Todos os passos, incluindo parsing e upload, concluídos.
 - Artefacto 17797472057, mc210-dex-method-invoke-audit; ZIP SHA-256 ccde2c18d445309fe943e001a8de0b2bd87ca8a2236f87261db5980453a96733, verificado localmente.
 - Script content SHA: f060be57fe3b9aab9a6b222df780270cabca40b6.
@@ -3195,7 +3188,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Auditar a cadeia de `VideoInfo.deviceIdMD5` desde o `SnapshotBean`/evento de Playback até `wn.s.j()` e confirmar normalização, MAC, tipo e timestamps.
 - Em paralelo, fechar o registo IoT/Media headless: fonte real do `ALCameraDevice`, refresh que o converte em `MediaDevice`, `TPMediaDevice` e contexto TDP; verificar se a tarefa de arranque consegue fazê-lo sem Home/Preview.
 - Não construir `WifiCameraParam` artificial nem iniciar PoC até termos a origem de IDs e a prontidão do provider fundamentadas. Fallback Accessibility 0.11.11 permanece intacto.
-
 
 
 ### Suplemento 13.46.00-A — proveniência do VideoInfo e nova recolha SnapshotBean (24-12-2026)
@@ -3598,7 +3590,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O VOD user ID e a consulta de gravações são duas operações separadas, ambas através do mesmo cliente/transporte de câmara.
 - O repositório Playback é reutilizável em princípio, mas a sua construção e a operação dependem de `TPCameraDeviceContext`, `CameraComponent`, client/runtime ID e estado de transporte. Ainda não há prova de um caminho headless autónomo para criar/popular esses elementos no MC210 Alert.
 - A auditoria não demonstra que o método J4 seja, por si só, a consulta final usada para preencher a lista UI; a cadeia de resposta e a lógica de paginação têm de ser ligadas aos callsites públicos que alimentam `SnapshotPlaybackItem`.
-
 ### Próxima auditoria técnica
 1. Extrair a implementação de `qz0/xg` e a operação `Y9`, o handler de resposta e os request/response DTOs.
 2. Extrair `hz0/mg` e a cadeia de resposta do `Ua()` para determinar como o VOD user ID é obtido, guardado e renovado.
@@ -3655,3 +3646,58 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit correctivo: `374746e0fa9b3ebcadf88e33b923833415ed9c11`; a alteração desencadeia nova execução automática.
 - Não houve artefacto nesta run; nenhum resultado novo de implementação foi inferido a partir dela.
 - APK e fallback Accessibility 0.11.11 permanecem inalterados.
+
+## Adenda 13.46.09 — Run 51675839065: request builder e transportes Playback (24-12-2026)
+
+### Execução e integridade
+- Workflow: `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51675839065`, job `159739083203`: `completed/success`; todos os passos, incluindo extracção e upload, concluídos.
+- Commit analisado: `374746e0fa9b3ebcadf88e33b923833415ed9c11`.
+- Artefacto `17805495498`, `mc210-playback-request-transport-audit.zip`, 14 070 bytes.
+- SHA-256 do ZIP, verificado localmente e coincidente com o digest GitHub: `0000e8153a8c7dcdbd1241468b76f7f255af614fb72ea31690348bdad874362a`.
+- Conteúdo: resumo JSON, inventário de 916 callsites e dump de métodos. 17 DEX; 11 classes seleccionadas.
+- Auditoria estática; não executou código MERCUSYS, não enviou pedidos à câmara/cloud, não alterou APK e não testou o Pixel.
+
+### 1. Contrato exacto da pesquisa de clips
+- `qz0/gh.q1(CameraComponent,int,long,long,int,int,String)` constrói um `DailyPlaybackUtcFilter`.
+- Quando `CameraComponent.isSupportPlaybackV6()==true`, usa o construtor de `DailyPlaybackUtcFilter` com start/end, paginação/filtros e o client ID String.
+- No ramo sem Playback V6, usa o construtor alternativo, que inclui também o inteiro inicial (tipo/filtro) e não recebe a String adicional.
+- O filtro é encapsulado em `Wrapper(Module.PLAYBACK, Section.PLAYBACK_TIME_FILTER_UTC, filter)`.
+- O pedido é `Request(Method.SEARCH_VIDEO_WITH_UTC, wrapper)`, passado por `qz0/xg.td(Request)`; a resposta passa pelo mapper `qz0/df`.
+- Isto identifica inequivocamente uma operação de **pesquisa/listagem** de gravações. Não é o comando `GetDownloadRequest`, não abre uma sessão de exportação SD e não recebe bytes de vídeo.
+- A unidade temporal não ficou provada apenas pelo corpo deste builder: os longs são encaminhados para o DTO sem conversão visível neste método. Não fixar segundos/milisegundos sem analisar o DTO/serialização e os callsites.
+
+### 2. Selecção dinâmica do transporte
+- `EnumCameraTransportType` tem quatro valores: `LOCAL`, `REMOTE`, `IOT_REMOTE`, `BLE`.
+- `hz0/wh.P7(...)` chama `Ja(null)`; portanto, a escolha concreta é determinada pelo estado do `TPCameraDeviceContext` e dos transportes registados, não por uma URL fixa.
+- `Ja(type)`:
+  - se o tipo explícito for BLE e o transporte BLE estiver disponível, devolve-o;
+  - se o contexto representa um canal, segue o transporte do parent/NVR;
+  - se o dispositivo é subdispositivo, segue o transporte parent;
+  - nos restantes casos, resolve o self transport.
+- `hb()` testa `ALCameraDevice.isChannel()`; `jb()` testa `ALCameraDevice.isSubDevice()`.
+- `N9()` e `t9()` resolvem transporte do parent; podem usar transporte local do parent ou IoT remote do próprio cliente, dependendo do estado/disponibilidade.
+- `ja()` aguarda o estado/ready signal do cliente e aplica timeout de 30 segundos. A resolução não equivale a forçar LAN nem a forçar cloud.
+- O selector reconhece ramos LOCAL, REMOTE, IOT_REMOTE e BLE. A auditoria não prova qual deles foi usado na exportação remota já testada pelo utilizador; essa prova empírica continua separada e válida.
+
+### 3. Implementações de dispatcher encontradas
+- `com.tplink...transport.iotremote.a.td(Request)` encaminha para `IoTRemoteSession.h(sessionId, Request)`.
+- `tz0.a.td(Request)` exige token cloud não vazio e delega em `tz0.f.b(token, Request)`; este é o ramo de transporte REMOTE.
+- `BleCameraTransport.td(Request)` coordena o pedido com o subject/estado BLE.
+- Os transportes locais `local.f0` e `local.l0` encaminham para métodos de request/response tipados (`mh`/`nh`, resposta `MultipleResponse`); `local.y` implementa uma fila/dispatcher de pedidos POST.
+- O dump desta run não inclui os corpos integrais de `IoTRemoteSession.h`, `tz0.f.b`, nem os métodos internos `mh/nh`; por isso, ainda não permite descrever o protocolo físico, a serialização, o endpoint ou a sessão de cada ramo.
+- O facto de existir uma classe `REMOTE` com token cloud e outra `IOT_REMOTE` baseada em sessão IoT é uma distinção importante; não as tratar como sinónimos.
+
+### 4. Consequência para o projecto MC210 Alert
+- A descoberta de gravações é um pedido de controlo do cliente de câmara, com `CameraComponent`, filtro UTC e paginação; depende de um contexto de câmara real e de transporte escolhido pelo runtime.
+- A cadeia de exportação SD anteriormente dissecada continua separada: `GetDownloadParams/GetDownloadRequest → StreamControlRequest/GetDownloadResponse → sessão/socket de transferência → demux TS → MediaMuxer → promoção para DCIM/Halo`.
+- Não há base para substituir o motor SD por `SEARCH_VIDEO_WITH_UTC`, nem para chamar directamente `td(Request)` como se fosse download de vídeo.
+- A via de integração directa continua a precisar de runtime IoT/TDP, contexto `TPCameraDeviceContext`, `CameraComponent`, client/runtime ID e registos globais correctos. A auditoria actual não os cria nem prova que a MC210 esteja carregada headless no Pixel.
+- A exportação remota da MC210 permanece confirmada pelo teste do utilizador; esta auditoria não a contradiz nem impõe a mesma Wi-Fi/LAN.
+
+### Próxima auditoria técnica
+1. Extrair integralmente `IoTRemoteSession`, `tz0.f`, `tz0.a` e respectivos construtores/callbacks, para fechar o transporte IOT_REMOTE e REMOTE.
+2. Extrair `Method`, `Module`, `Section`, `Wrapper`, `DailyPlaybackUtcFilter`, `MultipleResponse` e o mapper `qz0/df`, confirmando valores serializados e unidade temporal.
+3. Identificar os métodos concretos `mh/nh` e as camadas inferiores de transporte local, sem extrapolar os seus resultados para a exportação SD.
+4. Manter a investigação do motor SD separada e seguir a inicialização headless do contexto/dispositivo até à chamada `Lwn/s.h`.
+- Sem alterações à APK/runtime e sem teste Pixel. O fallback Accessibility 0.11.11 permanece intacto.
