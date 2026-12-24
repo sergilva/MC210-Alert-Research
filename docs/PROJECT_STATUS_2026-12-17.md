@@ -397,8 +397,7 @@
 **Estado**
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
-- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.
-### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)
 
 - Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.
 - Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.
@@ -797,8 +796,7 @@
 - O teste remoto de exportação SD da câmara já confirmado pelo utilizador permanece válido; esta auditoria não altera essa conclusão.
 - Não foi gerado APK, não houve chamada ao motor SD e não há prova nova de exportação directa em segundo plano.
 **Próximo passo**1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
-2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.
-3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
+2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
 4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
 
 **Estado**
@@ -1199,7 +1197,6 @@
 3. Construir o grafo de dependências do motor SD e determinar que parte pode ser isolada sem inicializar a Application/DI oficial e sem fabricar objectos de conta/dispositivo.
 4. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado; não alterar nem criar APK de integração directa sem evidência técnica e teste real.
 
-
 **Auditoria adicional de MediaCallBack**
 - Foi criado o workflow `.github/workflows/mc210-media-callback-registration-audit.yml`, commit `7486b87535604db410fed0d73618f3bfd8edcb94`.
 - Esta auditoria alarga a pesquisa a todos os ficheiros Java de todos os splits, em vez de limitar a pesquisa às raízes de pacotes usadas na auditoria anterior. Recolhe referências a `MediaCallBack`, `l90.d`, `TPMediaKit` e potenciais métodos de registo/bootstrap, emitindo apenas metadados e linhas sanitizadas.
@@ -1597,8 +1594,7 @@
 **Resultado de dispatch**
 - 17 DEX; 819 073 métodos com bytecode; 1 367 métodos SD; 289 callsites Media SDK/callback; 116 métodos callback no índice.
 - As três interfaces SD têm contratos e implementadores concretos:
-  - `Lnc1/a;`: 1 assinatura declarada, 4 classes subtype/implementadoras, 4 métodos efectivos.
-  - `Lpc1/j0;`: 8 assinaturas declaradas, 1 classe implementadora (`Lpc1/g0;`), 8 métodos efectivos.
+  - `Lnc1/a;`: 1 assinatura declarada, 4 classes subtype/implementadoras, 4 métodos efectivos.  - `Lpc1/j0;`: 8 assinaturas declaradas, 1 classe implementadora (`Lpc1/g0;`), 8 métodos efectivos.
   - `Lpc1/w;`: 4 assinaturas declaradas, 2 classes implementadoras (`Lpc1/f0;` e `Lpc1/j;`), 8 métodos efectivos.
 - BFS: 502 métodos visitados/enfileirados, profundidade configurada 8, fila esgotada, 55 caminhos para serviços/runtime partilhados e zero caminhos truncados.
 - Portanto, o gate das três interfaces está agora satisfeito. Isto valida a descoberta de implementadores e o dispatch destas interfaces, mas não prova por si só completude de todas as chamadas internas.
@@ -1997,8 +1993,7 @@
 **Retoma**
 1. Consultar run `51483555853`, job, logs, artefacto e checksum.
 2. Inspeccionar a fonte integral de `o0` e `l90.d` para confirmar a classe Application efectiva, scheduler, dependências e condição da tarefa Media SDK.
-3. Ler o callback `MediaCallBack` e separar contratos obrigatórios dos serviços que não são necessários ao downloader SD.
-4. Inspeccionar `TPIoTClientManager` integral: refresh cloud `d4/e4/f4), `X3`, `g4), `w4), `F4), `w1), `S2), `M3), `l4); identificar a origem real de `ThingInfo/ThingDevice` e a construção do contexto da MC210.
+3. Ler o callback `MediaCallBack` e separar contratos obrigatórios dos serviços que não são necessários ao downloader SD.4. Inspeccionar `TPIoTClientManager` integral: refresh cloud `d4/e4/f4), `X3`, `g4), `w4), `F4), `w1), `S2), `M3), `l4); identificar a origem real de `ThingInfo/ThingDevice` e a construção do contexto da MC210.
 5. Não iniciar PoC runtime/APK até a sequência mínima estar demonstrada e as dependências/licenças avaliadas.
 
 
@@ -2397,8 +2392,7 @@
 **Artefacto da segunda execução**
 - Run `51602579002`, job `159494725551`: `completed/success`.
 - Artefacto `17774078660`, 4 439 173 bytes; SHA-256 `329518d564104139f96328992647a0e82cf374e82a466571568ba74728b2cd47`, conferido localmente.
-- ZIP extraído em `/mnt/data/mc210_media_refresh_temporal2/`.
-- O JSON confirma 55 880 fontes Java, 835 fontes seleccionadas, 290 ocorrências de referências a métodos/nomes pesquisados, 2 callsites MediaDevice e 12 ocorrências de inicialização.
+- ZIP extraído em `/mnt/data/mc210_media_refresh_temporal2/`.- O JSON confirma 55 880 fontes Java, 835 fontes seleccionadas, 290 ocorrências de referências a métodos/nomes pesquisados, 2 callsites MediaDevice e 12 ocorrências de inicialização.
 - A tentativa de incluir scheduler continuou incompleta por erro no selector: os caminhos relativos são prefixados por `base/sources/`, logo `rel.startswith("gc/")` não seleccionava `base/sources/gc/...`. A ausência de fontes `gc` no ZIP desta execução não demonstra ausência das classes no APKM.
 - Correcção: selector agora testa `"/gc/" in rel`, preservando o caminho completo. Commit `596b4a83d0d381cce621091fe2249fba8fb3bd9a`.
 - Nova run automática `51608802047`, job `159515594026`; na última consulta encontrava-se `in_progress`, ainda no checkout. Sem artefacto disponível. Aguardar conclusão e validar o novo ZIP antes de interpretar o scheduler.
@@ -2797,8 +2791,7 @@
   - l90.d$f.run(): índice 58304 no classes13.dex → TPIoTClientManager.W2;
   - AppStartUpTaskExecutor.h(): índice 29053 no classes15.dex → AppStartUpTaskRegistry.b;
   - ru.h.l(): índice 62444 no classes10.dex → AppStartUpTaskExecutor.j.
-- O checksum do APKM no JSON coincide com o SHA-256 de referência. O artefacto local foi extraído e o inventário e todos os callsites-alvo foram inspeccionados.
-- A correcção não altera a identificação textual dos callsites; corrige a precisão do índice numérico que permite rastrear o método na tabela method_ids do DEX.
+- O checksum do APKM no JSON coincide com o SHA-256 de referência. O artefacto local foi extraído e o inventário e todos os callsites-alvo foram inspeccionados.- A correcção não altera a identificação textual dos callsites; corrige a precisão do índice numérico que permite rastrear o método na tabela method_ids do DEX.
 - A run 51657134042 continua a ser válida quanto à ausência de erros de parsing e aos callsites textuais, mas a run 51658657129 passa a ser a referência final para os índices caller_method_idx.
 - Limite que permanece: não foi efectuado cross-check independente com baksmali/dexlib2/Androguard. A validação foi feita com o parser corrigido, inspecção do JSON e coerência dos callsites conhecidos. A análise não exclui invoke-custom, reflection, JNI, callbacks ou dispatch dinâmico não representado como invoke directo para os method IDs-alvo.
 - Conclusão técnica actual não se altera: os invokes directos de refresh cloud completo identificados permanecem associados aos fluxos Home/Preview e ecrãs específicos; o arranque headless identificado chama o executor/registry e a tarefa de restauração W2, não demonstra por si só refresh cloud completo. Não foi demonstrado um trigger headless autónomo que materialize a MC210 no mapa IoT/Media SDK.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Nova recolha para fechar o contrato da gravação:
   - Commit `cddf8aaf4925cec9c817a27e27ce3ec4a1345bf5`.
   - Run `51669337364`, job `159717508008), workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
-  - Foi acrescentada a classe `com.tplink.libtpmediaother.database.model.SnapshotBean` ao dump integral para inspeccionar getters `f/u/r/j` e campos.
-  - Estado na última consulta: job queued.
+  - Foi acrescentada a classe `com.tplink.libtpmediaother.database.model.SnapshotBean` ao dump integral para inspeccionar getters `f/u/r/j` e campos.  - Estado na última consulta: job queued.
 - Documento-mestre não será usado como trigger da auditoria; o workflow dispara apenas por alteração do próprio workflow ou do APKM. Fallback Accessibility 0.11.11 intacto.
 
 
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - `hz0/mg`: operação de obtenção de VOD user ID;
   - `hz0/z1`: operação de pesquisa de snapshots;
   - callsites directos de `qz0/xg` e `hz0/mg` em todos os DEX.
-- Alteração do workflow commit `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`; content SHA `f5cb840647bd3814e59ed6346b1ce835a6a5ac6c`.
-- Nova execução automática Run `51675201324`, criada em 24-12-2026 22:05:11Z, estado inicial `queued`; commit head coincide exactamente com o commit acima. Job/artefacto ainda não disponíveis nesta consulta.
+- Alteração do workflow commit `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`; content SHA `f5cb840647bd3814e59ed6346b1ce835a6a5ac6c`.- Nova execução automática Run `51675201324`, criada em 24-12-2026 22:05:11Z, estado inicial `queued`; commit head coincide exactamente com o commit acima. Job/artefacto ainda não disponíveis nesta consulta.
 - Próximo passo: aguardar a run, verificar job/logs e artefacto, validar SHA-256 e inspeccionar corpos/callsites. Não tratar a run como concluída.
 - Nenhuma alteração APK/runtime; fallback Accessibility 0.11.11 intacto.
 
@@ -3700,3 +3691,60 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Job `159740785283` estava `queued` nas consultas de 24-12-2026 22:13 UTC. Ainda sem steps/logs/artefacto; não assumir execução ou sucesso.
 - Próximo passo: consultar o job; em sucesso, descarregar o artefacto `mc210-playback-request-transport-audit`, validar SHA-256 e analisar os corpos integrais de sessão e dispatchers. Se falhar, corrigir o extractor e repetir com novo commit.
 - Sem alterações APK/runtime; Accessibility 0.11.11 preservado.
+
+## Adenda 13.46.10 — Run 51676363714: execução completa e transporte IoT/cloud (24-12-2026)
+
+### Execução e integridade
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51676363714`, job `159740785283`: `completed/success`; todos os passos concluídos.
+- Commit analisado: `1eca2aae818d7c981b6f66bbb8b55aec2bf990fe`.
+- Artefacto `17805390573`, `mc210-playback-request-transport-audit`, 105 842 bytes segundo GitHub.
+- ZIP descarregado para `/mnt/data/mc210-playback-request-transport-audit.zip`; SHA-256 local `21dcb80306548e98406c357bcd65795906a8c35bede40716e9188c28106a426f`, coincide com digest GitHub.
+- ZIP contém `audit-summary.json`, `playback-transport-callsites.json`, `playback-transport-methods.txt`; 17 DEX, 17 classes seleccionadas, 913 callsites; dump 12 592 linhas.
+- Auditoria estática; sem execução de código MERCUSYS, pedidos cloud/câmara, alteração APK ou teste Pixel.
+
+### 1. Transporte IOT_REMOTE — mecanismo concreto
+- `com.tplink.libtapocameranetwork.transport.iotremote.IoTRemoteSession` estende `qz0/a`.
+- Construtor recebe session/device identifier e `TPCameraDeviceContext`; obtém `TCAccountContext` do contexto, resolve `ThingCloudRepository` via contentor `qt/f.a(accountContext, ThingCloudRepository.class)` e guarda `TPCameraDeviceContext.getThingUrl()`.
+- `IoTRemoteSession.h(sessionId, Request)` cria `ThingServiceParams`, define `serviceId="passthrough"`, cria `PassThroughRequestData(request, null)`, serializa-o com Gson para `inputParams` e chama `ThingCloudRepository.L0(thingUrl, sessionId, params)`.
+- A resposta passa por interceptor `IoTRemoteSession$2`, mapper `transport.iotremote.b`, operador de validação `pz0/n.k(Request)` e callback terminal `IoTRemoteSession$a`.
+- Isto prova a estrutura do pedido de controlo remoto por Thing service. Não prova endpoint HTTP concreto, payload wire final, latência ou que este transporte tenha sido usado na exportação MC210 já testada.
+- Dependências necessárias: contexto de câmara real, TCAccountContext funcional, Thing URL, ThingCloudRepository registado no contentor e identificador de sessão correcto. Token isolado sem contexto não chega para construir esta classe.
+
+### 2. Transporte REMOTE — mecanismo concreto
+- `tz0/a` é dispatcher REMOTE e exige token cloud não vazio; caso contrário devolve erro `cloud token is null`.
+- `tz0/a.td(Request)` delega em `tz0/f.b(token, Request)`.
+- `tz0/f` cria `PassThroughRequestData(request, clientId)`, encapsula em `Request(Method.PASS_THROUGH, data)` e chama `CloudAccessApi.passthrough(token, data)`.
+- A cadeia aplica callbacks/interceptors para mapear resposta, validar e propagar resultado.
+- REMOTE e IOT_REMOTE são mecanismos distintos: CloudAccessApi com token versus ThingCloudRepository com Thing URL + sessão/TCAccountContext. Não os tratar como sinónimos nem presumir qual é escolhido para MC210.
+
+### 3. Transportes locais
+- `transport.local.f0` representa transporte local de câmara; valida camera ID e disponibilidade de parent local transport, invoca `J0(cameraId, Request, ResponseClass)` e trata `MultipleResponse`.
+- `transport.local.l0` representa transporte local de canal/NVR; valida channel/device ID, resolve parent local transport e encaminha para `K6(channelIndex, deviceId, Request, ResponseClass)`.
+- `transport.local.y` é dispatcher/fila de pedidos POST, com subjects Rx, fila e callbacks de estado. O dump desta run não contém as implementações integrais de `a1`, `z0` nem dos métodos internos de socket/serialização; não afirmar protocolo local completo.
+- O selector `hz0/wh.Ja(null)` escolhe dinamicamente entre transportes registados, com regras parent/self e estado ready. Não força uma rede específica.
+
+### 4. Contrato de pesquisa e unidade temporal
+- O DTO `DailyPlaybackUtcFilter` expõe `startTime`, `endTime`, `startIndex`, `endIndex`, `channel`, `id`, `playerId`, `childDeviceId`, `childDeviceMac`.
+- `qz0/gh.q1` constrói o DTO e `Request(Method.SEARCH_VIDEO_WITH_UTC, Wrapper(Module.PLAYBACK, Section.PLAYBACK_TIME_FILTER_UTC, filter))`.
+- Os longs start/end são passados directamente aos construtores; o método não converte unidades. Ainda não inferir segundos ou milissegundos.
+- A enumeração `Method` contém `SEARCH_VIDEO_WITH_UTC`; o enum de módulos/secções guarda valores String próprios. O dump não deve ser confundido com confirmação do formato serializado de rede.
+
+### 5. Relação com o motor de exportação SD
+- Esta auditoria fecha os dispatchers da operação de pesquisa/listagem e identifica como os pedidos de controlo podem chegar por IoT cloud, CloudAccessApi ou transporte local.
+- Não altera a distinção funcional: `SEARCH_VIDEO_WITH_UTC` encontra clips; `GetDownloadRequest/StreamControlRequest` inicia a transferência SD e alimenta a pipeline de demux/MP4 já identificada.
+- A descoberta reforça que a integração headless tem de construir/recuperar o contexto real `TPCameraDeviceContext` e respetivos serviços, em vez de instanciar apenas o builder ou injectar um token.
+- A exportação remota da MC210 continua confirmada pelo teste do utilizador. A auditoria não impõe mesma Wi-Fi/LAN nem contradiz o teste.
+- Sem alterações APK/runtime e sem teste Pixel. Fallback Accessibility 0.11.11 preservado.
+
+### Próxima auditoria
+- Expandir os corpos integrais de `ThingCloudRepository.L0`, `CloudAccessApi.passthrough`, interceptors/callbacks e dependências do client local.
+- Extrair as classes internas da sessão IoT e a implementação de transporte remoto, com construtores e factories que mostram como a sessão é criada/associada ao dispositivo.
+- Em paralelo, continuar a cadeia de inicialização headless: como o contexto da MC210, Thing URL, CameraComponent e registo TDP são materializados antes da pesquisa/exportação.
+- Não iniciar PoC Android até estas dependências estarem mapeadas.
+
+## Suplemento 13.46.10-A — auditoria de transporte IoT/cloud expandida lançada
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml` ampliado para procurar por sufixo de classe `ThingCloudRepository`, `CloudAccessApi`, `PassThroughRequestData`, `ThingServiceParams`, callbacks/interceptors da sessão IoT e REMOTE, e classes de suporte local.
+- Commit: `fb496f527bf42ebefd9cdd748807f9be12b8df57`; blob SHA workflow `81ebc7da32885a58f0164f9d33b7fba8c4b5e7ea`.
+- Run automática `51676970935`, run number 4, push, criada 24-12-2026 22:17:50Z; estado inicial `queued`.
+- Próximo passo: consultar job, validar resultado e artefacto. Se falhar, diagnosticar os logs; não inferir ausência de classes por falha do extractor.
