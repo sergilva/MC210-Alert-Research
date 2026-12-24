@@ -3330,3 +3330,19 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Esta descoberta reduz a incerteza de construção de SnapshotBean, mas não prova que o endpoint/caminho de obtenção da lista Playback possa ser invocado headless nem que a MC210 esteja carregada no mapa IoT/TDP.
 - Próxima etapa: confirmar como `PlayBackControlViewModel.B` é inicializado (MD5 do device ID ou outra fonte), como `SnapshotPlaybackItem` é obtido sem UI, e se o serviço de Playback pode obter a lista SD em background com o contexto da MC210. Depois, mapear os dados reais para um adaptador independente do ViewModel.
 - Nenhuma app/APK alterada ou executada; sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+
+
+### Suplemento 13.46.02-A — distinção entre deviceIdMD5 e srcDeviceId
+- Inspecção integral do DEX `PlayBackControlViewModel.b7()` confirmou que o construtor de SnapshotBean recebe primeiro `PlayBackControlViewModel.B` e, como oitavo argumento, `SnapshotPlaybackItem.getSrcDeviceId()`.
+- No construtor `SnapshotBean(String,int,String,long,long,int,Long,String,Map)`, o primeiro argumento é escrito no campo `a` (`deviceIdMD5)) e o oitavo no campo `p` (getter `q()`). Logo, o registo SD normal contém duas identidades distintas: hash MD5 do contexto e ID fonte da câmara.
+- `jc1/a.h(String)` é MD5 + hexadecimal minúsculo, sem prefixo/sufixo, calculado sobre `String.getBytes()`. O método usa charset default Android (UTF-8 na plataforma actual).
+- `PlayBackClipViewModel.h2(SnapshotBean)` calcula o MD5 do `srcDeviceId` quando q não é null; caso contrário usa o ID do contexto Playback já preparado.
+- No caminho alternativo, `PlaybackClipPlayViewModel.w2(Intent)` recebe `key_hub_device_id`, `key_device_id`, MAC, hub flag e timestamps; calcula MD5 dos IDs. `b2()` põe o ID do hub em SnapshotBean.q; `z2()` selecciona o ID MD5 apropriado via `f2()`, que usa a flag hub/subdevice e o contexto real.
+- A classe `SnapshotBeanDao` chama `Q(String)` ao reconstruir linhas ORM; isto não é evidência de um writer remoto separado.
+- Nova auditoria lançada para resolver a origem do field `PlayBackControlViewModel.B` e os pontos de obtenção de `SnapshotPlaybackItem`:
+  - Commit `63bd3a65e9abb043cd227f98876c079fbdce3984`.
+  - Run `51670388448`, job `159721063870`.
+  - Estado na última consulta: queued; workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+  - O artefacto deverá incluir todos os métodos que lêem/escrevem o field B e os callsites de SnapshotPlaybackItem.
+- Ainda não se demonstrou uma chamada headless para obter a lista SnapshotPlaybackItem nem a construção inicial de `PlayBackControlViewModel` sem o contexto Home/Playback. A exportação directa requer um registo legítimo e contexto válido, não apenas os campos isolados.
