@@ -51,6 +51,7 @@ jobs:
             "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
+            "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;":"application foreground/background lifecycle delegate",
             "Lb81/a;":"account context registry and provider lifecycle",
             "Lvq1/a;":"MERCUSYS provider singleton and lifecycle bridge",
             "Lcom/tplink/iot/viewmodel/home/HomeMainViewModel;":"home screen refresh caller",
@@ -133,6 +134,14 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;-><init>(",
             "Lvq1/a$a;->d(",
+            "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;->",
+            "Lru/a;->",
+            "Lru/h;->",
+            "Lru/h$a;->",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;->D(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->v4(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->Z1(",
             "Lb81/a;->",
             "Lb81/a$a;->",
             "Lcom/tplink/iot/viewmodel/home/HomeMainViewModel;->s5(",
@@ -237,7 +246,8 @@ jobs:
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
-                (owner=="Lvq1/a$a;" and name in ("f","k","j")) or
+                (owner=="Lvq1/a$a;" and name in ("d","f","k","j")) or
+                (owner=="Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
                 (owner=="Ll90/d;") or
