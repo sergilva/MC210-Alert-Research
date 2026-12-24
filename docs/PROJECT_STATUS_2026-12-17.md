@@ -3920,3 +3920,44 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A listagem global da branch confirmou a execução automática Run 51681416859 (run number 10), criada 24-12-2026 22:50:58Z, head commit 2ec2ca9702912b928637beced3c26b1036b33433; estado in_progress na consulta.
 - A execução corresponde ao workflow ampliado para incluir a classe top-level g3, todos os métodos ThingCloudRepository/ThingApi e opcode de acessos ao campo C.
 - A análise dos artefactos 51679579087/51679643439 está concluída; a próxima validação é o artefacto da Run 51681416859. Não há ainda resultado novo sobre g3 nem sobre writers do mapa.
+
+## Adenda 13.46.16 — Run 51681416859: origem do ThingInfo e entrada de sincronização (24-12-2026)
+
+### Execução e integridade
+- Run 51681416859, job 159757516207: completed/success.
+- Commit auditado 2ec2ca9702912b928637beced3c26b1036b33433.
+- Artefacto 17807755079, mc210-playback-request-transport-audit, 142 780 bytes.
+- SHA-256 ZIP 69afc6a2bcfe8565afb7395e2c1ec9fec061b112147c68f807d5a199079e0613, validado localmente.
+- 17 DEX; 71 classes seleccionadas; 913 callsites; inventário de 26 acessos a ThingCloudRepository.C.
+- Análise estática; sem execução do código MERCUSYS, tráfego, alterações APK ou teste Pixel.
+
+### 1. Escritores de ThingCloudRepository.C confirmados
+- ThingCloudRepository.a2(List<ThingInfo>) percorre a lista, usa ThingInfo.getThingName() como chave, consulta C.get(thingName) e, se não existir, faz C.put(thingName, thingInfo). Actualiza depois LiveData com as chaves.
+- ThingCloudRepository.n2(List, List, ThingListPageParams, PageListResult) recebe dados paginados, converte PageListResult.getData() via S1() em ThingDevice, filtra dispositivos com p81/k.f(ThingDevice), e para cada dispositivo elegível escreve simultaneamente r.put(thingName, ThingDevice) e C.put(thingName, ThingInfo). No fim actualiza estado e processa modelos.
+- Portanto, C é alimentado pelo fluxo de listagem de Things e pelos respectivos resultados. O mapa é indexado por thingName, não por sessionId; chamadas K0 usam uma chave textual que tem de corresponder a esse nome de Thing.
+- a2 apenas insere se a chave ainda não existir; n2 actualiza/insere no processamento paginado.
+- ThingCloudRepository.c1(String) é leitor de C; D2 também consulta C para decidir routing/validar presença de URL.
+- ThingCloudRepository.K0/N0 usam C para executar serviço passthrough/ThingService e obter app/edge URLs.
+
+### 2. Cadeia de sincronização descoberta
+- ThingCloudRepository.R0(ThingListPageParams, String, boolean) chama L1(...), depois aplica o callback paginado a5, mapper de erro b5 e callback terminal c5.
+- L1(...) chama AbstractIoTCloudRepository.p() para preparar contexto/credenciais e cria ThingCloudRepository$v.
+- ThingCloudRepository$v$a.a(ThingListPageParams) chama ThingApi.getThingList(userId, page, pageSize, filter, flags...).
+- ThingCloudRepository.n2(...) é o mapper de páginas chamado pelo callback estático H(...); a cadeia paginada alimenta C.
+- Entradas públicas internas encontradas: X0(boolean) constrói ThingListPageParams(page=0,pageSize=100) e chama R0; V0(boolean) constrói pageSize=100 e chama U0; Y0(String) usa pageSize=500 e chama R0. Ainda falta mapear os callers concretos destas entradas e flags/argumentos.
+- Isto é uma via oficial potencialmente reutilizável para povoar ThingInfo sem fabricar DTOs; ainda não foi provado que possa ser chamada headless no contexto MERCUSYS/MC210 nem que as permissões e dados retornados incluam a câmara concreta.
+- ThingCloudRepository.a2() pode também ser chamada por uma via independente; os callsites exactos serão extraídos na próxima auditoria.
+
+### 3. Correcção lançada para completar a investigação
+- A extracção anterior incluiu o invoke de new-instance g3, mas não o corpo da classe top-level ofuscada Lcom/tplink/libiotcloud/repository/g3;, porque o selector só continha IoTEdgeRegionTransfer$g3.
+- Workflow .github/workflows/mc210-playback-request-transport-audit.yml corrigido para incluir explicitamente a classe g3, callbacks a5/b5/c5 e callsites de X0, V0, Y0, R0, a2.
+- Commit 864d5717620d1a095aa08f2fce1cac99c1b8e5e3; blob SHA workflow 4cfb7ec1f1c4ed794b6d99486c4ea9aec24a674b.
+- Nova execução automática a identificar/acompanhar na branch.
+- ZIP local /mnt/data/mc210-playback-request-transport-audit.zip; extraído em /mnt/data/mc210_run516814/.
+
+### 4. Próximos passos
+1. Obter corpo da classe g3 e determinar decisão exacta appServerUrl/edgeAppServerUrl.
+2. Extrair a5/b5/c5 e a chamada concreta de ThingCloudRepository.X0/V0/Y0/R0.
+3. Rastrear TPIoTClientManager.e4/d4 e ThingCloudRepository para provar se o refresh de Things inclui MERCUSYS MC210 e se é invocável headless.
+4. Confirmar o valor chave esperado em K0 (thingName vs sessionId) através dos callsites, antes de construir a sessão IoT de exportação SD.
+5. Só depois fechar sequência de inicialização e considerar PoC isolada; não tocar no fallback 0.11.11 nem alterar APK nesta fase.
