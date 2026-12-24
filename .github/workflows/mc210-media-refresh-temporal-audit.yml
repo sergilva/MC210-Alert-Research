@@ -51,7 +51,7 @@ jobs:
             "TPStreamConnectionManager.refreshDeviceList","TPMediaKit.initSDK",
             "initDeviceList","SDKRequestRefreshDeviceList","refreshIoTDeviceListOnlineAll",
             "refreshIoTDeviceListOffline","HomeMainViewModel","AppStartUpTaskRegistry",
-            "AppStartUpTaskExecutor","CloudEnvironmentInitTask","getDeviceListByPage"
+            "AppStartUpTaskExecutor","CloudEnvironmentInitTask","getDeviceListByPage","gc.f","gc.c","gc.b","TaskDependency","TaskExecutor"
           )
           records=[]; selected=set(); manager_calls=[]; media_calls=[]; init_calls=[]
           exact=(
@@ -62,7 +62,10 @@ jobs:
             "com/tplink/libtpmediamanager/TPMediaManager.java",
             "com/tplink/libtpstreamclientmanager/TPStreamConnectionManager.java",
             "com/tplink/mercusys/component/core/lifecycle/AppContext.java",
-            "l90/d.java"
+            "l90/d.java",
+            "com/tplink/libbaseui/base/core/AppContext.java",
+            "com/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor.java",
+            "com/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry.java"
           )
           for f in files:
             s=f.read_text(errors="ignore"); lines=s.splitlines()
@@ -84,6 +87,9 @@ jobs:
             if hits:
               records.append({"path":rel,"hits":hits}); selected.add(f)
           for f in files:
+            rel=str(f.relative_to(root)).replace("\\\\","/")
+            if rel.startswith("gc/"):
+              selected.add(f)
             if any(str(f).replace("\\\\","/").endswith("/"+x) for x in exact):
               selected.add(f)
           out=Path("output/classes"); inventory=[]
