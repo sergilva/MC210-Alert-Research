@@ -2338,3 +2338,55 @@
 - O construtor de `TPIoTClientManager` chama `s5()` depois de resolver os repositórios e registar observadores LiveData. `s5()` subscreve `f135468h0` com debounce de 120 ms; `E4()` publica nesse subject; o callback `E3()` chama `F4()`. `S2(...)`, que reconcilia a resposta de cloud/Thing/TDP no mapa `f135480o`, termina chamando `E4()`. Isto confirma a ligação entre a materialização dos dispositivos e o refresh Media SDK.
 - A auditoria global dos callsites continua em execução na run `51590527598`, job `159454466158`; no momento desta adenda, o passo de descompilação/pesquisa ainda não tinha terminado. Sem artefacto ou checksum disponível.
 - Conclusão permanece estática: a ordem interna necessária está identificada, mas ainda falta provar o ponto de entrada normal que instancia o gestor e dispara `X3/e4/d4`, bem como se esse caminho corre sem a Home Activity. Nenhuma execução no Pixel, pedido cloud ou exportação foi realizada nesta etapa.
+
+### 13.45.77 — auditoria global da sequência temporal Media SDK ↔ sincronização IoT (24-12-2026)
+
+**Execução, integridade e âmbito**
+- Workflow: `.github/workflows/mc210-media-refresh-temporal-audit.yml`.
+- Commit analisado: `8be3ea4341bcbe06a6c5a993d75c3d891907128b`.
+- Run `51590527598`, job `159454466158`: `completed/success`; todos os passos, incluindo descompilação global, pesquisa e upload, concluídos.
+- Artefacto `17768854288`, `mc210-media-refresh-temporal-audit`, 4 278 497 bytes.
+- SHA-256 GitHub e verificado localmente: `325b5c7161a5a20a9dace937d5a25bae865a39fadfdb1d66577b0fbba6703e44`.
+- ZIP descarregado para `/mnt/data/mc210-media-refresh-temporal-audit.zip`, checksum conferido e extraído em `/mnt/data/mc210_media_refresh_temporal/`.
+- O artefacto contém `media-refresh-temporal-audit.json` (1 199 470 bytes), `media-refresh-temporal-audit.txt` (600 717 bytes) e fontes JADX integrais sob `classes/base/sources/`.
+- Inventário: 55 880 fontes Java descompiladas, 761 ficheiros seleccionados, 290 ocorrências de chamadas a métodos/nomes pesquisados, 2 callsites de actualização MediaDevice (`refreshDeviceList` e `loadDeviceIntoSDK`) e 12 ocorrências de inicialização. O scan de nomes é amplo; as contagens não devem ser interpretadas como 290 chamadas efectivas a TPIoTClientManager.
+- Análise estática dos 17 splits DEX; não executou código MERCUSYS, não fez pedidos cloud, não alterou a app/APK e não testou o Pixel.
+
+**Bootstrap no arranque: duas tarefas distintas**
+- A fonte integral `l90/d.java`, método `l(Application, lt.b)`, confirma que o contexto MERCUSYS chama `super.l`, regista cinco tarefas no executor de lifecycle e depois chama `m()` e `b()`.
+- A tarefa interna `e` declara dependência de `AppContext.SPInitTask`; executa `q71.c.b(Application)`, atribui o adapter `q71.x.f185591a`, prepara cinco valores adicionais apenas quando `d.this.s()` é verdadeiro e chama `TPMediaKit.initSDK(..., AppType.MERCUSYS, ..., MediaCallBack)`.
+- O registo do provider `h31.a` ocorre no final de `TPMediaKit.initSDK`, através de `cb1.v1.a()`, conforme a descoberta da secção 13.45.74. Portanto, o bootstrap Media SDK e os providers oficiais estão integrados na tarefa `e`.
+- A tarefa interna `f`, denominada `RestoreCachedDeviceListTask`, declara dependências `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask`. No `run()`, resolve `TPIoTClientManager`, chama `W2(j.c(), d.this.k())` e depois `c0.e().a()`.
+- `TPIoTClientManager.W2(...)` verifica `cloudUserName`; se existir, chama `w4()` para restaurar dados persistidos e percorre os dispositivos já recuperados chamando `T4(...)`. Marca a lista preparada. Não chama `X3`, `e4` ou `d4` e não faz, por si só, a consulta cloud completa que materializa dispositivos novos.
+- O método `l90.d.e.run()` e a tarefa `f` são tarefas distintas. Nos métodos de dependência visíveis, ambas dependem de `SPInitTask` indirectamente ou directamente, mas não foi encontrada uma dependência explícita entre `e` (Media SDK init) e `f` (restore cache). Não assumir uma ordem total entre as duas sem auditar o scheduler `gc` ou observar runtime.
+- A tarefa de serviço `AppStartUpTaskExecutor`, agendada por `ru.h.l(Application)`, executa apenas as duas acções listadas em `AppStartUpTaskRegistry` (uma tarefa de serviço/feature e uma verificação condicional de feature flag). Não chama `TPIoTClientManager.X3/e4/d4` nem substitui o refresh cloud de dispositivos.
+
+**Ponto de entrada da sincronização cloud**
+- O callsite concreto de Home está em `HomeMainViewModel.s5()`: valida a conta corrente, chama `TCAccountRepository.L1()` e depois `TPHomeLoadingManager.D(H0(), j.c(), b2(), true)`.
+- `HomeMainViewModel.q9()` chama `s5()`; no código analisado, `q9()` é invocado por `l7()` quando `TPIoTClientManager.l2()` ainda é null. Isto associa esse refresh ao ciclo de preparação do estado Home, e não à tarefa headless `RestoreCachedDeviceListTask`.
+- `TPHomeLoadingManager.D(...)` prepara o estado de login cloud e encaminha para a sequência de carregamento Home; a sequência online usa `TPIoTClientManager.e4(...)`, enquanto o ramo offline usa `d4(...)), conforme os estados e conectividade.
+- Foi também confirmado um callsite de `TPIoTClientManager.X3(...)` em `CameraPreviewViewModel`, que inicia refresh quando o fluxo de preview é activado. Outros callsites de `e4` encontrados pertencem a ecrãs/fluxos específicos (por exemplo, Camera Hub e definições de dispositivos); não são prova de um refresh global autónomo em background.
+- A API `vq1.a.Companion.d()` também encapsula uma chamada a `TPHomeLoadingManager.D(...)`, mas a pesquisa global desta run não estabeleceu um callsite concreto que a invoque. Não assumir que esta função é executada no arranque sem encontrar o seu chamador.
+- Resultado: há recuperação automática de cache no arranque, mas a pesquisa cloud que completa/actualiza a lista é accionada pelos fluxos Home/preview e por outros fluxos de UI identificados. Esta auditoria não encontrou um ponto de entrada headless demonstrado que invoque `X3/e4/d4` como parte do arranque normal.
+
+**Sequência de dados e gate Media SDK**
+- Após sincronização cloud/Thing/TDP, `TPIoTClientManager.S2/t1` reconcilia e materializa os dispositivos no mapa interno como objectos reais (incluindo `ALCameraDevice` quando os DTOs os classificam como câmaras).
+- `S2(...)` publica `E4()`; o subject observado por `s5()` no construtor de `TPIoTClientManager` desencadeia `E3()` após debounce de 120 ms.
+- `E3()` chama `F4()`. Este método percorre o mapa, converte câmaras não dual-lens-subdevice por `w1(ALCameraDevice)` e chama `MediaDeviceAPI.refreshDeviceList(...)`. O callsite foi confirmado na fonte integral `TPIoTClientManager.java`, linha 1955.
+- O segundo callsite global é `TPIoTClientManager.l4()`, que percorre o mapa já povoado, converte as câmaras e chama `MediaDeviceAPI.loadDeviceIntoSDK(...)` (linha 4468). O callback `MediaCallBack.reloadDeviceFromMemoryToSDK()` de `l90.d` delega em `l4()`; portanto, é um caminho de recarga do que já existe em memória, não de descoberta cloud.
+- O mapa `TPStreamConnectionManager` só é actualizado depois da conversão `ALCameraDevice → MediaDevice → TPMediaDevice`. O provider `h31.a` consulta esse mapa. Mantém-se a ordem lógica já documentada: `TPMediaKit.initSDK/provider` → refresh MediaDevice → registo TPMediaDevice → factory/pedido SD.
+- A recuperação `W2/w4/T4` pode preparar contextos IoT a partir de cache; se a lista restaurada desencadear eventos de actualização noutro caminho, isso terá de ser confirmado em runtime. O corpo de `W2` analisado não chama directamente `F4` nem `MediaDeviceAPI`; não afirmar que a cache, isoladamente, garante o registo no `TPStreamConnectionManager`.
+
+**Conclusão técnica**
+- O bootstrap MERCUSYS inicializa o motor Media SDK e os providers oficiais sem exigir a Home Activity, mas a tarefa de arranque identificada para dispositivos limita-se a restaurar a cache.
+- A sincronização cloud que cria/actualiza a lista de dispositivos é observada em pontos de entrada ligados ao Home e a fluxos de preview/definições. Não foi demonstrado um refresh cloud completo headless e independente da UI.
+- Existe uma possível janela de ordem entre a tarefa `e` (initSDK/provider) e a tarefa `f` (restore cache), porque não foi encontrada dependência explícita entre ambas. O scheduler e a execução real ainda têm de ser auditados antes de desenhar uma integração.
+- A conclusão não é que o motor SD exija necessariamente abrir a Home Activity em todos os cenários; é que o caminho oficial estático actualmente demonstrado para sincronizar a lista cloud é accionado por ViewModels/fluxos de UI, enquanto o caminho de arranque sem UI restaura cache.
+- Não houve teste no Pixel nem pedido de exportação nesta etapa. O fallback Accessibility 0.11.11 mantém-se intacto; nenhuma APK foi alterada.
+
+**Próxima investigação concreta**
+1. Auditar o scheduler `gc` (dependências, ordem, execução e conclusão das tarefas `e` e `f`) para determinar se `TPMediaKit.initSDK` pode terminar depois de `W2` e como o runtime recupera essa condição.
+2. Seguir todos os chamadores de `HomeMainViewModel.l7/q9/s5`, `TPHomeLoadingManager.D`, `vq1.a.Companion.d()` e `CameraPreviewViewModel.X3` para fechar os pontos de entrada reais e eventuais caminhos de background.
+3. Determinar se existe um mecanismo suportado de refresh cloud em background no SDK (por exemplo, serviço/receiver/work task) que não dependa de criar HomeMainViewModel; não iniciar uma PoC até localizar esse método e as suas pré-condições.
+4. Preservar a distinção entre restaurar cache e sincronizar cloud; não fabricar `ALCameraDevice`, `MediaDevice`, `TPMediaDevice`, `WifiCameraParam` ou capacidades.
+5. Manter este ficheiro como único documento-mestre. Sem alterações à APK ou ao fallback Accessibility 0.11.11 nesta etapa.
