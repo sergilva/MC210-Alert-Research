@@ -3963,3 +3963,40 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 5. Só depois fechar sequência de inicialização e considerar PoC isolada; não tocar no fallback 0.11.11 nem alterar APK nesta fase.
 
 - Actualização: a execução automática correspondente à correcção é a Run 51682048942, criada 24-12-2026 22:55:48Z, head commit 864d5717620d1a095aa08f2fce1cac99c1b8e5e3; estado in_progress na última consulta. Acompanhar artefacto antes de concluir sobre g3/callsites.
+
+
+## Adenda 13.46.17 — Run 51682048942: validação do artefacto e correcção do selector (24-12-2026)
+
+### Execução e integridade
+- Run 51682048942, job 159759611518: completed/success; checkout, verificação do APKM, extracção/análise DEX e upload concluídos.
+- Commit auditado: 864d5717620d1a095aa08f2fce1cac99c1b8e5e3.
+- Artefacto 17806892629, mc210-playback-request-transport-audit, 143 017 bytes.
+- SHA-256 ZIP anunciado pelo GitHub e verificado localmente: 528132d975397b4bd4aef8605d5fb024286255831eacbac04991760210ff5707.
+- 17 DEX; 71 classes seleccionadas; 920 callsites; 18 065 linhas de dump.
+- Análise estática apenas; não executou código MERCUSYS, não fez pedidos cloud, não alterou APK nem testou o Pixel.
+
+### Resultados confirmados
+- ThingCloudRepository.X0(false) cria ThingListPageParams(page=0,pageSize=100), obtém o identificador via pd1/a.b() e chama R0(...).
+- O callsite externo encontrado para X0 é TPIoTClientManager.N1(). Este é agora o alvo prioritário para verificar se existe uma entrada de sincronização invocável sem UI e que preparação exige.
+- ThingCloudRepository.Y0(String) cria página de 500 e chama R0(...); o callsite encontrado é vq1/a$a.f(String), no provider da Application MERCUSYS. É necessário auditar o corpo/callers deste método antes de o classificar como refresh headless.
+- ThingCloudRepository.V0(false) chama U0(...); o único callsite directo no inventário é ThingCloudRepository.T0(). Ainda não se conhece o caller de T0.
+- ThingCloudRepository.a2(List<ThingInfo>) tem callsite TPIoTClientManager.w4(), já coerente com a restauração do cache local; não é, por si só, a consulta cloud.
+- ThingCloudRepository.R0(...) faz paginação assíncrona por L1(...), com callbacks a5/b5/c5; L1 chama AbstractIoTCloudRepository.p() e depois ThingCloudRepository$v, que prepara ThingApi.getThingList(...).
+- ThingCloudRepository.n2(...) agrega páginas, converte ThingInfo em ThingDevice, filtra os dispositivos e alimenta os mapas r e C.
+- A auditoria confirma que a via de sincronização depende do contexto/credenciais IoT já configurados; não demonstra ainda que a MC210 seja incluída nem que N1/f possam ser chamados headless.
+
+### Limitação detectada no artefacto — selector incompleto
+- Apesar de o workflow ter concluído, o dump não contém os corpos de Lcom/tplink/libiotcloud/repository/g3; nem das classes top-level a5/b5/c5.
+- A causa foi identificada no próprio selector: g3 tinha sido registada como sufixo IoTEdgeRegionTransfer$g3;, mas o DEX mostra a classe top-level Lcom/tplink/libiotcloud/repository/g3;. As classes a5/b5/c5 também não estavam incluídas no conjunto exacto de targets.
+- Portanto, não considerar a auditoria do callable de encaminhamento Edge nem dos callbacks de paginação fechada. A conclusão de sucesso da Run refere-se ao workflow, não à cobertura integral dos alvos.
+- Workflow corrigido novamente para incluir descriptors exactos de g3, a5/b5/c5, TPIoTClientManager e vq1/a$a, bem como callsites de N1, w4 e f.
+- Esta alteração desencadeia nova run automática; aguardar o artefacto e confirmar no audit-summary.json que as classes esperadas estão efectivamente presentes.
+
+### Próximos passos
+1. Ler o corpo de g3 e fechar a selecção entre appServerUrl/edgeAppServerUrl e o uso de IoTJwtManager.
+2. Ler a5/b5/c5 para perceber paginação, erro e callback terminal.
+3. Auditar TPIoTClientManager.N1() e os seus callers; determinar se chama X0() e em que condições.
+4. Auditar vq1/a$a.f(String) e callers, e ThingCloudRepository.T0() para localizar entradas concretas de sincronização.
+5. Só depois determinar se a listagem Thing pode ser executada em serviço headless e se inclui a MC210. Não iniciar PoC nem alterar APK antes disso.
+
+- Artefacto local: /mnt/data/mc210-playback-request-transport-audit.zip; extraído em /mnt/data/mc210_run516820/.
