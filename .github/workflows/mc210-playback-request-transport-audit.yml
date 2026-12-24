@@ -59,6 +59,21 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/transport/local/f0;":"local transport dispatcher",
             "Lcom/tplink/libtapocameranetwork/transport/local/l0;":"local NVR dispatcher",
             "Lcom/tplink/libtapocameranetwork/transport/local/y;":"local queued POST dispatcher",
+            "Lqz0/a;":"camera transport base",
+            "Lcom/tplink/libtapocameranetwork/model/PassThroughRequestData;":"passthrough request DTO",
+            "Lcom/tplink/iot/cloud/bean/thing/params/ThingServiceParams;":"Thing service params",
+            "Lcom/tplink/libtapocameranetwork/transport/remote/CloudAccessApi;":"cloud passthrough API",
+            "Lcom/tplink/libtapocameranetwork/transport/local/a1;":"local camera session",
+            "Lcom/tplink/libtapocameranetwork/transport/local/z0;":"local transport callbacks",
+          }
+          suffix_targets={
+            "ThingCloudRepository;":"Thing cloud service repository",
+            "IoTRemoteSession$2;":"IoT remote response interceptor",
+            "IoTRemoteSession$a;":"IoT remote response callback",
+            "transport/iotremote/b;":"IoT remote response mapper",
+            "tz0/b;":"cloud REMOTE response interceptor",
+            "tz0/c;":"cloud REMOTE response mapper",
+            "tz0/d;":"cloud REMOTE terminal callback",
           }
           classes=[]
           callsites=[]
@@ -78,7 +93,13 @@ jobs:
             for c in d.get_classes():
               owner=c.get_name()
               methods=list(c.get_methods())
-              if owner in targets:
+              label=targets.get(owner)
+              if label is None:
+                for suffix,desc in suffix_targets.items():
+                  if owner.endswith(suffix):
+                    label=desc
+                    break
+              if label is not None:
                 classes.append((dexpath.name,c,methods))
               for m in methods:
                 code=m.get_code()
@@ -91,7 +112,10 @@ jobs:
           lines=[]
           for dexname,c,methods in classes:
             owner=c.get_name()
-            lines.append(f"===== CLASS {owner} | {targets[owner]} | {dexname} =====")
+            label=targets.get(owner)
+            if label is None:
+              label=next((desc for suffix,desc in suffix_targets.items() if owner.endswith(suffix)), "selected dependency")
+            lines.append(f"===== CLASS {owner} | {label} | {dexname} =====")
             lines.append("SUPER "+str(c.get_superclassname()))
             try: lines.append("INTERFACES "+str(list(c.get_interfaces())))
             except Exception: pass
@@ -106,7 +130,16 @@ jobs:
                 (owner=="Ltz0/f;" and (name=="b" or name=="<init>")) or
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/f0;" and name in ("mh","td","<init>")) or
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/l0;" and name in ("nh","td","<init>")) or
-                (owner=="Lcom/tplink/libtapocameranetwork/transport/local/y;" and (name=="td" or name=="<init>")) or
+                (owner=="Lcom/tplink/libtapocameranetwork/transport/local/y;" and (name=="td" or name=="<init>" or name in ("J0","vi","wi","xi","yi","zi"))) or
+                (owner=="Lqz0/a;" and name in ("<init>","td","fd","fe")) or
+                (owner.endswith("ThingCloudRepository;") and name in ("L0","<init>")) or
+                (owner.endswith("CloudAccessApi;") and name in ("passthrough","<init>")) or
+                (owner.endswith("PassThroughRequestData;") and (name=="<init>" or name.startswith("get"))) or
+                (owner.endswith("ThingServiceParams;") and (name=="<init>" or name.startswith("set") or name.startswith("get"))) or
+                (owner.endswith("IoTRemoteSession$2;") or owner.endswith("IoTRemoteSession$a;") or owner.endswith("transport/iotremote/b;")) or
+                (owner.endswith("tz0/b;") or owner.endswith("tz0/c;") or owner.endswith("tz0/d;")) or
+                (owner.endswith("transport/local/a1;") and (name=="<init>" or name in ("e","f"))) or
+                (owner.endswith("transport/local/z0;") and (name=="<init>" or name.startswith("on") or name in ("J0","K0"))) or
                 owner in targets and owner not in ("Lqz0/gh;","Lqz0/xg;","Lhz0/wh;","Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;","Ltz0/a;","Ltz0/f;","Lcom/tplink/libtapocameranetwork/transport/local/f0;","Lcom/tplink/libtapocameranetwork/transport/local/l0;","Lcom/tplink/libtapocameranetwork/transport/local/y;")
               )
               if not wanted: continue
