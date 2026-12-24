@@ -2755,3 +2755,9 @@
 1. Aguardar/consultar a run automática do commit `67b59f61188e0e4e1971404e14203384a3254419`.
 2. Se persistirem erros, usar as novas mensagens por DEX e corrigir sem ignorar code_item.
 3. Em sucesso, validar checksum e fazer sanity-check independente do parser antes de usar os resultados para concluir sobre refresh headless.
+
+
+**Repetições após a correcção**
+- Commit intermédio `723a353a6e4a1869e6b19279d73b49c8335ef908`: run `51657115828`, job `159677118116` (foi lançada automaticamente; a tabela ainda não continha as últimas extensões 0x1b/0xfc-0xff).
+- Commit completo `67b59f61188e0e4e1971404e14203384a3254419`: run `51657134042`, job `159677178146`; última consulta: `in_progress`, ainda no checkout. Esta é a repetição de referência a validar; não confundir com a run intermédia.
+- A adenda 13.45.89 foi complementada com estes IDs; ainda não há artefacto nem resultado final da auditoria.
