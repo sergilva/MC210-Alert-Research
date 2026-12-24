@@ -4267,3 +4267,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A classe `ru/h` é um bootstrap de dependências que, em `l(Application)`, cria executores/clientes e agenda AppStartUpTaskExecutor; contudo, a origem do seu próprio `l(Application)` não foi ainda encontrada.
 - Próxima expansão: incluir todas as instruções que referenciem os descritores `TPHomeLoadingManager`, `TPIoTClientManager$j0`, `ru/h` e o método `ru/h.l(Application)`, e classes de bootstrap/Application/DI. Inspeccionar também as factories de `h90/a` e `AbstractIoTCloudRepository`.
 - Nenhuma alteração à APK ou ao fallback Accessibility 0.11.11. Não usar classloader para carregar a Application MERCUSYS nem `CONTEXT_IGNORE_SECURITY`.
+
+
+### Expansão da auditoria DI/bootstrap — Run 51688595358
+- Workflow actualizado no commit `3dcc56103b7f5e8dbecf94dfd8ca16ac01009de6`, content SHA `422a84fd807aba09e6e8781a1b6cdae66111f66b`.
+- A recolha passa agora a incluir todas as instruções DEX que referenciem `TPHomeLoadingManager`, `TPIoTClientManager$j0`, `ru/h` e `ru/a`, não apenas invocações de métodos previamente enumerados. Foram acrescentadas as classes de lifecycle/bootstrap `ru/a`, `ru/h$a` e subclasses internas de `ru/h`.
+- Run `51688595358`, run number 20, commit acima, identificada na API Actions com estado `queued`. Aguardar resultado/artefacto para localizar DI factories, callsites do bootstrap e o produtor do `LoginAndTDPBean`.
+- O documento inclui agora as conclusões integrais da Run 19; nenhuma alteração à APK nem ao fallback Accessibility.
