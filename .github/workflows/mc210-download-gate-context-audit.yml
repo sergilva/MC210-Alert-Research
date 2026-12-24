@@ -53,7 +53,7 @@ jobs:
             "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackMainViewModel;":"playback device context and source of device ID",
             "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;":"SD playback repository",
             "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackBaseRepository;":"base SD playback repository",
-            "Lcom/tplink/libtapocameraapi/device/TPCameraDeviceContext;":"camera IoT device context",
+            "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;":"camera IoT device context",
             "Liz0/q;":"playback detection-list result wrapper",
             "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;":"alternate playback clip ViewModel",
             "Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;":"SD transport camera parameters",
@@ -90,6 +90,8 @@ jobs:
           playback_context_methods={}
           snapshot_item_callsites=[]
           wifi_param_field_methods={}
+          playback_constructor_callsites=[]
+          playback_repository_callsites=[]
           wifi_field="Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->v5 Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;"
           for dexpath in sorted(Path(".").glob("classes*.dex")):
               d=DEX(dexpath.read_bytes())
@@ -103,6 +105,11 @@ jobs:
                       if code is None: continue
                       for ins in code.get_bc().get_instructions():
                           out=ins.get_output()
+                          if ("Lcom/tplink/camera/tmp/viewmodel/play/PlaybackMainViewModel;-><init>" in out
+                              or "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;-><init>" in out):
+                              playback_constructor_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+                          if "Lcom/tplink/libtapocameraapi/repo/playback/PlayBackRepository;->" in out:
+                              playback_repository_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if "Lcom/tplink/libtapocameraapi/utils/h;->M(Ljava/lang/String;)Z" in out:
                               callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if ("Lcom/tplink/libtpmediaother/database/model/SnapshotBean;-><init>" in out
@@ -159,6 +166,12 @@ jobs:
           (out/"snapshotbean-provenance-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in snapshotbean_callsites],indent=2),encoding="utf-8")
+          (out/"playback-constructor-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in playback_constructor_callsites],indent=2),encoding="utf-8")
+          (out/"playback-repository-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in playback_repository_callsites],indent=2),encoding="utf-8")
           (out/"snapshot-playback-item-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in snapshot_item_callsites],indent=2),encoding="utf-8")
@@ -181,6 +194,8 @@ jobs:
             "helper_M_callsite_count":len(callsites),
             "snapshotbean_provenance_callsite_count":len(snapshotbean_callsites),
             "snapshot_playback_item_callsite_count":len(snapshot_item_callsites),
+            "playback_constructor_callsite_count":len(playback_constructor_callsites),
+            "playback_repository_callsite_count":len(playback_repository_callsites),
             "playback_context_id_method_count":len(playback_context_methods),
             "wifi_camera_param_v5_field_method_count":len(wifi_param_field_methods),
             "missing_classes":[k for k,v in found.items() if not v]
@@ -190,6 +205,8 @@ jobs:
           print("HELPER_M_CALLSITES",len(callsites))
           print("SNAPSHOTBEAN_PROVENANCE_CALLSITES",len(snapshotbean_callsites))
           print("SNAPSHOT_PLAYBACK_ITEM_CALLSITES",len(snapshot_item_callsites))
+          print("PLAYBACK_CONSTRUCTOR_CALLSITES",len(playback_constructor_callsites))
+          print("PLAYBACK_REPOSITORY_CALLSITES",len(playback_repository_callsites))
           print("PLAYBACK_CONTEXT_ID_METHODS",len(playback_context_methods))
           print("WIFI_CAMERA_PARAM_V5_FIELD_METHODS",len(wifi_param_field_methods))
           print("MISSING_CLASSES",[k for k,v in found.items() if not v])
