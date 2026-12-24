@@ -4030,3 +4030,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Expandido o workflow para incluir `TCDeviceRepository`, o método `IoTEdgeRegionTransfer.q`, e os métodos/callsites `TPIoTClientManager.L1/M1` e `TCDeviceRepository.U`.
 - Próxima questão: descobrir quem chama `TCDeviceRepository.U` e `TPIoTClientManager.L1/M1`, confirmar filtros MER e ligação da resposta a `TPIoTClientManager`/Media SDK. Não iniciar PoC até essa cadeia estar demonstrada.
 - Artefacto local `/mnt/data/mc210-playback-request-transport-audit.zip`, extraído em `/mnt/data/mc210_run516833/`.
+
+
+### Estado da auditoria seguinte — Run 51683902054
+- Workflow actualizado no commit `a482d05df47d0ec55133c8bf10678cb308f8b3c3`; execução automática `51683902054`, run number 13, job `159765698382`.
+- Estado na última consulta: `queued`.
+- Alvos adicionais: `TCDeviceRepository.U`, `TPIoTClientManager.L1/M1`, callers, `IoTEdgeRegionTransfer.q` e callbacks Edge.
+- Esta execução deve fechar quem inicia a listagem MER-specific e se a listagem genérica tem um gatilho independente. Não executar PoC até à análise.
