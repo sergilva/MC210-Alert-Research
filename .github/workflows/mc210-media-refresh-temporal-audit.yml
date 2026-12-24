@@ -1,0 +1,118 @@
+name: MC210 Media SDK Device Refresh Temporal Audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-media-refresh-temporal-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      open("work/apks/"+n.split("/")[-1],"wb").write(z.read(n))
+          PY
+      - name: Decompile and map refresh/init callsites globally
+        run: |
+          set -euo pipefail
+          V=1.5.1
+          curl -L --fail -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v${V}/jadx-${V}.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          mkdir -p /tmp/jadx-out
+          for apk in work/apks/*.apk; do
+            base=$(basename "$apk" .apk)
+            /tmp/jadx/bin/jadx --show-bad-code --no-res --threads-count 2 -d "/tmp/jadx-out/$base" "$apk" >/dev/null 2>&1 || true
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,shutil
+          root=Path("/tmp/jadx-out")
+          files=list(root.rglob("*.java"))
+          tokens=(
+            "TPIoTClientManager","MediaDeviceAPI.refreshDeviceList",
+            "MediaDeviceAPI.loadDeviceIntoSDK","TPMediaManager.refreshDeviceList",
+            "TPStreamConnectionManager.refreshDeviceList","TPMediaKit.initSDK",
+            "initDeviceList","SDKRequestRefreshDeviceList","refreshIoTDeviceListOnlineAll",
+            "refreshIoTDeviceListOffline","HomeMainViewModel","AppStartUpTaskRegistry",
+            "AppStartUpTaskExecutor","CloudEnvironmentInitTask","getDeviceListByPage"
+          )
+          records=[]; selected=set(); manager_calls=[]; media_calls=[]; init_calls=[]
+          exact=(
+            "com/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager.java",
+            "com/tplink/libmediaapi/init/TPMediaKit.java",
+            "com/tplink/libmediaapi/device/MediaDeviceAPI.java",
+            "com/tplink/libmediaapi/device/repo/MediaDeviceListRepository.java",
+            "com/tplink/libtpmediamanager/TPMediaManager.java",
+            "com/tplink/libtpstreamclientmanager/TPStreamConnectionManager.java",
+            "com/tplink/mercusys/component/core/lifecycle/AppContext.java",
+            "l90/d.java"
+          )
+          for f in files:
+            s=f.read_text(errors="ignore"); lines=s.splitlines()
+            rel=str(f.relative_to(root)).replace("\\\\","/")
+            hits=[]
+            imports_mgr=("import com.tplink.libtpnetwork_tapo.IoTNetwork.TPIoTClientManager;" in s or "TPIoTClientManager" in s)
+            for n,line in enumerate(lines,1):
+              labels=[t for t in tokens if t in line]
+              # Method references on an imported/typed manager can be obfuscated as simple calls.
+              if imports_mgr and any(x in line for x in (".X3(", ".W2(", ".e4(", ".d4(", ".F4(", ".l4(", ".w4(")):
+                labels.append("manager-method-call")
+                manager_calls.append({"path":rel,"line":n,"text":line.strip()[:1600]})
+              if any(x in line for x in ("MediaDeviceAPI.refreshDeviceList","MediaDeviceAPI.loadDeviceIntoSDK","TPMediaManager.refreshDeviceList","TPStreamConnectionManager.refreshDeviceList")):
+                media_calls.append({"path":rel,"line":n,"text":line.strip()[:1600]})
+              if "TPMediaKit.initSDK" in line or "AppStartUpTaskRegistry" in line or "AppStartUpTaskExecutor" in line:
+                init_calls.append({"path":rel,"line":n,"text":line.strip()[:1600]})
+              if labels:
+                hits.append({"line":n,"labels":labels,"text":line.strip()[:1600]})
+            if hits:
+              records.append({"path":rel,"hits":hits}); selected.add(f)
+          for f in files:
+            if any(str(f).replace("\\\\","/").endswith("/"+x) for x in exact):
+              selected.add(f)
+          out=Path("output/classes"); inventory=[]
+          for f in sorted(selected):
+            rel=f.relative_to(root); dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            data=f.read_bytes(); shutil.copyfile(f,dest)
+            inventory.append({"path":str(rel),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+          report={"decompiled_java_files":len(files),"selected_files":len(inventory),
+                  "manager_method_calls":manager_calls,"media_refresh_calls":media_calls,
+                  "initialization_calls":init_calls,"reference_matches":records,
+                  "inventory":inventory}
+          Path("output/media-refresh-temporal-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          with open("output/media-refresh-temporal-audit.txt","w") as w:
+            w.write(f"JAVA_FILES={len(files)} SELECTED={len(inventory)} MANAGER_CALLS={len(manager_calls)} MEDIA_REFRESH_CALLS={len(media_calls)} INIT_CALLS={len(init_calls)}\\n")
+            for label,items in (("MANAGER_CALLS",manager_calls),("MEDIA_REFRESH_CALLS",media_calls),("INITIALIZATION_CALLS",init_calls)):
+              w.write(label+"\\n")
+              for x in items: w.write(json.dumps(x,ensure_ascii=False)+"\\n")
+            w.write("SOURCE_REFERENCES\\n")
+            for x in records:
+              w.write(x["path"]+"\\n")
+              for h in x["hits"]: w.write(f"  L{h['line']} [{','.join(h['labels'])}] {h['text']}\\n")
+          print(f"JAVA_FILES={len(files)} SELECTED={len(inventory)} MANAGER_CALLS={len(manager_calls)} MEDIA_REFRESH_CALLS={len(media_calls)} INIT_CALLS={len(init_calls)}")
+          for x in manager_calls: print("MANAGER_CALL",x)
+          for x in media_calls: print("MEDIA_REFRESH",x)
+          for x in init_calls: print("INIT_CALL",x)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-refresh-temporal-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
