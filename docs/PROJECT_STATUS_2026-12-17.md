@@ -3216,3 +3216,60 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - Foi acrescentada a classe `com.tplink.libtpmediaother.database.model.SnapshotBean` ao dump integral para inspeccionar getters `f/u/r/j` e campos.
   - Estado na última consulta: job queued.
 - Documento-mestre não será usado como trigger da auditoria; o workflow dispara apenas por alteração do próprio workflow ou do APKM. Fallback Accessibility 0.11.11 intacto.
+
+
+
+## Adenda 13.46.01 — SnapshotBean e proveniência dos parâmetros SD (24-12-2026)
+
+### Run 51669337364 — SnapshotBean audit (sucesso)
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51669337364`, job `159717508008`: `completed/success`.
+- Commit analisado: `cddf8aaf4925cec9c817a27e27ce3ec4a1345bf5`.
+- Artefacto `17800594692`, `mc210-download-gate-context-audit`, 245 389 bytes.
+- SHA-256 GitHub e verificado localmente: `8cb46cce745883d7db2bf963d6c7374f6377de3e2c07190f38c4f0ee0f5aa671`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_snapshotbean_run516693/`.
+- Inclui fontes DEX integrais de `SnapshotBean`, `Liy0/a`, `Lwn/s`, `PlayBackClipViewModel`, `PlaybackClipPlayViewModel`, factory e motores.
+- Nenhuma APK executada/alterada; sem chamadas cloud; sem teste Pixel.
+
+### Contrato de SnapshotBean — campos confirmados
+- `SnapshotBean.f()` devolve o campo `a`, explicitamente identificado pelo `toString()` como `deviceIdMD5`.
+- `SnapshotBean.r()` devolve campo `d`, `startTime`.
+- `SnapshotBean.j()` devolve campo `e`, `endTime`.
+- `SnapshotBean.n()` devolve campo `c`, `fileId`.
+- `SnapshotBean.g()` devolve campo `f`, `deviceName`.
+- `SnapshotBean.q()` devolve campo `p`, cujo significado ainda não está nomeado no `toString()` e requer rastreio dos writers/callsites.
+- O modelo tem ainda userId, type, events1, displayTime, associatedAccount, eventTypeList, canais e mapa de eventos por canal.
+- O construtor de 10 argumentos atribui deviceIdMD5, userId, fileId, startTime, endTime, type, events1, string auxiliar `p) e mapa de eventos; o construtor extenso acrescenta campos de apresentação/conta/eventos.
+
+### Construção da tarefa de exportação
+- `Liy0/a(SnapshotBean)` copia:
+  - `SnapshotBean.f()` → campo interno `c), devolvido por `Liy0/a.e()`;
+  - conserva o próprio SnapshotBean;
+  - `SnapshotBean.r()` → timestamp inicial interno;
+  - define modo de tarefa 2 e chama inicialização temporal.
+- `Liy0/a.e()` volta a devolver `SnapshotBean.f()` quando há SnapshotBean associado. Portanto o identificador-base passado a `Lwn/s.j()) e ao primeiro argumento de `VideoInfo` é o deviceIdMD5 já persistido no SnapshotBean.
+- `Liy0/a.w()` / `k()` devolvem start/end directamente do SnapshotBean quando presente; não dependem de valores calculados pela UI.
+- `Lwn/s.j()` cria `VideoInfo` com deviceIdMD5, channel ID, start/end, sample rate e MIME type. Copia event types/programas e, se existir `Liy0/a.v()), normaliza essa string via `l71/c.c()` e atribui-a ao campo auxiliar de VideoInfo; copia `Liy0/a.D()) para WifiCameraParam, inclusive quando null.
+- O motor alternativo `Lpc1/j` usa o deviceIdMD5 de VideoInfo para consultar o provider Media SDK e preparar demux; não exige WifiCameraParam.
+- A factory escolhe o motor alternativo `j` se WifiCameraParam for null, conforme adenda 13.46.00.
+
+### Diferença entre os dois caminhos oficiais de UI
+- `PlayBackClipViewModel.x2(SnapshotBean)` (caminho principal do menu Download):
+  - gateia com `h.M(h2(snapshotBean)));
+  - constrói `Liy0/a(SnapshotBean)`;
+  - popula canal, sample rate, MIME type e offset temporal;
+  - quando `SnapshotBean.q()) não é null, copia esse valor para `Liy0/a.T()) e copia `PlayBackControlViewModel.v5) para WifiCameraParam;
+  - `v5) pode ser null no fluxo normal já investigado.
+- `PlayBackClipViewModel.h2(SnapshotBean)` usa `SnapshotBean.q()) se não nulo, passando-o por `jc1/a.h()); se q for null, usa o ID do contexto de Playback.
+- `PlaybackClipPlayViewModel.z2(SnapshotBean)` (caminho alternativo):
+  - cria também `Liy0/a(SnapshotBean));
+  - gera WifiCameraParam quando `SnapshotBean.q()) existe, usando o ID de dispositivo do contexto, MAC e enum `TAPO_CAMERA`;
+  - não é o fluxo principal do menu Download auditado.
+- Assim, o deviceIdMD5 persistido é a identidade-base da tarefa; o campo auxiliar `q()) pode fornecer identidade de dispositivo não-MD5/contextual para normalização e gate, mas a semântica e a sua origem ainda não estão demonstradas. Não confundir o campo auxiliar com deviceIdMD5.
+
+### Gate e limitações
+- O menu oficial não passa directamente do FCM para o motor. O caminho observado começa com um `SnapshotBean` real da base de dados de Playback, executa `h.M()), cria tarefa e envia-a ao gestor.
+- A app MC210 Alert terá de correlacionar notificação FCM com o registo SD/Playback correcto e construir/obter os mesmos dados legítimos, sem inventar deviceIdMD5, canal ou timestamps.
+- O método `h.M) depende do estado IoT/TDP/capacidade/elegibilidade já documentado; não basta possuir deviceIdMD5.
+- Próxima auditoria: localizar todos os callsites de `SnapshotBean` constructors e setter `Q(String)` (campo p), método `jc1/a.h(String)), e origem do contexto de Playback que alimenta `PlayBackClipViewModel.d`. Em paralelo, confirmar se a lista SD/Playback produz SnapshotBean com os campos necessários para MC210 sem abrir Home/Preview.
+- Nenhuma implementação runtime iniciada; fallback Accessibility 0.11.11 intacto.
