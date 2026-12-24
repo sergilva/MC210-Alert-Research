@@ -68,6 +68,8 @@ jobs:
           }
           suffix_targets={
             "ThingCloudRepository;":"Thing cloud service repository",
+            "AbstractIoTCloudRepository;":"base IoT cloud repository",
+            "ThingApi;":"Thing service Retrofit API",
             "IoTRemoteSession$2;":"IoT remote response interceptor",
             "IoTRemoteSession$a;":"IoT remote response callback",
             "transport/iotremote/b;":"IoT remote response mapper",
@@ -117,6 +119,13 @@ jobs:
               label=next((desc for suffix,desc in suffix_targets.items() if owner.endswith(suffix)), "selected dependency")
             lines.append(f"===== CLASS {owner} | {label} | {dexname} =====")
             lines.append("SUPER "+str(c.get_superclassname()))
+            try:
+              for m in methods:
+                anns=list(m.get_annotations())
+                if anns:
+                  lines.append(f"ANNOTATIONS {m.get_name()}{m.get_descriptor()} "+str([str(a) for a in anns]))
+            except Exception as e:
+              lines.append("ANNOTATION_READ_UNAVAILABLE "+type(e).__name__)
             try: lines.append("INTERFACES "+str(list(c.get_interfaces())))
             except Exception: pass
             for m in methods:
@@ -132,8 +141,10 @@ jobs:
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/l0;" and name in ("nh","td","<init>")) or
                 (owner=="Lcom/tplink/libtapocameranetwork/transport/local/y;" and (name=="td" or name=="<init>" or name in ("J0","vi","wi","xi","yi","zi"))) or
                 (owner=="Lqz0/a;" and name in ("<init>","td","fd","fe")) or
-                (owner.endswith("ThingCloudRepository;") and name in ("L0","<init>")) or
-                (owner.endswith("CloudAccessApi;") and name in ("passthrough","<init>")) or
+                (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
+                (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
+                (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
+                (owner.endswith("CloudAccessApi;") and name in ("passthrough","passthroughSingle","passthroughAbnormalSingle","<init>")) or
                 (owner.endswith("PassThroughRequestData;") and (name=="<init>" or name.startswith("get"))) or
                 (owner.endswith("ThingServiceParams;") and (name=="<init>" or name.startswith("set") or name.startswith("get"))) or
                 (owner.endswith("IoTRemoteSession$2;") or owner.endswith("IoTRemoteSession$a;") or owner.endswith("transport/iotremote/b;")) or
