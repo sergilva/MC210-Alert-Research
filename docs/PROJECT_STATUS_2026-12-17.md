@@ -2078,3 +2078,19 @@
 4. Só depois avaliar uma PoC isolada e licenciável do motor SD. Não iniciar runtime/APK enquanto a sequência mínima e dependências não estiverem fundamentadas.
 5. Manter este ficheiro como documento único de continuidade; preservar o fallback Accessibility sem alterações.
 
+
+
+### 13.45.68 — falha do primeiro extractor SD e correcção dos package paths (24-12-2026)
+
+- Run `51489445131`, job `159121363491`: `completed/failure`. A verificação SHA-256 do APKM passou; a extracção dos APK splits passou; o JADX 1.5.1 terminou a descompilação sem erro fatal. A falha ocorreu exclusivamente no script de selecção de fontes, antes do upload do artefacto.
+- Log terminal: `MISSING Lpc1Factory /lpc1/ g0.java`, exit code 2. Não é evidência de ausência da classe nem de falha do APKM/JADX. O script confundiu o descritor DEX `Lpc1/g0;` com um caminho de package `lpc1/`; o nome do package Java correspondente é `pc1` (o prefixo `L` do descritor não faz parte do package). O mesmo erro afectava `Lh31`, `Lk41`, `Liy0` e `Lwn`.
+- Correcção aplicada ao workflow `.github/workflows/mc210-sd-context-wifiparam-audit.yml`: hints alterados para `/pc1/`, `/h31/`, `/k41/`, `/iy0/` e `/wn/`; acrescentados contagem e amostra de paths Java para tornar futuros diagnósticos explícitos.
+- Commit da correcção: `c32b858819894dc76d730c95081ab85ea5ca1246`.
+- Nova execução automática: run `51493124903`, estado inicial `queued` no momento do registo. Ainda sem resultado; não presumir sucesso.
+- A execução paralela `51489377774` (`MC210 full recording Download menu audit`) concluiu com sucesso; não é a execução que falhou.
+- Sem alterações à aplicação ou APK; nenhum teste Pixel ou pedido cloud foi executado. O fallback Accessibility 0.11.11 mantém-se intacto.
+
+**Próxima acção**
+1. Consultar run `51493124903`, job e logs; confirmar que o extractor encontra as classes por package correcto e publica o artefacto.
+2. Se surgir novo `MISSING`, corrigir com base nos paths reais registados, não presumir ausência de classes.
+3. Verificar checksum do ZIP, inspeccionar fontes integrais e actualizar esta secção com resultados concretos antes de avançar para análise de `WifiCameraParam` e classificação MC210.
