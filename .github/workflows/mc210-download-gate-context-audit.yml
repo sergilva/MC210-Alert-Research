@@ -66,6 +66,8 @@ jobs:
           }
           found={k:[] for k in targets}
           callsites=[]
+          wifi_param_field_methods={}
+          wifi_field="Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->v5 Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;"
           for dexpath in sorted(Path(".").glob("classes*.dex")):
               d=DEX(dexpath.read_bytes())
               for c in d.get_classes():
@@ -80,6 +82,15 @@ jobs:
                           out=ins.get_output()
                           if "Lcom/tplink/libtapocameraapi/utils/h;->M(Ljava/lang/String;)Z" in out:
                               callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+                          if wifi_field in out:
+                              key=(dexpath.name,owner,m.get_name(),m.get_descriptor())
+                              if key not in wifi_param_field_methods:
+                                  body=[]
+                                  off=0
+                                  for method_ins in code.get_bc().get_instructions():
+                                      body.append(f"{off:04x} {method_ins.get_name():<24} {method_ins.get_output()}")
+                                      off+=method_ins.get_length()
+                                  wifi_param_field_methods[key]=body
           out=Path("audit"); out.mkdir(exist_ok=True)
           lines=[]
           summary=[]
@@ -106,15 +117,25 @@ jobs:
           (out/"eligibility-helper-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in callsites],indent=2),encoding="utf-8")
+          field_lines=[]
+          for (dexname,owner,mname,mdesc),body in sorted(wifi_param_field_methods.items()):
+              field_lines.append(f"===== FIELD ACCESS {dexname} {owner}->{mname}{mdesc} =====")
+              field_lines.extend(body)
+          (out/"wifi-camera-param-field-accesses.txt").write_text("\\n".join(field_lines),encoding="utf-8")
+          (out/"wifi-camera-param-field-accesses.json").write_text(json.dumps([
+            {"dex":k[0],"caller":k[1],"method":k[2],"descriptor":k[3]}
+            for k in sorted(wifi_param_field_methods)],indent=2),encoding="utf-8")
           (out/"audit-summary.json").write_text(json.dumps({
             "dex_count":len(list(Path(".").glob("classes*.dex"))),
             "target_classes":summary,
             "helper_M_callsite_count":len(callsites),
+            "wifi_camera_param_v5_field_method_count":len(wifi_param_field_methods),
             "missing_classes":[k for k,v in found.items() if not v]
           },indent=2),encoding="utf-8")
           print("DEX_COUNT",len(list(Path(".").glob("classes*.dex"))))
           print("TARGET_CLASSES_FOUND",sum(bool(v) for v in found.values()),"OF",len(targets))
           print("HELPER_M_CALLSITES",len(callsites))
+          print("WIFI_CAMERA_PARAM_V5_FIELD_METHODS",len(wifi_param_field_methods))
           print("MISSING_CLASSES",[k for k,v in found.items() if not v])
           PY
       - uses: actions/upload-artifact@v4
