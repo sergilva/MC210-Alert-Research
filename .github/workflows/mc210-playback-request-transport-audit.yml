@@ -94,6 +94,11 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/transport/local/f0;->mh(",
             "Lcom/tplink/libtapocameranetwork/transport/local/l0;->nh(",
             "Lqz0/gh;->q1(",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->X0(",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->V0(",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->Y0(",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->R0(",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->a2(",
             "Lqz0/xg;->Y9(",
             "Lqz0/xg;->td(",
             "Lhz0/wh;->Ja(",
@@ -156,6 +161,7 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner=="Lcom/tplink/libiotcloud/repository/g3;") or
+                (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
                 (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
