@@ -1,0 +1,106 @@
+name: MC210 Headless Refresh Exact Callsite Audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-headless-refresh-exact-callsite-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      open("work/apks/"+n.split("/")[-1],"wb").write(z.read(n))
+          PY
+      - name: Decompile and scan exact IoT refresh callsites
+        run: |
+          set -euo pipefail
+          V=1.5.1
+          curl -L --fail -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v${V}/jadx-${V}.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          mkdir -p /tmp/jadx-out
+          for apk in work/apks/*.apk; do
+            base=$(basename "$apk" .apk)
+            /tmp/jadx/bin/jadx --show-bad-code --no-res --threads-count 2 -d "/tmp/jadx-out/$base" "$apk" >/dev/null 2>&1 || true
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,re,shutil
+          root=Path("/tmp/jadx-out")
+          files=list(root.rglob("*.java"))
+          exact={
+            "home_loading_D": re.compile(r"\\b(?:TPHomeLoadingManager|tPHomeLoadingManager)\\s*\\.\\s*D\\s*\\("),
+            "mtapi_d": re.compile(r"\\b(?:vq1\\.a\\.INSTANCE|vq1\\.a\\.Companion)\\s*\\.\\s*d\\s*\\("),
+            "startup_executor": re.compile(r"\\bAppStartUpTaskExecutor\\s*\\.\\s*j\\s*\\("),
+            "manager_refresh": re.compile(r"\\b(?:TPIoTClientManager|tpCameraClientManager|tPIoTClientManager)\\s*\\.\\s*(?:X3|e4|d4|x2|W2)\\s*\\("),
+          }
+          lifecycle=re.compile(r"extends\\s+(?:BroadcastReceiver|JobIntentService|AppJobIntentService|Worker|CoroutineWorker|ListenableWorker)")
+          records={k:[] for k in exact}; lifecycle_files=[]; all_iot=[]
+          for f in files:
+            try: s=f.read_text(errors="ignore")
+            except Exception: continue
+            rel=str(f.relative_to(root)).replace("\\\\","/")
+            lines=s.splitlines()
+            for n,line in enumerate(lines,1):
+              for k,p in exact.items():
+                if p.search(line):
+                  records[k].append({"path":rel,"line":n,"text":line.strip()[:1600]})
+            if lifecycle.search(s):
+              lifecycle_files.append({"path":rel,"class_decl":[x.strip() for x in lines if lifecycle.search(x)][:8]})
+            if "TPIoTClientManager" in s and re.search(r"\\.\\s*(?:X3|e4|d4|x2|W2)\\s*\\(",s):
+              hits=[]
+              for n,line in enumerate(lines,1):
+                if re.search(r"\\.\\s*(?:X3|e4|d4|x2|W2)\\s*\\(",line):
+                  hits.append({"line":n,"text":line.strip()[:1600]})
+              all_iot.append({"path":rel,"calls":hits})
+          selected=set()
+          for group in records.values():
+            for x in group: selected.add(root/x["path"])
+          for x in lifecycle_files: selected.add(root/x["path"])
+          for x in all_iot: selected.add(root/x["path"])
+          out=Path("output/classes"); inventory=[]
+          for f in sorted(selected):
+            if not f.exists(): continue
+            rel=f.relative_to(root); dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            data=f.read_bytes(); shutil.copyfile(f,dest)
+            inventory.append({"path":str(rel),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+          report={"decompiled_java_files":len(files),"exact_callsites":records,
+                  "iot_manager_callers":all_iot,"lifecycle_components":lifecycle_files,"inventory":inventory}
+          Path("output/exact-callsite-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          with open("output/exact-callsite-audit.txt","w") as w:
+            w.write(f"JAVA_FILES={len(files)} SELECTED={len(inventory)}\\n")
+            for k,v in records.items():
+              w.write(f"\\n{k}={len(v)}\\n")
+              for x in v: w.write(json.dumps(x,ensure_ascii=False)+"\\n")
+            w.write(f"\\nIOT_MANAGER_CALLER_FILES={len(all_iot)}\\n")
+            for x in all_iot: w.write(json.dumps(x,ensure_ascii=False)+"\\n")
+            w.write(f"\\nLIFECYCLE_COMPONENTS={len(lifecycle_files)}\\n")
+            for x in lifecycle_files: w.write(json.dumps(x,ensure_ascii=False)+"\\n")
+          print("JAVA_FILES",len(files))
+          for k,v in records.items(): print(k,len(v))
+          print("IOT_MANAGER_CALLER_FILES",len(all_iot))
+          print("LIFECYCLE_COMPONENTS",len(lifecycle_files))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-headless-refresh-exact-callsite-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
