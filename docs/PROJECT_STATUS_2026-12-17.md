@@ -2740,3 +2740,18 @@
 1. Consultar a run criada pelo commit `ed292f286e1f3dc9917d562fe39a44ee7da77bd0`.
 2. Ler os erros por DEX nos logs; corrigir a causa real (não mascarar erros nem reduzir cobertura).
 3. Repetir a auditoria sobre os 17 DEX e validar checksum/artefacto, boundaries e cobertura antes de usar os resultados.
+
+
+### 13.45.89 — diagnóstico e correcção das larguras Dalvik (24-12-2026)
+
+- Run `51656228333`, job `159674156856`, commit `ed292f286e1f3dc9917d562fe39a44ee7da77bd0`: `completed/failure`.
+- Verificação do APKM e extracção das 33 entradas APK passaram. O parser encontrou 17 DEX, mas falhou nos 17: `PARSED=0`, `PARSE_ERRORS=17`.
+- A instrumentação acrescentada na adenda 13.45.88 revelou larguras inválidas em opcodes aparentemente válidos (0x03, 0x06, 0x09, 0x24, 0x25, 0xfa, 0xfb) e deslocamentos para dados interpretados como opcode 0x00. A causa foi a tabela de larguras Dalvik incompleta/incorrecta: a revisão anterior agrupava incorrectamente alguns opcodes e omitia variantes, incluindo `const-string/jumbo` (0x1b), `invoke-custom` (0xfc/0xfd) e `const-method-handle/type` (0xfe/0xff).
+- Corrigida a tabela no script `scripts/mc210_dex_method_invoke_audit.py`, com larguras de 16-bit code units para opcodes standard e DEX 038. Commit `723a353a6e4a1869e6b19279d73b49c8335ef908`; complemento de cobertura para 0x1b/0xfc-0xff no commit `67b59f61188e0e4e1971404e14203384a3254419`, content SHA `ae61672efaa40cd0721608819b0128b2f900ab32`.
+- A correcção é ainda provisória até a próxima execução analisar todos os 17 DEX sem erros. Não aceitar apenas o exit code verde; validar inventário, code_item boundaries, invoke targets e artefacto.
+- Sem alterações à APK/app, sem execução de código MERCUSYS e sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+**Ponto de retoma**
+1. Aguardar/consultar a run automática do commit `67b59f61188e0e4e1971404e14203384a3254419`.
+2. Se persistirem erros, usar as novas mensagens por DEX e corrigir sem ignorar code_item.
+3. Em sucesso, validar checksum e fazer sanity-check independente do parser antes de usar os resultados para concluir sobre refresh headless.
