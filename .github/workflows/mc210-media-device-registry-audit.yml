@@ -90,6 +90,64 @@ jobs:
           print("REQUIRED_MISSING",missing)
           if missing: raise SystemExit("Required registry classes missing")
           PY
+      - name: Global scan for MediaDeviceCallBack provider and registry writes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,hashlib,json,shutil
+          root=Path("/tmp/jadx-out")
+          files=list(root.rglob("*.java"))
+          pats={
+            "h31_a_type":re.compile(r"\\bh31\\.a\\b"),
+            "h31_b_type":re.compile(r"\\bh31\\.b\\b"),
+            "registry_field":re.compile(r"f159604a"),
+            "callback_name":re.compile(r"MediaDeviceCallBack"),
+            "media_api":re.compile(r"MediaDeviceAPI\\.(?:loadDeviceIntoSDK|refreshDeviceList)")
+          }
+          records=[]; selected=set(); implementers=[]
+          for f in files:
+            s=f.read_text(errors="ignore"); lines=s.splitlines()
+            rel=str(f.relative_to(root))
+            hits=[]
+            for n,line in enumerate(lines,1):
+              labels=[k for k,p in pats.items() if p.search(line)]
+              if labels:
+                hits.append({"line":n,"labels":labels,"text":line.strip()[:1200]})
+            if hits:
+              selected.add(f); records.append({"path":rel,"hits":hits})
+            for n,line in enumerate(lines,1):
+              if "implements" in line and "h31.a" in line:
+                implementers.append({"path":rel,"line":n,"declaration":line.strip()[:1600]})
+                selected.add(f)
+          exact=("h31/a.java","h31/b.java","h31/c.java","q71/x.java","t31/b.java",
+                 "com/tplink/libmediaapi/device/MediaDeviceAPI.java",
+                 "com/tplink/libmediaapi/device/repo/MediaDeviceListRepository.java",
+                 "com/tplink/libmediaapi/init/TPMediaKit.java",
+                 "com/tplink/libmediaapi/device/apibean/MediaDevice.java",
+                 "com/tplink/libtpappcommonmedia/bean/TPMediaDevice.java",
+                 "com/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager.java",
+                 "com/tplink/mercusys/component/core/lifecycle/AppContext.java","l90/d.java")
+          for f in files:
+            if any(str(f).endswith("/"+x) for x in exact): selected.add(f)
+          out=Path("output/global-classes"); inventory=[]
+          for f in sorted(selected):
+            rel=f.relative_to(root); dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            data=f.read_bytes(); shutil.copyfile(f,dest)
+            inventory.append({"path":str(rel),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+          report={"decompiled_java_files":len(files),"selected_files":len(inventory),
+                  "implementers_h31_a":implementers,"reference_matches":records,"inventory":inventory}
+          Path("output/global-provider-scan.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          with open("output/global-provider-scan.txt","w") as w:
+            w.write(f"JAVA_FILES={len(files)} SELECTED={len(inventory)} IMPLEMENTERS={len(implementers)}\\n")
+            for x in implementers: w.write("IMPLEMENTER "+json.dumps(x,ensure_ascii=False)+"\\n")
+            for x in records:
+              w.write(x["path"]+"\\n")
+              for h in x["hits"]: w.write(f"  L{h['line']} [{','.join(h['labels'])}] {h['text']}\\n")
+          print(f"JAVA_FILES={len(files)} SELECTED={len(inventory)} IMPLEMENTERS={len(implementers)}")
+          for x in implementers: print("IMPLEMENTER",x)
+          print("REFERENCE_FILES",len(records))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-media-device-registry-audit
