@@ -4037,3 +4037,42 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Estado na última consulta: `queued`.
 - Alvos adicionais: `TCDeviceRepository.U`, `TPIoTClientManager.L1/M1`, callers, `IoTEdgeRegionTransfer.q` e callbacks Edge.
 - Esta execução deve fechar quem inicia a listagem MER-specific e se a listagem genérica tem um gatilho independente. Não executar PoC até à análise.
+
+
+## Adenda 13.46.19 — Run 51683902054: caller MER-specific e integração do refresh IoT (24-12-2026)
+
+### Execução e integridade
+- Run `51683902054`, job `159765698382`: completed/success; todos os passos, incluindo extracção e upload, concluídos.
+- Commit auditado: `a482d05df47d0ec55133c8bf10678cb308f8b3c3`.
+- Artefacto `17808550878`, `mc210-playback-request-transport-audit`, 213 886 bytes.
+- SHA-256 ZIP anunciado pelo GitHub e verificado localmente: `07bb0d588b50165c3c040c18679e66932fc38294b724875c218cb746b4000eac`.
+- Extracção: 17 DEX; 78 classes seleccionadas; 931 callsites; 27 132 linhas no dump. Análise estática; sem execução da app, pedidos cloud, alterações APK ou teste Pixel.
+
+### 1. Caller de TCDeviceRepository.U — cadeia MER-specific
+- `TCDeviceRepository.T(DeviceListPageParams)` chama directamente `U(DeviceListPageParams)`; U obtém o identificador do utilizador através de `b81/a.f()` e chama `vq1/a$a.f(String)`.
+- O método `vq1/a$a.f(String)` é o provider MER-specific previamente identificado como `getAllThingListByPageMerDevices`; este delega na listagem `ThingCloudRepository.Y0(String)`, que pagina ThingInfo com pageSize 500.
+- O callsite de U foi assim confirmado. A cadeia é um ramo do repositório cloud genérico de dispositivos, não uma chamada autónoma do motor SD.
+- A extracção não identificou neste inventário um caller externo concreto de `TCDeviceRepository.T/O`; o método T é a entrada directa da sequência MER-specific, mas o trigger superior permanece por localizar.
+
+### 2. L1/M1 e sincronização genérica de Thing
+- `TPIoTClientManager.N1()` chama `ThingCloudRepository.X0(pd1/a.a)` e agenda a execução no scheduler `lww1/a.c()`.
+- `L1()` e `M1()` são duas composições Rx em torno de N1, com callbacks diferentes. Os únicos invokes directos registados no grafo são: wrappers `E0()` e `F0()`, e fluxos internos `e4(...)` e `Z1(...)`. `e4` chama L1 em ambos os ramos; Z1 chama M1.
+- `e4(...)` é o caminho de refresh online global: compõe a consulta cloud Thing (L1), o refresh de conectividade Wi-Fi e preparação BLE, e callbacks que reconciliam a lista. `d4(...)` é o caminho offline e combina outras tarefas de estado/conectividade.
+- `Z1(...)` combina H1 e M1 antes de completar um resultado IoT; não é, isoladamente, a entrada de sincronização cloud de câmaras.
+- Esta run não localizou ainda o caller de topo de `e4`/Z1 nem demonstrou que estes fluxos sejam invocados automaticamente em serviço headless. A conclusão anterior de que o refresh oficial é composto por lógica do gestor mantém-se; não há prova de um gatilho autónomo invocável por uma app independente.
+
+### 3. Materialização de dispositivos — confirmação parcial
+- O corpo de reconciliação de `TPIoTClientManager` mostra que, ao processar dispositivos cloud, o manager converte `TCDeviceBean` por `L3(TCDeviceBean)`, insere o resultado no mapa interno e chama `T4(BaseALIoTDevice)` para obter/criar o contexto.
+- O mesmo fluxo chama `E4()` e `x4()` depois de percorrer a lista. Isto confirma que a materialização em mapa/contexto ocorre na reconciliação oficial, e não na simples resposta REST AccountV2.
+- A extracção actual não fecha todos os ramos do mapper nem prova que a resposta MER-specific seja convertida directamente em ALCameraDevice para a MC210; é necessário seguir a callback de `TCDeviceRepository.U` e a reconciliação Thing/TC até à inserção no mapa Media SDK.
+
+### 4. Encaminhamento IoT Edge — lacuna identificada com precisão
+- `IoTEdgeRegionTransfer.q(IoTEdgeRegionTransfer,String,String)` é apenas um wrapper que delega em `D(String,String)`; `g3.call()` invoca q como Callable Rx.
+- O workflow desta run não extraiu o corpo de D: o selector incluía q mas não D. Portanto, ainda não se pode afirmar a regra exacta que escolhe appServerUrl versus edgeAppServerUrl.
+- O callback Edge e o JWT IoT continuam a ser necessários para a rota de serviço Thing. O JWT é separado do token AccountV2 e depende de TCAccountContext completo.
+
+### 5. Próxima auditoria
+- O workflow `.github/workflows/mc210-playback-request-transport-audit.yml` foi expandido no commit `88f63e18f46fc349525b158246a069601b805176` para incluir D e callbacks do IoTEdgeRegionTransfer, os métodos E0/F0/e4/d4/q1/J3/Z1 do manager e as classes internas de callback do TPIoTClientManager.
+- Objectivos: (1) obter o corpo de `IoTEdgeRegionTransfer.D`; (2) mapear callbacks e chamadores de e4/Z1; (3) seguir a reconciliação TCDeviceBean/ThingInfo até ALCameraDevice, TPCameraDeviceContext e provider Media SDK; (4) identificar se existe entrada de refresh executável sem UI e que estado exige.
+- A alteração desencadeia uma nova run automática. Não iniciar PoC Android/runtime ou APK até a sequência mínima e os campos obrigatórios estarem demonstrados.
+- O fallback Accessibility 0.11.11 mantém-se intacto e comprovado; nenhuma alteração foi feita à app nem ao motor de exportação nesta etapa.
