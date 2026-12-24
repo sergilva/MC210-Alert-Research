@@ -86,6 +86,7 @@ jobs:
           }
           classes=[]
           callsites=[]
+          field_accesses=[]
           needles=[
             "Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;->h(",
             "Ltz0/f;->b(",
@@ -117,6 +118,8 @@ jobs:
                 if code is None: continue
                 for ins in code.get_bc().get_instructions():
                   out=ins.get_output()
+                  if "ThingCloudRepository;->C" in out:
+                    field_accesses.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
                   if any(x in out for x in needles):
                     callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
@@ -168,7 +171,9 @@ jobs:
                 (owner.endswith("transport/local/z0;") and (name=="<init>" or name.startswith("on") or name in ("J0","K0"))) or
                 owner in targets and owner not in ("Lqz0/gh;","Lqz0/xg;","Lhz0/wh;","Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;","Ltz0/a;","Ltz0/f;","Lcom/tplink/libtapocameranetwork/transport/local/f0;","Lcom/tplink/libtapocameranetwork/transport/local/l0;","Lcom/tplink/libtapocameranetwork/transport/local/y;")
               )
-              if not wanted: continue
+              code=m.get_code()
+              touches_c=bool(code and any("ThingCloudRepository;->C" in ins.get_output() for ins in code.get_bc().get_instructions()))
+              if not wanted and not touches_c: continue
               lines.append(f"--- METHOD {name}{desc} ---")
               code=m.get_code()
               if code is None:
@@ -180,9 +185,11 @@ jobs:
                   off+=ins.get_length()
           (out/"playback-transport-methods.txt").write_text("\n".join(lines),encoding="utf-8")
           (out/"playback-transport-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
-          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"methods":len(ms)} for d,c,ms in classes],"target_callsites":len(callsites),"output_lines":len(lines)},indent=2),encoding="utf-8")
+          (out/"thingcloudrepository-C-field-accesses.json").write_text(json.dumps(field_accesses,indent=2),encoding="utf-8")
+          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"methods":len(ms)} for d,c,ms in classes],"target_callsites":len(callsites),"thingcloudrepository_C_field_accesses":len(field_accesses),"output_lines":len(lines)},indent=2),encoding="utf-8")
           print("SELECTED_CLASSES",len(classes))
           print("TARGET_CALLSITES",len(callsites))
+          print("THINGCLOUDREPOSITORY_C_FIELD_ACCESSES",len(field_accesses))
           print("OUTPUT_LINES",len(lines))
           PY
       - uses: actions/upload-artifact@v4
