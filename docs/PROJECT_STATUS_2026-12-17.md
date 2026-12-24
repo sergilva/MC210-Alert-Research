@@ -4160,3 +4160,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Procurar um gatilho oficial que possa ser invocado de um serviço próprio depois de inicializar correctamente o contexto de conta, sem lançar Activities nem carregar a Application MERCUSYS por classloader.
 - Manter o motor SD sem execução PoC até termos a sequência mínima, os campos obrigatórios e o caminho de contexto/Media SDK demonstrados.
 - Não houve alteração à app/APK nem ao fallback Accessibility 0.11.11.
+
+
+### Estado da auditoria headless seguinte — 24-12-2026
+- O workflow `.github/workflows/mc210-playback-request-transport-audit.yml` foi expandido para mapear os callers de `x2/X3/c4/c3`, o refresh e a reconciliação (`S2/I5/R5/m3/r5/F1/M3/U4`), o provider Media SDK `cb1/v1`, o contexto `l90/d`, `AppContext$CloudEnvironmentInitTask` e executores/registry de startup.
+- Corrigida também uma concatenação acidental de duas strings na lista de callsites `TCDeviceRepository.T/U`; a ausência da vírgula teria impedido a extracção separada desses dois callsites. A lista foi agora separada correctamente.
+- Primeiro commit de expansão: `dedefbd3e44d7cedf3adb05a0e7d155d4e389a41`; segundo commit para incluir sufixos dos executores/registry: `18a2de39599a0894399dc31505e7d249961889e1`; content SHA final do workflow `43d7492659385ab4a3e65d136f278fb000293f8d`.
+- A consulta imediata à API de runs para o primeiro commit não devolveu ainda execuções; a execução efectiva do segundo commit deve ser localizada por polling. Não considerar a nova auditoria iniciada/concluída até confirmar run ID, job, logs e artefacto.
+- Próxima acção: localizar a run do commit `18a2de39599a0894399dc31505e7d249961889e1`; validar sintaxe/execução e inspeccionar os novos callsites. Se falhar, corrigir o workflow e repetir com novo commit.
