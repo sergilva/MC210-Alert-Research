@@ -53,6 +53,7 @@ jobs:
             "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;":"alternate playback clip ViewModel",
             "Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;":"SD transport camera parameters",
             "Liy0/a;":"SD download task request",
+            "Lcom/tplink/libtpmediaother/database/model/SnapshotBean;":"persisted SD playback recording/event row",
             "Lwn/s;":"SD download manager",
             "Lpc1/g0;":"SD download engine factory",
             "Lh31/a;":"MediaDevice callback interface",
