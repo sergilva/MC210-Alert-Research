@@ -63,6 +63,18 @@ jobs:
             "Lcom/tplink/camera/tmp/view/play/PlayBackControlNewViFragment$e;":"standard playback download callback",
             "Lcom/tplink/camera/tmp/adapter/cloudvideo/SdPlayBackSnapshotNewViAdapter;":"SD recording row and action-menu adapter",
             "Lcom/tplink/camera/tmp/view/play/q;":"recording overflow/action-sheet helper",
+            "Lpc1/g0;":"SD download engine factory",
+            "Lpc1/f0;":"primary SD download engine",
+            "Lpc1/j;":"alternate SD download engine",
+            "Lpc1/i0;":"VideoInfo request consumed by SD engine factory",
+            "Lpc1/j0;":"SD download engine dispatch interface",
+            "Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;":"Wi-Fi camera transport parameter model",
+            "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;":"real MERCUSYS/Tapo IoT camera model",
+            "Lcom/tplink/libtpmediaother/bean/MediaDevice;":"Media SDK device model",
+            "Lcom/tplink/libtpmediaother/bean/TPMediaDevice;":"native Media SDK device model",
+            "Lh31/a;":"Media SDK device callback contract",
+            "Lh31/b;":"Media SDK callback provider registry",
+            "Lh31/c;":"Media SDK device lookup helpers",
           }
           found={k:[] for k in targets}
           callsites=[]
