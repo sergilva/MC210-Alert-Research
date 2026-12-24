@@ -3607,3 +3607,15 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 5. Só depois preparar um adaptador headless mínimo sobre o contexto IoT já materializado; não iniciar runtime PoC nem alterar APK antes de fundamentar os campos e a sequência de inicialização.
 
 - Documento-mestre actualizado com esta adenda. Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
+
+
+## Suplemento 13.46.07-A — auditoria expandida da implementação do transporte (24-12-2026)
+- Após analisar a Run 51673865317, ampliei o workflow `.github/workflows/mc210-download-gate-context-audit.yml` para extrair explicitamente:
+  - `qz0/xg`: implementação concreta do cliente/transporte Playback;
+  - `hz0/mg`: operação de obtenção de VOD user ID;
+  - `hz0/z1`: operação de pesquisa de snapshots;
+  - callsites directos de `qz0/xg` e `hz0/mg` em todos os DEX.
+- Alteração do workflow commit `0bb5e4dedc7a9ab7fa0cab1fea69df7dc85aa02b`; content SHA `f5cb840647bd3814e59ed6346b1ce835a6a5ac6c`.
+- Nova execução automática Run `51675201324`, criada em 24-12-2026 22:05:11Z, estado inicial `queued`; commit head coincide exactamente com o commit acima. Job/artefacto ainda não disponíveis nesta consulta.
+- Próximo passo: aguardar a run, verificar job/logs e artefacto, validar SHA-256 e inspeccionar corpos/callsites. Não tratar a run como concluída.
+- Nenhuma alteração APK/runtime; fallback Accessibility 0.11.11 intacto.
