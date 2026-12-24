@@ -2988,3 +2988,45 @@
 - O workflow recolhe classes integrais com.tplink.libtapocameraapi.utils.h, PlayBackClipViewModel, PlayBackControlViewModel, PlaybackClipPlayViewModel, WifiCameraParam, Liy0/a, Lwn/s, Lpc1/g0, h31/a,b,c, os três callbacks, o adapter e helper de overflow q; recolhe também todos os callsites de h.M.
 - Objectivo imediato: determinar a implementação real de h.M, a origem de WifiCameraParam/deviceId no contexto de reprodução, e se o gate é condicionado por modelo/tipo/estado. Não executar código MERCUSYS nem testar pedidos cloud nesta fase.
 - A alteração do workflow de menu removeu o trigger documental; futuras actualizações do ficheiro-mestre não devem provocar auditorias repetidas do menu.
+
+
+## Adenda 13.45.96 — resultado da auditoria do gate de elegibilidade e expansão da análise (24-12-2026)
+
+### Run 51663114994 — Download Gate and Context Audit
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51663114994`, job `159696951453`: `completed/success`; checkout, verificação/extracção DEX, dump e upload concluídos.
+- Commit analisado: `5126bd3eb924ed338a68ea22d58101343a31abb4`.
+- Artefacto `17799911277`, `mc210-download-gate-context-audit`, 93 813 bytes.
+- SHA-256 GitHub e verificado localmente: `9a10124d8111e56d25ea5b28a5381304a380c6e50d0f35e93e723f05c570be63`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_gate_context/`.
+- Inventário: 17 DEX; 16 classes-alvo encontradas; 13 callsites de `h.M(String)`; classes relevantes incluem `h`, `PlayBackClipViewModel`, `PlayBackControlViewModel`, `PlaybackClipPlayViewModel`, `WifiCameraParam`, `Liy0/a`, `Lwn/s`, factory `Lpc1/g0`, provider `h31`, callbacks e adapter.
+- Auditoria estática; não executou código MERCUSYS, não fez pedidos cloud, não alterou APK nem testou o Pixel.
+
+### Resultado exacto de `h.M(deviceId)`
+- DEX: `classes3.dex`, classe `com.tplink.libtapocameraapi.utils.h`.
+- `M(String)` chama sequencialmente:
+  1. `r81.g.g(deviceId)`; se falso, devolve false;
+  2. `r81.g.o(deviceId)`; se falso, devolve false;
+  3. `h.S(deviceId)`; devolve o resultado desta última condição.
+- `h.S(String)` chama `com.tplink.libtapocameraapi.utils.b.a()`; se falso, devolve false. Se verdadeiro, consulta `TPIoTClientManager.P1(deviceId)` e passa o dispositivo a `h.R(BaseALIoTDevice)`.
+- O corpo integral de `r81.g.g/o`, `utils.b.a` e a semântica integral de `h.R` não estavam incluídos no primeiro artefacto. Assim, a decomposição identifica a cadeia exacta, mas ainda não permite atribuir semântica completa a cada condição.
+- Importante: `h.M` não contém uma comparação explícita de SSID, BSSID, IP ou rede local nos seus próprios opcodes. Isso não prova que os helpers chamados não consultem conectividade/localidade; essa análise está pendente.
+- Existe método separado `h.G(String,String,...)` que obtém `ALCameraDevice`, lê `CameraComponent.isSupportRemoteRecordDownload()` e devolve essa capacidade. **Este método não é chamado por `h.M` na cadeia inspeccionada.** Não confundir o suporte remoto de exportação com o gate `M`.
+- `h.P(BaseALIoTDevice)` verifica tipo `ALCameraDevice`, exclui Hub/NVR/channel e, quando há CameraComponent, consulta `isSupportRecordDownload()`; o seu papel não deve ser confundido com `h.M` sem callsite adicional.
+- Os três callbacks do menu continuam a chamar `h.M` antes de criar a tarefa; o caminho alternativo `PlaybackClipPlayViewModel.z2` também chama `h.M`.
+- `PlayBackClipViewModel.x2(SnapshotBean)`:
+  - obtém deviceId por `h2(SnapshotBean)`;
+  - se `h.M` falhar, publica o aviso `PlaybackMainViewModel.Y` e regressa sem criar tarefa;
+  - depois verifica limite de 10 downloads;
+  - constrói `Liy0/a`, associa dados da gravação, parâmetros de canal/tempo e o `WifiCameraParam` actualmente guardado em `PlayBackControlViewModel.v5`;
+  - chama `Lwn/s.h(Liy0/a)`, que inicia a cadeia do motor SD.
+- `PlayBackControlViewModel` recebe `TPCameraDeviceContext` no construtor; o campo `v5` começa null. O primeiro artefacto não continha os callsites de escrita completos de `v5`, pelo que a origem concreta dos parâmetros permanece por fechar.
+- `WifiCameraParam` contém `deviceId`, `mac`, `deviceType` e `isDualShotCamera`. A sua estrutura não codifica, por si, uma condição de mesma rede.
+- No caminho alternativo `PlaybackClipPlayViewModel`, a construção do `WifiCameraParam` a partir do clip só ocorre se `SnapshotBean.q()` não for null; usa deviceId, MAC e enum `TAPO_CAMERA`. Isto não demonstra que o tipo correcto para MC210 seja TAPO_CAMERA, nem substitui a proveniência do contexto normal `PlayBackControlViewModel.v5`.
+- Conclusão prudente: o gate real é uma composição de helpers e contexto global IoT, não uma comparação de rede explicitamente demonstrada no método. A mensagem de UI sobre mesma rede não permite afirmar que a MC210 remota seja bloqueada. O teste remoto confirmado pelo utilizador mantém-se válido e não é contradito por esta auditoria.
+
+### Expansão da auditoria — run a aguardar
+- Workflow actualizado para acrescentar as classes `r81.g`, `com.tplink.libtapocameraapi.utils.b`, `CameraComponent`, `ALCameraDevice` e `TPIoTClientManager`, de modo a fechar a cadeia `h.M → r81.g.g/o → h.S → utils.b.a / h.R / P1`.
+- Commit da expansão: `120e4a5379a209ec4755c02aef7cc0f1bf54b478`; blob SHA do workflow `f6f804036a7e1a251cd6188aa64654e3594195a6`.
+- O trigger do workflow é a alteração do próprio ficheiro ou do APKM, pelo que a actualização documental não dispara uma repetição.
+- Próximo passo: consultar a run gerada por este commit; em sucesso, verificar artefacto/checksum e inspeccionar os métodos adicionados, bem como todos os writes de `PlayBackControlViewModel.v5`. Se o dump integral de `TPIoTClientManager` for demasiado volumoso, restringir a extracção aos métodos `P1`, resolução por ID e estado de rede/localidade.
