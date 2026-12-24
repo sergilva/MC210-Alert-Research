@@ -4202,3 +4202,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Consulta imediata de runs ainda devolveu lista vazia; aguardar confirmação de nova run pelo commit antes de assumir que o workflow foi executado.
 - Próxima questão técnica: saber se `TPHomeLoadingManager$c` é invocado por um serviço/observer de processo e se o caminho `LoginAndTDPBean` é executado em background após login/token persistido. Determinar também se `AppStartUpTaskExecutor.j` é realmente agendado e quais tarefas executa.
 - Não iniciar PoC Android, não carregar Application oficial por classloader, não usar `CONTEXT_IGNORE_SECURITY`, e não alterar fallback Accessibility 0.11.11.
+
+- A execução da expansão foi entretanto identificada: Run `51687700730`, run number 18, commit `3f97fa786edd3e0411637016acfdc7babd7d3b74`, job `159778214705`; estava `in_progress` no último polling. A análise inclui agora os callbacks de lifecycle e classes internas do startup executor; ainda sem artefacto/resultados finais.
