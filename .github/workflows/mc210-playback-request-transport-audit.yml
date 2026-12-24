@@ -124,6 +124,8 @@ jobs:
               label=targets.get(owner)
               if label is None and owner.startswith("Lcom/tplink/libiotcloud/repository/ThingCloudRepository$"):
                 label="ThingCloudRepository inner callback / map writer"
+              if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$"):
+                label="IoT manager sync callback / trigger"
               if label is None:
                 for suffix,desc in suffix_targets.items():
                   if owner.endswith(suffix):
@@ -174,14 +176,15 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
-                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("f","k","j")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
+                (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
                 (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
-                (owner.endswith("IoTEdgeRegionTransfer;") and (name=="<init>" or name in ("q","t","u","v","w","x","y","z","F","G","B","C"))) or
+                (owner.endswith("IoTEdgeRegionTransfer;") and (name=="<init>" or name in ("q","t","D","u","v","w","x","y","z","F","G","B","C"))) or
                 (owner.endswith("IoTEdgeRegionTransfer$a;") or owner.endswith("IoTEdgeRegionTransfer$g3;") or owner.endswith("IoTEdgeRegionTransfer$g;") or owner.endswith("IoTEdgeRegionTransfer$h;")) or
                 (owner.endswith("IoTJwtManager;") and name not in ("<clinit>",)) or
                 (owner.endswith("IoTJwtManager;") and (name=="<init>" or name.startswith("get") or name in ("a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t"))) or
