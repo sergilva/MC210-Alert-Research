@@ -2615,3 +2615,46 @@
 - Consultar primeiro run `51650037937` / job `159653471501`; validar o estado e os logs. Se sucesso, descarregar o artefacto, verificar SHA-256, inspeccionar JSON/TXT e fontes integrais, e depois actualizar esta secção com resultados.
 - Se falhar, obter logs, corrigir o workflow, documentar a falha e aguardar nova run.
 - Nenhuma app/APK foi alterada ou executada; não houve pedidos cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+### 13.45.85 — falha inicial diagnosticada, repetição bem-sucedida e auditoria exacta inspeccionada (24-12-2026)
+
+**Resultado das duas execuções**
+- Run inicial `51650008833`, job `159653369787`: `completed/failure`.
+- Checkout e verificação/extracção do APKM passaram. O SHA-256 do APKM foi confirmado como `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`.
+- A falha ocorreu no passo de descompilação/análise Python, com `re.PatternError: missing ), unterminated subpattern`. A causa foi escaping duplicado nas regex Python do primeiro commit `cb5f55eae8dc52277565baa76f46c82238725480`; não foi falha do APKM, JADX ou código MERCUSYS.
+- O workflow foi corrigido no commit `74fc1aca80cdb834227f4c01ad459bb423aa2aec`; as regex foram normalizadas para escapes Python simples e a repetição automática concluiu com sucesso.
+- Run corrigida `51650037937`, job `159653471501`: `completed/success`; todos os passos, incluindo upload do artefacto, passaram.
+- Artefacto `17794702324`, `mc210-headless-refresh-exact-callsite-audit`, 1 576 540 bytes.
+- SHA-256 do ZIP publicado pelo GitHub e verificado localmente: `86400da6a93f02aba9e47d84891c2102935affa3e73fee4f9162905c34582483`.
+- ZIP descarregado para `/mnt/data/mc210-headless-refresh-exact-callsite-audit.zip`, checksum coincidente; extraído em `/mnt/data/mc210_exact_callsite_audit/`.
+- O artefacto contém JSON/TXT e 230 fontes seleccionadas. A descompilação produziu 55 880 ficheiros Java. A cobertura por split é a mesma ressalva das auditorias anteriores: o comando JADX é executado com `|| true`, pelo que a contagem não demonstra por si só sucesso integral de cada split.
+
+**Resultados concretos da pesquisa exacta**
+- `home_loading_D=1`: único match lexical de `TPHomeLoadingManager.D(...)` é `vq1/a.java:120`, dentro de `vq1.a.Companion.d()`. O corpo obtém o gestor, a conta corrente, conectividade e Application e chama `D(..., true)`.
+- `mtapi_d=0`: a pesquisa literal por `vq1.a.INSTANCE.d()` / `vq1.a.Companion.d()` não encontrou callsite textual. Isto não prova ausência de dispatch indirecto/reflexão.
+- `startup_executor=1`: `ru/h.java:227` chama `AppStartUpTaskExecutor.j(application)`. O serviço `AppStartUpTaskExecutor` executa em background a lista `AppStartUpTaskRegistry.b(this)` através do executor global.
+- `manager_refresh=2` para a regex limitada a nomes de receiver explícitos:
+  - `l90/d.java:1107`: `TPIoTClientManager.W2(...)`, restauração da lista cacheada (`RestoreCachedDeviceListTask`), não sync cloud completa;
+  - `CameraPreviewViewModel.java:356`: `tpCameraClientManager.X3(...)`, refresh accionado pelo ciclo de Preview.
+- A pesquisa ampla produziu 163 ficheiros e 65 declarações/classes de lifecycle, mas estes contadores são deliberadamente considerados inventários com ruído: a regra recolhe nomes de métodos genéricos `x2/e4/d4/X3/W2` em qualquer fonte que mencione TPIoTClientManager e classes de bibliotecas Android/AndroidX, não apenas componentes da aplicação. Não usar os totais como prova de chamadas funcionais ou triggers headless.
+
+**Callsites reais identificados após filtrar e inspeccionar as fontes**
+- `HomeMainViewModel.java:846,856`: o refresh da lista chama `TPIoTClientManager.e4(...)` no estado ONLINE e `d4(...)` no estado offline. O método que prepara a cadeia é a tarefa do timer Home (`HomeMainViewModel.n.apply`).
+- `HomeMainViewModel.java:1798–1888`: `l7()` chama `q9()` quando o estado de login não está inicializado; `q9()` chama `s5()`; `s5()` valida a conta, actualiza o repositório e chama `this.f106664a.D(..., true)`. O receiver é um campo com nome descompilado/obfuscado, por isso a regex que procurava o identificador literal `TPHomeLoadingManager` não capturou este callsite. Esta inspecção corrige a interpretação demasiado literal do contador `home_loading_D=1`: o callsite Home real existe, mas está expresso através de um campo.
+- Outros callsites de `TPIoTClientManager.e4` observados nas fontes seleccionadas pertencem a ViewModels/fluxos funcionais específicos: `HomebaseMigrateViewModel.Y6()`, `HomebaseMirrorScreenViewModel.Z3()`, `CameraHubDetailViewModel.p5()` e `RelaySettingsViewModel.n6()`. Não são pontos de arranque global; dependem dos respectivos fluxos/ecrãs/funcionalidades.
+- `CameraPreviewViewModel.f3()` chama `X3()` no timer de refresh da lista de câmaras, ligado ao Preview.
+- `vq1.a.Companion.d()` é um helper que chama o gestor Home, mas não foi identificado um caller directo do próprio método. Não confundir o helper com o callsite Home em `HomeMainViewModel.s5()`.
+
+**Conclusão revista**
+- Os caminhos de refresh completos identificados continuam ligados a ViewModels e fluxos de UI: Home (`HomeMainViewModel`), Preview e ecrãs específicos de migração, mirror, hub e relay.
+- O executor headless de arranque existe, mas a tarefa concreta que a auditoria anterior extraiu da registry não faz refresh de dispositivos; a execução da registry, por si só, não prova sync cloud.
+- A restauração `W2` em `RestoreCachedDeviceListTask` continua a ser recuperação de cache e não substitui `e4/d4/X3`.
+- Não foi identificado um trigger headless que invoque o refresh cloud completo e materialize a MC210 no mapa IoT/Media SDK. Esta é uma conclusão estática limitada às chamadas e fontes descompiladas; não exclui dispatch dinâmico, reflexão, callbacks externos ou uma câmara já presente em cache no Pixel.
+- Correcção de precisão: o scanner de regex não capturou `HomeMainViewModel.s5()` porque o receiver do método `D` é um campo descompilado (`f106664a`), não o nome da classe. O callsite foi confirmado por inspecção da fonte integral, e não pelo contador automático.
+
+**Estado operacional e próximo passo**
+- A falha inicial foi corrigida e repetida; a run final é `51650037937` e o artefacto `17794702324`, com checksum acima.
+- Documento-mestre actualizado nesta adenda; não foi criado ficheiro de continuidade paralelo.
+- Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel.
+- Fallback Accessibility 0.11.11 intacto; os dois testes end-to-end anteriormente confirmados permanecem a única prova funcional da exportação automática.
+- Próximo passo técnico: deixar de depender de regex em nomes Java para a análise negativa e fazer uma auditoria DEX de referências de método (method_id/callsite invoke) e de dispatch para `TPHomeLoadingManager.D`, `TPIoTClientManager.e4/d4/X3`, além de mapear os triggers/manifest da registry headless. Só depois avaliar um mecanismo oficial headless para obter/reconciliar o contexto real da MC210. Não iniciar ainda PoC runtime, não sintetizar providers/dispositivos e não executar código MERCUSYS por classloader.
