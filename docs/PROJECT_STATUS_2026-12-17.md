@@ -3961,3 +3961,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 3. Rastrear TPIoTClientManager.e4/d4 e ThingCloudRepository para provar se o refresh de Things inclui MERCUSYS MC210 e se é invocável headless.
 4. Confirmar o valor chave esperado em K0 (thingName vs sessionId) através dos callsites, antes de construir a sessão IoT de exportação SD.
 5. Só depois fechar sequência de inicialização e considerar PoC isolada; não tocar no fallback 0.11.11 nem alterar APK nesta fase.
+
+- Actualização: a execução automática correspondente à correcção é a Run 51682048942, criada 24-12-2026 22:55:48Z, head commit 864d5717620d1a095aa08f2fce1cac99c1b8e5e3; estado in_progress na última consulta. Acompanhar artefacto antes de concluir sobre g3/callsites.
