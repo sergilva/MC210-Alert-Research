@@ -2723,3 +2723,20 @@
 - Run `51655018853`, run number 3, job `159670137077`, commit `2d30c4ea1a254f578302d7c2fecddeec94bf518d`.
 - Na última consulta, job ainda `in_progress`, no checkout; os passos de verificação APKM, parsing e upload estavam pendentes. Não existe ainda artefacto nem resultado para validar.
 - A execução anterior `51653334966` teve sucesso operacional, mas o seu relatório é preliminar e não deve fundamentar conclusões devido à falha descoberta no mapa de larguras Dalvik.
+
+
+
+### 13.45.88 — diagnóstico da falha do parser DEX (24-12-2026)
+
+- Run `51655018853`, job `159670137077`, commit analisado `2d30c4ea1a254f578302d7c2fecddeec94bf518d`: `completed/failure`.
+- Verificação SHA-256 do APKM passou; foram extraídas correctamente 33 entradas APK.
+- O passo `Parse DEX method_ids and invoke instructions` terminou com `No DEX parsed`; não houve artefacto.
+- O script capturava todas as excepções por DEX em `parse_errors`, mas abortava sem as imprimir quando `rows` ficava vazio. Assim, os logs da run não identificam ainda a causa de parsing.
+- Correcção diagnóstica no script `scripts/mc210_dex_method_invoke_audit.py`: passa a imprimir número de DEX descobertos/analisados e até 20 excepções individuais antes do gate. Commit `ed292f286e1f3dc9917d562fe39a44ee7da77bd0`; content SHA `400de17e60c108a8efaad5755023847afc07a41a`.
+- O push desencadeia uma nova run. A próxima execução é diagnóstica; não aceitar resultados nem inferir ausência de DEX/callsites até identificar e corrigir a excepção real.
+- Sem alterações à APK/app, sem execução de código MERCUSYS e sem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+**Ponto de retoma**
+1. Consultar a run criada pelo commit `ed292f286e1f3dc9917d562fe39a44ee7da77bd0`.
+2. Ler os erros por DEX nos logs; corrigir a causa real (não mascarar erros nem reduzir cobertura).
+3. Repetir a auditoria sobre os 17 DEX e validar checksum/artefacto, boundaries e cobertura antes de usar os resultados.
