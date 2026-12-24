@@ -3645,3 +3645,13 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Objectivo: extrair `qz0/gh`, a classe-base `qz0/xg`, todas as subclasses/implementações que declarem `td(Request)`, e os helpers de selecção `hz0/wh`; identificar o corpo do request, o dispatcher concreto e o transporte.
 - A nova run é desencadeada pelo commit; consultar estado, job e artefacto antes de interpretar.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11. Não iniciar PoC runtime até fechar o contrato mínimo do request e o contexto de transporte.
+
+
+### Correcção da Run 51675636749 — falha do script, não da análise DEX
+- Run `51675636749`, job `159738401467`: `completed/failure`.
+- APKM passou SHA-256 e foram extraídos os 17 DEX sem erro.
+- A fase de análise falhou por `NameError: name 'dexp' is not defined`, numa referência errada à variável do loop ao registar o nome do DEX. Não foi uma falha de JADX/Androguard, nem evidência de ausência das classes.
+- Corrigido o campo para usar `dexpath.name` no workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Commit correctivo: `374746e0fa9b3ebcadf88e33b923833415ed9c11`; a alteração desencadeia nova execução automática.
+- Não houve artefacto nesta run; nenhum resultado novo de implementação foi inferido a partir dela.
+- APK e fallback Accessibility 0.11.11 permanecem inalterados.
