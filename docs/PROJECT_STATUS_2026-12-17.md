@@ -2479,3 +2479,42 @@
 **Estado da aplicação**
 - Nenhuma alteração à app/APK nesta etapa; nenhuma chamada cloud, exportação ou teste Pixel.
 - Fallback Accessibility 0.11.11 intacto. A integração directa do motor SD continua a ser a arquitectura-alvo, ainda sem PoC runtime.
+
+
+### 13.45.81 — callsites concretos dos refreshes Home e Preview; auditoria global headless em curso (24-12-2026)
+
+**Caminho Home — callsite confirmado**
+- Fontes integrais inspeccionadas no artefacto `17778001388`: `HomeFragmentV2.java`, `HomeMainViewModel.java`, `TapoHomeViewModelFactory.java` e `TPHomeLoadingManager.java`.
+- `HomeFragmentV2.onCreateView()` cria `HomeMainViewModel` por `ViewModelProvider.get(HomeMainViewModel.class)` (fonte JADX, linha 5438). A factory `TapoHomeViewModelFactory` instancia `new HomeMainViewModel(AppContext.f109920b)`.
+- O construtor de `HomeMainViewModel` chama `l7()` depois de resolver o `TPIoTClientManager`. Se `TPIoTClientManager.l2()` devolver null, `l7()` chama `q9()`, que chama `s5()`.
+- `s5()` verifica se existe informação de conta válida em memória/cache (`t7())); se existir, chama `TCAccountRepository.L1()` e `TPHomeLoadingManager.D(account, connectivity, ..., true)`.
+- `TPHomeLoadingManager.D()` define o estado cloud, agenda o fluxo de inicialização e chama `K()`. O caminho online executa `TPIoTClientManager.v4(...)` e depois `x2(connectivity)`; `x2()` inicia a sequência completa de obtenção/reconciliação de dispositivos (cloud/Thing, BLE/TDP), enquanto o ramo offline usa `w2()`. Portanto, o refresh que materializa dispositivos é accionado durante a criação do ViewModel da Home, que por sua vez é criado pelo fragmento de UI.
+- `HomeFragmentV2.onCreateView()` é assim um ponto de entrada real e concreto para o refresh cloud, mas depende da criação da Home UI e da validade da conta em cache. Não é um trigger headless demonstrado.
+
+**Caminho Preview — callsite confirmado**
+- `TapoCameraPreviewFragment.rg()` obtém `CameraPreviewViewModel`; o método público `b3()` chama `e3(0)`, que agenda imediatamente o refresh e usa `CameraPreviewViewModel.f3()` para invocar `TPIoTClientManager.X3(...)`.
+- `TapoCameraPreviewFragment.onResume()` chama `Qf().b3()`; o caminho também é chamado quando o separador volta a ficar visível, após mudança de rede enquanto o fragmento está RESUMED, e por pull-to-refresh. `onPause()` e a mudança para estado oculto cancelam o timer através de `K3()`.
+- O refresh Preview é, portanto, igualmente dependente de um ecrã/fragmento activo. O timer/retry associado não transforma o caminho em serviço de arranque headless.
+
+**Utilitário MTAPI e ciclo Application**
+- `vq1.a.Companion.d()` existe e chama directamente `TPHomeLoadingManager.D(...)`, mas a pesquisa manual nos 845 ficheiros seleccionados do artefacto não encontrou um chamador dessa função. Isto não é prova de ausência no APK inteiro; aguarda-se o scan global dedicado.
+- `com.tplink.mercusys.component.core.lifecycle.AppContext.onCreate()` chama `l()`, depois `vq1.a.g(this, b81.a.i(), WelcomeActivity.class)` e instala outros delegates. O caminho de inicialização da Application configura o contexto e a classe inicial `WelcomeActivity`; não foi identificado nesse método um callsite de `TPHomeLoadingManager.D`, `HomeMainViewModel` ou `TPIoTClientManager.X3/e4/d4`.
+- A existência do helper MTAPI não basta para concluir que é chamado no arranque; só um callsite concreto ou execução observada o demonstrará.
+
+**Auditoria global específica lançada**
+- Novo workflow: `.github/workflows/mc210-headless-refresh-entrypoint-audit.yml`.
+- Commit do workflow: `b787d5de099ca5c7b529a52caa63f7ae39582d73`.
+- Run `51643029239`, job `159630132539), nome `MC210 Headless Device Refresh Entrypoint Audit`.
+- Estado observado: `in_progress`; checkout em execução, ainda sem artefacto.
+- Objectivo: varrer todas as fontes Java descompiladas nos 17 splits, localizar callsites exactos de `TPHomeLoadingManager.D`, `vq1.a.Companion.d()`, construção/obtenção de `HomeMainViewModel`, chamadas `CameraPreviewViewModel.b3/X3`, e eventuais triggers em `BroadcastReceiver`, `JobIntentService`, WorkManager ou tarefas de arranque. O artefacto inclui as fontes completas dos callers relevantes e um inventário de correspondências.
+- O scan foi desenhado para evitar interpretar a ausência em fontes seleccionadas como ausência no APK completo. Ainda não há resultado; não assumir sucesso nem ausência de callsites.
+
+**Conclusão provisória**
+- Dois caminhos de refresh completos foram ligados a pontos de entrada UI: Home (`HomeFragmentV2 → HomeMainViewModel → TPHomeLoadingManager.D → TPIoTClientManager.x2/w2`) e Preview (`TapoCameraPreviewFragment.onResume → CameraPreviewViewModel.b3 → TPIoTClientManager.X3`).
+- O caminho Application arranca o contexto, Media SDK e restauração de cache; a evidência actualmente inspeccionada não mostra que dispare por si só o refresh cloud completo.
+- A pergunta de headless não está encerrada até terminar a run `51643029239` e inspeccionar o resultado global.
+
+**Estado e próxima acção**
+- Nenhuma app/APK foi alterada ou executada; nenhuma chamada cloud nem exportação; sem teste Pixel nesta etapa.
+- Fallback Accessibility 0.11.11 intacto.
+- Próximo passo: consultar a run `51643029239`; descarregar e verificar o artefacto; validar os callsites exactos e triggers headless; acrescentar nova adenda a este mesmo documento.
