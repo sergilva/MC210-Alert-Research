@@ -103,6 +103,8 @@ jobs:
               owner=c.get_name()
               methods=list(c.get_methods())
               label=targets.get(owner)
+              if label is None and owner.startswith("Lcom/tplink/libiotcloud/repository/ThingCloudRepository$"):
+                label="ThingCloudRepository inner callback / map writer"
               if label is None:
                 for suffix,desc in suffix_targets.items():
                   if owner.endswith(suffix):
