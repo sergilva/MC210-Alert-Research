@@ -2228,3 +2228,30 @@
 3. Identificar a origem exacta da MC210 no mapa de `TPIoTClientManager`, incluindo tipo SDK efectivo, `CameraComponent`, `WifiCameraParam` e contexto `TPCameraDeviceContext`; não inferir a partir do catálogo AccountV2.
 4. Só depois de fechar provider e dispositivo real, avaliar a sequência mínima de inicialização e uma PoC isolada/licenciável do motor SD. Não iniciar runtime/APK com providers ou capacidades fabricados.
 5. Manter este ficheiro como único documento-mestre e preservar o fallback Accessibility 0.11.11 sem alterações.
+
+
+### 13.45.73 — auditoria global do provider MediaDeviceCallBack iniciada (24-12-2026)
+
+**Motivação e correcção de âmbito**
+- A inspecção do ZIP da run `51553118155` confirmou que o artefacto publicado contém apenas `media-device-registry-audit.json` com inventário, tamanhos e SHA-256 das 29 fontes seleccionadas; não contém as fontes Java. Logo, as conclusões da secção 13.45.72 sobre o provider derivam da análise focada efectuada nessa etapa, mas o artefacto não permite revalidar os corpos nem provar ausência de implementadores/callsites fora da selecção.
+- É necessária pesquisa global em todos os 17 DEX / fontes JADX, não apenas nas classes inicialmente seleccionadas.
+- O primeiro workflow global (.github/workflows/mc210-global-media-provider-audit.yml) foi criado no commit `3f3c9ff432143d1df551d9f52f1fdd9c582298d7`, corrigido no commit `04d9b99111d7f4b036b77a7596e206f2f1772cc8` e teve correcção adicional de detecção de interfaces obfuscadas no commit `ae948b945230c870c4575309c4950c78faa6dd1f`.
+- Uma primeira versão do scanner usava padrões regex com escaping excessivo; foi substituída por pesquisa de tokens literais, deteção de imports e declarações de implementação. Não usar os resultados das primeiras versões para afirmar ausência de referências ou implementadores.
+
+**Execuções iniciadas**
+- Run `51577603234`, job `159411395920`, workflow `MC210 Global MediaDeviceCallBack Registry Audit`, commit `3f3c9ff432143d1df551d9f52f1fdd9c582298d7`: em curso no passo de descompilação/pesquisa.
+- Run `51577640367`, job `159411521536`, mesmo workflow, commit `04d9b99111d7f4b036b77a7596e206f2f1772cc8`: em curso no passo de descompilação/pesquisa.
+- Run `51577759115`, job `159411919382`, versão corrigida do workflow, commit `ae948b945230c870c4575309c4950c78faa6dd1f`: iniciada/queued e depois em execução; ainda sem resultado no momento desta adenda.
+- Run `51577672504`, job `159411630417`, workflow existente `MC210 Media Device Registry and Provider Audit`, commit `b6a85f4030ef33917e465dcf711b8af01f02bd96`: em curso na descompilação; acrescenta um segundo scan global ao workflow já conhecido.
+- Em todas estas execuções, checkout e verificação SHA-256 do APKM foram concluídos com sucesso; a descompilação/pesquisa ainda não tinha terminado. Não há artefacto nem conclusão técnica global disponível nesta fase.
+
+**Conteúdo esperado**
+- Pesquisa em todas as fontes JADX de `h31.a`, `h31.b`, `f159604a`, `MediaDeviceCallBack`, chamadas de carregamento/refresh do Media SDK e instalações do provider.
+- Extracção integral das classes que contêm referências, dos possíveis implementadores, das classes de bootstrap e das classes de conversão; inventário com SHA-256 e relatório de linhas/callsites.
+- A pesquisa por interface obfuscada tem de considerar imports (`import h31.a;`) e implementações por nome simples (`implements a`), além de referências qualificadas. Ausência de uma correspondência textual isolada não prova ausência de implementador.
+
+**Próxima acção**
+1. Consultar estados, passos e logs das quatro runs; privilegiar a run corrigida `51577759115` e a execução no workflow existente `51577672504`.
+2. Quando concluídas, descarregar o artefacto da execução mais completa, verificar SHA-256 e inspeccionar JSON/TXT e todas as fontes extraídas.
+3. Resolver com evidência: implementadores concretos de `h31.a`; callsites de `h31.b.a`; quem escreve `f159604a`; origem do `TPMediaDevice`; e se o provider está disponível no ciclo normal de arranque MERCUSYS.
+4. Actualizar esta secção com resultados finais antes de iniciar qualquer PoC Android/runtime. Nenhuma APK ou app foi alterada nesta etapa; fallback Accessibility 0.11.11 preservado.
