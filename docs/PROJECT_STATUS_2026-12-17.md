@@ -4230,3 +4230,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Expandir a auditoria para todos os callsites de construtor/métodos de `TPHomeLoadingManager`, a classe concreta `ru/h` e os chamadores de `TPIoTClientManager$j0`; seguir também o produtor de `LoginAndTDPBean` e o callback Boolean que chega a `TPHomeLoadingManager$c`.
 - Em paralelo, confirmar se `ru/h.l(Application)` é chamado no arranque real da MERCUSYS e sob que condições. O facto de o executor ser chamado por esse método não prova ainda o respectivo caller.
 - Nenhuma alteração à APK, ao motor SD ou ao fallback Accessibility 0.11.11. Não usar classloader para carregar a Application oficial nem `CONTEXT_IGNORE_SECURITY`.
+
+
+### Expansão da auditoria seguinte — Run 51688120593
+- Workflow expandido no commit `fa74bc336026392782ede3cf04c370d3820b9558`, content SHA `b0c7e884bfc9c582e93db24bccea1f7bf6f7be7e`.
+- Novos alvos: construtor e métodos de coordenação de `TPHomeLoadingManager`, classe `ru/h` (bootstrap/DI), e classes/callbacks `TPIoTClientManager$j0`.
+- Run `51688120593`, run number 19, identificada na API Actions com estado `queued`. Aguardar execução e inspeccionar artefacto antes de fechar a origem do gatilho de refresh.
+- Documento actualizado após a análise da Run 18; nenhuma alteração à APK nem ao fallback Accessibility.
