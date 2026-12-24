@@ -4237,3 +4237,33 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Novos alvos: construtor e métodos de coordenação de `TPHomeLoadingManager`, classe `ru/h` (bootstrap/DI), e classes/callbacks `TPIoTClientManager$j0`.
 - Run `51688120593`, run number 19, identificada na API Actions com estado `queued`. Aguardar execução e inspeccionar artefacto antes de fechar a origem do gatilho de refresh.
 - Documento actualizado após a análise da Run 18; nenhuma alteração à APK nem ao fallback Accessibility.
+
+
+## Adenda 13.46.24 — Run 51688120593: TPHomeLoadingManager e sequência online (24-12-2026)
+
+### Integridade e execução
+- Run `51688120593`, run number 19, job `159779626979`: completed/success; commit auditado `fa74bc336026392782ede3cf04c370d3820b9558`.
+- Artefacto `17809788362`, `mc210-playback-request-transport-audit`; SHA-256 local verificado `45b9d63d0a3c84636d130e3367e047bcbfbde9242f2aba8092efdd7baeab8689`.
+- Conteúdo: 17 DEX, 189 classes seleccionadas, 1 009 callsites, 26 acessos ao mapa `ThingCloudRepository.C`, 33 066 linhas de métodos. Análise estática; sem execução no Pixel.
+
+### 1. TPHomeLoadingManager — dependências e contexto
+- Construtor `TPHomeLoadingManager.<init>(h90/a)` chama o construtor de `AbstractIoTCloudRepository`, obtém do contentor criado a partir do contexto de conta o `TCAccountRepository` e o singleton `TPIoTClientManager`, e observa o LiveData de estado do manager.
+- A criação deste objecto pressupõe que o contexto/DI cloud já está configurado. Não foi encontrada, nesta selecção, instanciação directa do manager fora da própria classe; poderá ser obtido por DI/factory/reflection. Não assumir que pode ser instanciado apenas com o token AccountV2.
+
+### 2. Sequência de arranque online
+- `TPHomeLoadingManager.K(ConnectivityStatus, TCAccountBean, boolean, uw0/a, Integer)` confirma o estado Wi-Fi; se ligado, regista timestamp, chama `TPIoTClientManager.L2(false)`, chama `TPIoTClientManager.v4(TCAccountBean, boolean)` e, em seguida, executa `E(..., EnumHomeState.ONLINE, ...)`.
+- `E(...)` cancela a subscrição anterior e compõe o fluxo: se o estado for ONLINE, cria `TPHomeLoadingManager$c` e avalia o Boolean emitido pelo fluxo anterior. Quando true, o callback chama `TPIoTClientManager.x2(uw0/a, ConnectivityStatus)`; quando false, chama `w2(ConnectivityStatus)`.
+- `N(...)` e `Q(...)` só repetem a avaliação do estado/login e chamam `E` quando a flag interna `m` indica login bem-sucedido. `J()` traduz `EnumLoginResult` em ONLINE, LOCAL_OFFLINE ou NO_INTERNET.
+- No sucesso do primeiro carregamento, `TPHomeLoadingManager$a.run()` actualiza LiveData e chama `TPIoTClientManager.m1()`. Este é outro passo posterior ao refresh, não o gatilho inicial.
+- O caminho confirma que o refresh online é condicionado por conectividade, estado de login e callback Boolean; não é uma simples função que se deva invocar sem os parâmetros/contexto oficiais.
+
+### 3. TPIoTClientManager$j0 / LoginAndTDPBean
+- `TPIoTClientManager$j0.a(LoginAndTDPBean)` lê `loginResult`, `TDPIoTDeviceMap` e `BleDiscoverResult`. Só quando o login/TDP está bem-sucedido e a sequência interna permite, emite o mapa TDP e chama `TPIoTClientManager.x2(account, connectivityStatus)`.
+- Se o mapa TDP estiver vazio ou o resultado for local/offline, reconcilia listas vazias/estado offline e não equivale a uma sincronização cloud completa.
+- O objeto `LoginAndTDPBean` é resultado de uma cadeia de login + TDP/BLE; não é um DTO que possa ser fabricado a partir do token AccountV2. A origem do produtor e o caller de topo continuam por localizar.
+
+### 4. Lacuna exacta e próxima auditoria
+- A extracção desta run não encontrou referências externas directas ao construtor ou aos métodos de entrada de `TPHomeLoadingManager`; os callsites encontrados para `K/E/N/Q` são internos à própria classe. Isto aponta para DI/factory, mas não prova qual mecanismo.
+- A classe `ru/h` é um bootstrap de dependências que, em `l(Application)`, cria executores/clientes e agenda AppStartUpTaskExecutor; contudo, a origem do seu próprio `l(Application)` não foi ainda encontrada.
+- Próxima expansão: incluir todas as instruções que referenciem os descritores `TPHomeLoadingManager`, `TPIoTClientManager$j0`, `ru/h` e o método `ru/h.l(Application)`, e classes de bootstrap/Application/DI. Inspeccionar também as factories de `h90/a` e `AbstractIoTCloudRepository`.
+- Nenhuma alteração à APK ou ao fallback Accessibility 0.11.11. Não usar classloader para carregar a Application MERCUSYS nem `CONTEXT_IGNORE_SECURITY`.
