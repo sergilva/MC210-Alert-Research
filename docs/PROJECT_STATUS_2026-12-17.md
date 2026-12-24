@@ -3435,3 +3435,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Branch confirmado nesse commit. A API Actions ainda não apresentava a nova run no último poll; não presumir execução.
 - A próxima run deverá fechar se os ViewModels/repos são criados exclusivamente por UI factories/Fragments ou se existe callsite alternativo reutilizável em background.
 - Inspecção adicional do inventário anterior: os principais produtores/transformadores de `SnapshotPlaybackItem` são `PlayBackBaseRepository.C2`, `o2`, `P2`, e o ViewModel `PlayBackControlViewModel.b7`. O método `C2` constrói `DetectionList`/wrapper `iz0/q`; precisa de rastreio até à resposta de rede para identificar a chamada concreta que devolve os clips.
+
+
+### Estado da execução seguinte (poll 24-12-2026)
+- A alteração do workflow gerou a Run `51671321078`, job `159724136825`, commit `8ad683d755eb27949f2188715c960f2d10ae4bce`.
+- Último poll: job `in_progress`; verificação APKM e extracção DEX concluídas; fase de análise DEX em execução; artefacto ainda não publicado.
+- Aguardar conclusão e validar checksum antes de usar os novos callsites. Não inferir resultado a partir do estado parcial.
