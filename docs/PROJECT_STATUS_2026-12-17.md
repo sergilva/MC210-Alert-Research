@@ -2595,3 +2595,23 @@
 - Esta adenda foi acrescentada ao presente ficheiro-mestre; não foi criado relatório autónomo.
 - Estado actual: integração directa do motor SD continua a ser a arquitectura-alvo, sem PoC runtime; fallback Accessibility 0.11.11 continua comprovado pelos dois testes anteriores.
 - Próximo ponto exacto: auditoria DEX dirigida de referências exactas e análise de manifest/callsites do executor headless, antes de qualquer implementação.
+
+### 13.45.84 — nova auditoria DEX/callsites exactos lançada; correcção preventiva das regex (24-12-2026)
+
+**Motivo**
+- A auditoria 13.45.83 demonstrou que vários contadores lexicais eram demasiado abrangentes: `.b3()`, `.X3()`, `a.INSTANCE.d()` e `onReceive()` não identificam por si só o domínio funcional nem um trigger de sincronização.
+- Para evitar falsos positivos, foi criada uma segunda auditoria focada em chamadas exactas aos métodos de refresh e ao helper MTAPI, no executor de arranque e em classes headless.
+
+**Workflow e correcção**
+- Novo workflow: `.github/workflows/mc210-headless-refresh-exact-callsite-audit.yml`.
+- Primeiro commit: `cb5f55eae8dc52277565baa76f46c82238725480`; run automática inicial `51650008833`. A inspecção do YAML revelou escapes duplicados nas regex Python.
+- Correcção imediata: redução das barras duplicadas no source YAML, incluindo regex, normalização de paths e newlines.
+- Commit corrigido: `74fc1aca80cdb834227f4c01ad459bb423aa2aec`; blob SHA do workflow obtido por fetch: `a648b14d0cebf64ae682ab9b59be984f222a33cb`.
+- Nova execução automática: run `51650037937`, job `159653471501`, estado `queued` na última consulta. A execução inicial `51650008833` também estava `queued`; não a usar como resultado da versão corrigida.
+- O novo workflow volta a verificar o SHA-256 do APKM, extrai os splits e descompila fontes. Procura exacta de `TPHomeLoadingManager.D`, `vq1.a.INSTANCE/Companion.d()`, `AppStartUpTaskExecutor.j()` e chamadas a `TPIoTClientManager.X3/e4/d4/x2/W2`; recolhe também classes que estendem BroadcastReceiver, JobIntentService, AppJobIntentService, Worker, CoroutineWorker ou ListenableWorker e fontes que usam TPIoTClientManager.
+- Ainda não existe artefacto nem resultado desta auditoria. Não declarar cobertura nem ausência até o run corrigido concluir, o ZIP ser validado e as fontes inspeccionadas.
+
+**Ponto de retoma**
+- Consultar primeiro run `51650037937` / job `159653471501`; validar o estado e os logs. Se sucesso, descarregar o artefacto, verificar SHA-256, inspeccionar JSON/TXT e fontes integrais, e depois actualizar esta secção com resultados.
+- Se falhar, obter logs, corrigir o workflow, documentar a falha e aguardar nova run.
+- Nenhuma app/APK foi alterada ou executada; não houve pedidos cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
