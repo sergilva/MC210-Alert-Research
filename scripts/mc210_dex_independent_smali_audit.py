@@ -52,7 +52,7 @@ def main():
                 elif line.startswith(".end method"):
                     caller=None
                 im=INVOKE.match(line)
-                if owner in TARGETS and caller and im and im.group(1) in TARGETS and im.group(2) in TARGETS[im.group(1)]:
+                if caller and im and im.group(1) in TARGETS and im.group(2) in TARGETS[im.group(1)]:
                     results.append({"apk":apk.name,"smali":str(sf.relative_to(dest)),"line":line_no,
                                     "caller_owner":owner,"caller":caller,"target_owner":im.group(1),
                                     "target_name":im.group(2),"target_proto":im.group(3),"instruction":line.strip()})
