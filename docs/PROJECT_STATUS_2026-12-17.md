@@ -2851,3 +2851,38 @@
 - Apenas script e workflow de auditoria foram adicionados; nenhuma APK de aplicação foi construída, instalada ou executada.
 - Não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
 - Documento-mestre continua a ser o único ficheiro de continuidade.
+
+
+### 13.45.93 — diagnóstico das falhas do cross-check Smali e repetição corrigida ainda em curso (24-12-2026)
+
+**Falhas confirmadas**
+- Run 51660722462, job 159689008443: completed/failure.
+- Run 51660743629, job 159689079094: completed/failure.
+- Run 51660759446, job 159689131609: completed/failure.
+- Nas três, checkout, instalação do Apktool 2.7.0 e verificação SHA-256 do APKM passaram. A etapa de desassemblagem/parsing falhou antes de produzir artefacto.
+- Erro comum: re.PatternError: missing ), unterminated subpattern at position 58, na compilação da regex INVOKE em mc210_dex_independent_smali_audit.py.
+- Logs mostram o padrão runtime com barras invertidas duplicadas (\\s, \\{, \\( ) em raw string Python, fazendo o motor regex tratar parênteses como caracteres literais e deixar um grupo aberto. Portanto, não foi falha da APKM, Apktool, nem evidência de ausência de callsites.
+
+**Correcção aplicada**
+- Normalizados todos os escapes duplicados do script para escapes Python normais, preservando regex para whitespace, braces, parênteses e descritores.
+- Corrigida também a condição de filtragem: a pesquisa não deve exigir que o caller seja uma das classes-alvo; deve filtrar pelo owner/nome do método invocado, mantendo qualquer classe chamadora.
+- Commit com script corrigido: ccca733744815bb1169192806da346ec8d11a9d8; blob SHA b9dd8bcf88fb90b7da862b16d688bc3ada96a53d.
+- Leitura do script nesse commit confirma padrões com uma única barra invertida no source Python: INVOKE, METHOD, DEX classes(\\d+)?\\.dex e newline output.
+
+**Repetições após a correcção**
+- Run 51660836396, job 159689386584, commit ccca733744815bb1169192806da346ec8d11a9d8: checkout, instalação e SHA APKM concluídos; na última consulta, a etapa de desassemblagem estava in_progress.
+- Run 51660846730, job 159689422483, commit d0210ba3a5c17ef7805490e11343855384abdc0e, que contém o mesmo script corrigido: checkout, instalação e SHA APKM concluídos; na última consulta, a etapa de desassemblagem estava in_progress.
+- Não há ainda artefacto nem resultado independente. Estas duas runs não devem ser descritas como falhadas: estão em execução na última consulta. A primeira run foi disparada pela correcção; a segunda por alteração do workflow para forçar nova execução, ambas com o mesmo script corrigido.
+- Como as duas estão a desassemblar simultaneamente todos os APK splits com DEX, a etapa pode demorar. Não assumir sucesso só porque a etapa está activa.
+
+**Critérios para aceitar o resultado**
+1. APK_COUNT=33, DEX_COUNT igual ao inventário real do contentor (17 DEX), e contagem de splits com DEX consistente.
+2. Nenhum erro de desassemblagem nos APK com DEX.
+3. Contagem não nula de ficheiros Smali e TARGET_INVOKES.
+4. Call sites esperados presentes: HomeMainViewModel.s5 → TPHomeLoadingManager.D; CameraPreviewViewModel.f3 → TPIoTClientManager.X3; l90.d$e.run → TPMediaKit.initSDK; l90.d$f.run → TPIoTClientManager.W2; ru.h.l → AppStartUpTaskExecutor.j.
+5. Comparação dos callers/targets com run DEX 51658657129, artefacto 17797472057, sem tratar diferenças de formato Smali como divergências semânticas.
+
+**Estado do projecto**
+- Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+- A conclusão sobre ausência de trigger headless continua provisória até terminar este cross-check; o resultado DEX próprio continua a evidência principal, mas não é substituído por estas execuções falhadas.
+- Próximo passo exacto: consultar as runs 51660836396 e 51660846730; obter logs após conclusão; se uma falhar por timeout/desassemblagem, reduzir o trabalho ao conjunto de splits que contêm DEX e usar baksmali disassemble directamente por DEX, evitando o custo de descodificação de recursos do Apktool. Actualizar este mesmo documento com resultado final.
