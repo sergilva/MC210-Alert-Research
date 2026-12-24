@@ -3871,3 +3871,12 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit: `5ef2b0e8b2d9947b4d23a983d0a527fd414ada01`; blob SHA workflow `664ec687caa31012be4dd36156bfc507c96e9630`.
 - A alteração desencadeou nova execução automática na branch do projecto. Run ID/job ainda por consultar.
 - Próxima análise: corpo de `g3.call()`, callbacks `ThingCloudRepository$m/l/i/h`, referências de campo a `ThingCloudRepository.C` e anotação Retrofit dos métodos `ThingApi.executeThingService*`.
+
+
+## Suplemento 13.46.14-B — rastreio de acessos ao mapa ThingInfo lançado
+- Foi acrescentado ao workflow um inventário transversal de referências DEX ao campo `ThingCloudRepository.C`, com identificação de classe/método/instrução e inclusão dos métodos que o lêem ou escrevem no dump.
+- Commit: `b122932530a1a986b89b282a029953376f11526a`; blob SHA workflow `53dd4abe6386e60dbf6afe0c65764d63a24f0910`.
+- Run automática `51679643439`, run number 9, criada em 24-12-2026 22:37:35Z, estado `queued` na última consulta.
+- Run anterior `51679579087`, run number 8, job `159751452274`, estado `in_progress` (checkout em execução) na última consulta. Esta run testa a correcção do nome da classe `g3` e selecção de callbacks internos.
+- As duas execuções estão serializadas pelo runner. A Run 9 incorpora o inventário de campo `C`; a Run 8 não o contém.
+- Próxima acção: aguardar a Run 8, validar artefacto e checksum, depois a Run 9; confirmar se o inventário encontra todos os writers de `C`. Se o método de annotations Retrofit continuar ilegível, extrair Smali/metadata DEX separadamente.
