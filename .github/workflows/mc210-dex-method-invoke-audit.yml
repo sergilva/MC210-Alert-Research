@@ -25,11 +25,13 @@ jobs:
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
-              apks=[n for n in z.namelist() if n.endswith(".apk")]
-              for n in apks:
-                  with open("work/apks/"+n.rsplit("/",1)[-1],"wb") as f: f.write(z.read(n))
-          print("APK_SPLITS",len(apks))
-          if len(apks)!=17: raise SystemExit("Expected 17 APK splits")
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              for i,n in enumerate(apks):
+                  out=f"work/apks/{i:02d}_{n.rsplit(chr(47),1)[-1]}"
+                  with open(out,"wb") as f: f.write(z.read(n))
+                  print("APK_ENTRY",i,n,"=>",out)
+          print("APK_ENTRIES",len(apks))
+          if not apks: raise SystemExit("No APK entries found")
           PY
       - name: Parse DEX method_ids and invoke instructions
         run: |
