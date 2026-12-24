@@ -2303,3 +2303,28 @@
 - Não se deve ainda criar providers ou `TPMediaDevice` sintéticos, nem iniciar uma PoC que ignore o bootstrap oficial. Não usar classloader entre apps nem contornar o isolamento Android.
 - Nenhuma app/APK foi alterada ou executada; não houve teste Pixel, pedido cloud nem exportação nesta etapa. O fallback Accessibility 0.11.11 permanece intacto.
 - O próximo trabalho deve auditar a ligação temporal entre `l90.d.e.run()`, refresh `TPIoTClientManager` (`e4/d4`, `F4/l4`) e a criação do mapa `TPStreamConnectionManager`, com foco na MC210 e sem inferir a partir do catálogo REST.
+
+
+### 13.45.75 — sequência temporal de inicialização e refresh do Media SDK (24-12-2026; auditoria em curso)
+
+**Evidência estática já confirmada nas fontes integrais**
+- O construtor de `TPIoTClientManager` inicializa os mapas internos vazios, resolve `TCAccountRepository` e `ThingCloudRepository` pelo contentor de dependências, regista observadores LiveData e chama `s5()`.
+- `s5()` subscreve o subject `f135468h0`; os eventos são enviados por `E4()`. O observador executa `E3()`, que chama `F4()`, com debounce de 120 ms.
+- `F4()` percorre o mapa `f135480o`; para cada `ALCameraDevice` que não seja dual-lens subdevice, constrói `MediaDevice` via `w1()`; no fim chama `MediaDeviceAPI.refreshDeviceList(arrayList4,...)`.
+- `S2(...)`, que reconcilia dados cloud/Thing/TDP e actualiza o mapa de dispositivos, chama `E4()` no fim. O método `t1(...)` chama `S2(...)` e devolve a lista materializada.
+- `e4(...)` é o caminho online: combina `L1()` (Thing/cloud), conectividade Wi-Fi e BLE; o operador `f0` reconcilia os resultados através de `t1()`; o operador `e0` actualiza a lista/estado da família. `d4(...)` é o caminho offline.
+- `X3(...)` constrói explicitamente `DeviceListRefreshOptions` para `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA`, `MER_DOORBELL` e `MER_CAMERA`; escolhe `e4` ou `d4` consoante o estado online/offline.
+- A tarefa MERCUSYS `l90.d.e.run()` chama `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)`; a instalação do provider `h31.a` ocorre no final de `initSDK`. Esta é a fase de inicialização do Media SDK, separada do refresh dos dispositivos.
+
+**Interpretação provisória**
+- A sequência interna de dados após refresh estática é: resposta cloud/Thing/TDP → `S2/t1` actualiza `f135480o` com `ALCameraDevice` reais e contextos → `E4` publica evento → `s5/E3` executa `F4` → `w1` converte para `MediaDevice` → `MediaDeviceAPI.refreshDeviceList` → `TPMediaDevice`/ `TPStreamConnectionManager`.
+- A instalação de `h31.a` é condição anterior para `MediaDeviceAPI.realRefreshDeviceList` aceitar a lista. A ordem relativa de inicialização e refresh tem de ser garantida pelo lifecycle real; o código estático aqui identificado não prova a execução no Pixel.
+- Ainda não está identificado, com fonte integral nesta secção, o ponto de entrada que cria/resolução de `TPIoTClientManager` e chama `X3/e4/d4` no ciclo de vida MERCUSYS sem depender de uma Home Activity. A chamada de `X3`/refresh pelo `HomeMainViewModel` já tinha sido localizada em auditoria anterior, mas falta confirmar todos os callsites e a ordem exacta.
+
+**Auditoria global lançada**
+- Workflow: `.github/workflows/mc210-media-refresh-temporal-audit.yml`.
+- Commit de criação: `8be3ea4341bcbe06a6c5a993d75c3d891907128b`.
+- Run: `51590527598`; job: `159454466158`; no momento desta adenda, checkout e verificação/extracção do APKM concluídos, descompilação global/pesquisa em curso.
+- Objectivo: inventariar em todos os 17 DEX as chamadas a `TPIoTClientManager` (`X3/W2/e4/d4/F4/l4/w4)), `MediaDeviceAPI`, `TPMediaManager`, `TPStreamConnectionManager`, `TPMediaKit.initSDK`, `AppStartUpTaskRegistry/Executor`, `CloudEnvironmentInitTask` e `HomeMainViewModel`; extrair as fontes completas dos callsites.
+- Ainda sem artefacto/checksum e sem conclusão global nesta fase. Se a run falhar, corrigir pelo erro observado e repetir; não usar ausência textual como prova de ausência de callsite.
+- Nenhuma app/APK foi alterada ou executada; sem pedido cloud ou teste Pixel. Fallback Accessibility 0.11.11 preservado.
