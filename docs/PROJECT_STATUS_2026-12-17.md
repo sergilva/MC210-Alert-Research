@@ -398,7 +398,6 @@
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
 - Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.
-
 ### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)
 
 - Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.
@@ -797,8 +796,7 @@
 - Não copiar classes/binários do APKM, não criar callback incompleto, não fabricar `ALCameraDevice`/ `MediaDevice` e não ler o sandbox privado da MERCUSYS.
 - O teste remoto de exportação SD da câmara já confirmado pelo utilizador permanece válido; esta auditoria não altera essa conclusão.
 - Não foi gerado APK, não houve chamada ao motor SD e não há prova nova de exportação directa em segundo plano.
-**Próximo passo**
-1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
+**Próximo passo**1. Preparar um pedido técnico formal à TP-Link/MERCUSYS para acesso a SDK Android licenciado/redistribuível compatível com MC210 V1, incluindo Playback SD histórico, download integral sem UI, autenticação cloud, runtime de media/P2P e uso em background com ecrã bloqueado.
 2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.
 3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
 4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
@@ -1197,8 +1195,7 @@
 - Novo run: `51394894618`, job `158798838179`; estado observado na última consulta: `in_progress`, ainda no checkout. Artefacto ainda não disponível. Validar o resultado e o relatório antes de aceitar o mapeamento.
 - Não usar a auditoria v1 como fonte de correspondências campo-a-campo.
 **Próximos passos**
-1. Concluir e inspeccionar o artefacto da auditoria v2; confirmar se a extracção separada por setter produz relações coerentes e callsites concretos.
-2. Continuar a auditoria Java de `MediaCallBack`, identificando registo, criação de `l90.d$e$b`, adapters e callbacks realmente usados no percurso SD. A auditoria JNI/native não encontrou evidência de implementação nativa por nome.
+1. Concluir e inspeccionar o artefacto da auditoria v2; confirmar se a extracção separada por setter produz relações coerentes e callsites concretos.2. Continuar a auditoria Java de `MediaCallBack`, identificando registo, criação de `l90.d$e$b`, adapters e callbacks realmente usados no percurso SD. A auditoria JNI/native não encontrou evidência de implementação nativa por nome.
 3. Construir o grafo de dependências do motor SD e determinar que parte pode ser isolada sem inicializar a Application/DI oficial e sem fabricar objectos de conta/dispositivo.
 4. Manter a exportação Accessibility 0.11.11 como fallback end-to-end comprovado; não alterar nem criar APK de integração directa sem evidência técnica e teste real.
 
@@ -1597,7 +1594,6 @@
 - Workflow `.github/workflows/mc210-sd-engine-media-sdk-dependency-audit.yml`, commit analisado `436d4e7aad15bc2c03cbaabacf881c6f4c4f99f7`.- Run `51447842641`, job `158981436473`: completed/success.
 - Artefacto `17711178078`, ZIP SHA-256 `5413a26c659ac2837b3b965ae266a72d00574f3155a8a81a49d2aa50af692aeb`; checksum local coincide com o digest publicado.
 - Artefacto contém cinco ficheiros, incluindo `mc210-sd-interface-implementors.json` e `mc210-sd-dispatch-validation.json`. Foram inspeccionados os JSON e o grafo.
-
 **Resultado de dispatch**
 - 17 DEX; 819 073 métodos com bytecode; 1 367 métodos SD; 289 callsites Media SDK/callback; 116 métodos callback no índice.
 - As três interfaces SD têm contratos e implementadores concretos:
@@ -1998,7 +1994,6 @@
 - Sincronização Thing → `ThingDevice/ALCameraDevice/TPCameraDeviceContext) → `WifiCameraParam`: continua incompleta.
 - Motor SD oficial: fluxo interno estático conhecido, mas ainda sem integração independente ou teste runtime.
 - Nenhuma alteração à MC210 Alert ou APK nesta etapa. Fallback Accessibility 0.11.11 preservado e comprovado end-to-end. A exportação remota SD da MC210 continua confirmada pelo utilizador.
-
 **Retoma**
 1. Consultar run `51483555853`, job, logs, artefacto e checksum.
 2. Inspeccionar a fonte integral de `o0` e `l90.d` para confirmar a classe Application efectiva, scheduler, dependências e condição da tarefa Media SDK.
@@ -2397,7 +2392,6 @@
 - Não interpretar a ausência de fontes `gc/` no artefacto anterior como ausência dessas classes na APKM: a primeira auditoria só copiava os 761 ficheiros seleccionados por tokens e não extraía o pacote do scheduler.
 - Nenhuma app/APK foi alterada ou executada; sem teste Pixel, pedido cloud ou exportação. Fallback Accessibility 0.11.11 intacto.
 - Próxima acção: consultar run/job/steps; quando concluir, descarregar o artefacto, verificar SHA-256 e inspeccionar as fontes `gc/` e o grafo de tarefas. Se o scheduler estiver numa dependência externa não incluída no APKM, registar isso como limitação e seguir o comportamento através dos callsites/callbacks, sem assumir uma ordem.
-
 ### 13.45.79 — validação do artefacto ampliado e correcção do selector de scheduler (24-12-2026)
 
 **Artefacto da segunda execução**
@@ -2797,8 +2791,7 @@
 - Script content SHA: f060be57fe3b9aab9a6b222df780270cabca40b6.
 - Resultado: APK_COUNT=33, DEX_COUNT=17, PARSED=17, PARSE_ERRORS=0; 12 assinaturas-alvo e 33 invoke callsites registados.
 - A inspecção do JSON confirmou caller_method_idx agora associado ao método indicado no campo caller, incluindo:
-  - HomeMainViewModel.s5(): índice 5318 no classes3.dex → TPHomeLoadingManager.D;
-  - HomeMainViewModel$n.e(): índice 5023 no classes3.dex → TPIoTClientManager.d4/e4;
+  - HomeMainViewModel.s5(): índice 5318 no classes3.dex → TPHomeLoadingManager.D;  - HomeMainViewModel$n.e(): índice 5023 no classes3.dex → TPIoTClientManager.d4/e4;
   - CameraPreviewViewModel.f3(): índice 5273 no classes14.dex → TPIoTClientManager.X3;
   - l90.d$e.run(): índice 58300 no classes13.dex → TPMediaKit.initSDK;
   - l90.d$f.run(): índice 58304 no classes13.dex → TPIoTClientManager.W2;
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - `w()` → start time (SnapshotBean.r() quando presente);
   - `k()` → end time (SnapshotBean.j() quando presente);
   - `s()` → sample rate;
-  - `p()` → MIME type;
-  - programas/streams são copiados separadamente;
+  - `p()` → MIME type;  - programas/streams são copiados separadamente;
   - se `Liy0/a.v()` não for null, o valor é normalizado por `l71.c.c()` e escrito no campo correspondente de VideoInfo;
   - `Liy0/a.D()` é copiado para `VideoInfo.WifiCameraParam`, podendo ser null.
 - A factory usa `VideoInfo.c()` como ID para `h31/c.G()`; o motor `j` usa o mesmo ID para `h31/c.I()`. A origem e semântica exacta dos campos `iy0.a.c` e `iy0.a.y` ainda serão correlacionadas com os métodos do ViewModel e SnapshotBean.
@@ -3599,7 +3591,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 - Documento-mestre actualizado com esta adenda. Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
 
-
 ## Suplemento 13.46.07-A — auditoria expandida da implementação do transporte (24-12-2026)
 - Após analisar a Run 51673865317, ampliei o workflow `.github/workflows/mc210-download-gate-context-audit.yml` para extrair explicitamente:
   - `qz0/xg`: implementação concreta do cliente/transporte Playback;
@@ -3701,3 +3692,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 3. Identificar os métodos concretos `mh/nh` e as camadas inferiores de transporte local, sem extrapolar os seus resultados para a exportação SD.
 4. Manter a investigação do motor SD separada e seguir a inicialização headless do contexto/dispositivo até à chamada `Lwn/s.h`.
 - Sem alterações à APK/runtime e sem teste Pixel. O fallback Accessibility 0.11.11 permanece intacto.
+
+### Suplemento 13.46.09-A — auditoria expandida de transporte lançada
+- O workflow `.github/workflows/mc210-playback-request-transport-audit.yml` foi ampliado para extrair `IoTRemoteSession`, `tz0/a`, `tz0/f`, despachantes locais, `Method/Module/Section/Wrapper`, `DailyPlaybackUtcFilter`, `MultipleResponse` e mapper `qz0/df`.
+- Commit da expansão: `1eca2aae818d7c981b6f66bbb8b55aec2bf990fe`; blob SHA do workflow `f6cf89fdd85dddad1d4ebb597fcbc98702bf09d6`.
+- Run automática: `51676363714`, run number 3, evento push, head commit `1eca2aae818d7c981b6f66bbb8b55aec2bf990fe`.
+- Job `159740785283` estava `queued` nas consultas de 24-12-2026 22:13 UTC. Ainda sem steps/logs/artefacto; não assumir execução ou sucesso.
+- Próximo passo: consultar o job; em sucesso, descarregar o artefacto `mc210-playback-request-transport-audit`, validar SHA-256 e analisar os corpos integrais de sessão e dispatchers. Se falhar, corrigir o extractor e repetir com novo commit.
+- Sem alterações APK/runtime; Accessibility 0.11.11 preservado.
