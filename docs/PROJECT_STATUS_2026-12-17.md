@@ -4293,3 +4293,31 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A Run 21 não prova ainda que `v4()` por si só execute a sincronização cloud completa, nem que a MC210 seja convertida e inserida nos mapas/contextos Media SDK em segundo plano.
 - Próxima auditoria: seguir `b81/a` (registo de contextos por conta), `vq1/a` (provider MERCUSYS) e `HomeMainViewModel.s5`, incluindo chamadas de interface/reflexão, para descobrir o gatilho de `vq1/a$a.d()` e separar a via de login da via de UI.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11.
+
+
+### 13.46.22 — Run 22: gatilho do refresh MERCUSYS e limite do ciclo de vida (24-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Commit analisado: `28ed09fdd85d3cbb7368dd489a7ff51cba061f0a`.
+- Run `51689429961`, job `159783946880`: completed/success.
+- Artefacto `17810870173`, `mc210-playback-request-transport-audit`; ZIP SHA-256 `56bc58956a27f0de95d44ab48e57e7a3a1650c0611ff89b62c1a698a9521e01b`. Verificação local do SHA-256 coincidente.
+- Extracção: 17 DEX, 194 classes seleccionadas, 2 381 callsites; auditoria estática, sem execução da MERCUSYS nem pedidos cloud.
+
+**Resultado principal — o refresh identificado é condicionado por fluxos de UI/autenticação**
+- `vq1/a$a.d()` obtém o contexto corrente via `fx0/a.h()`, resolve `TPHomeLoadingManager` por DI, obtém `TCAccountBean`, TDP e `ConnectivityStatus`, e chama `TPHomeLoadingManager.D(account, tdp, connectivity, true)`.
+- O grafo já estabelecido para `TPHomeLoadingManager.D()` segue para o refresh do gestor IoT (incluindo `TPIoTClientManager.v4(account,false)` e o fluxo de conectividade/estado online).
+- Os callsites directos de `vq1/a$a.d()` que aparecem no inventário desta execução pertencem a `AuthEntryActivity.Td`, `LoginActivity.ae` e `WelcomeActivity.Ld`. São caminhos de autenticação/entrada na aplicação; não constituem prova de execução periódica, de boot ou de execução desencadeada por uma notificação FCM.
+- `HomeMainViewModel.q9()` chama `HomeMainViewModel.s5()`; este é o outro caminho de refresh já identificado e pertence ao ViewModel do ecrã principal. Não é uma via headless independente.
+- `Lb81/a.l(provider)` instala o provider MERCUSYS e reconstrói contextos de conta a partir de `SP.L()` (ou cria contextos vazios/default se não existir conta persistida). Esta instalação fornece o contexto de conta/DI; por si só não demonstra que o refresh seja disparado.
+- O método `vq1/a$a.d()` não é invocado pelo método de inicialização `vq1/a$a.j(Application, context, class)` nem pelo inicializador de tarefas `TapoAppContext.l(...)` nos corpos extraídos. Não se deve confundir inicialização do runtime/Media SDK com refresh cloud.
+- O inventário de callsites é estático e baseado nos invokes encontrados nos DEX incluídos. Não exclui reflexão, JNI, callbacks registados dinamicamente ou chamadas fora da amostra; por isso a conclusão correcta é «nenhum gatilho headless comprovado», não «é impossível existir».
+
+**Decisão técnica**
+- Ainda não há fundamento para copiar `vq1/a$a.d()` e chamá-lo directamente numa app independente: depende do contexto oficial, DI, provider, TDP e estado de conectividade; além disso, os chamadores conhecidos são UI/auth.
+- A via de integração directa do motor SD continua dependente de criar/reutilizar legitimamente o contexto IoT e materializar a MC210 no registo oficial. Não fabricar `ALCameraDevice`, `TPCameraDeviceContext`, Thing metadata ou capacidades.
+- A próxima auditoria vai fechar a relação entre `ApplicationStateReceiverDelegate`, callbacks de processo/activity, `Lru/a`/`Lru/h` e o refresh MERCUSYS, e verificar componentes Android declarados no Manifest que possam executar sem Activity.
+- Nenhuma alteração ao código de exportação, nenhuma APK nova e nenhum teste runtime/Pixel nesta etapa. O fallback Accessibility 0.11.11 mantém-se intacto.
+
+**Documento único de retoma**
+- Esta adenda integra o presente ficheiro-mestre; não foi criado relatório autónomo.
