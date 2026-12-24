@@ -64,7 +64,7 @@ jobs:
                 for ins in code.get_bc().get_instructions():
                   out=ins.get_output()
                   if any(x in out for x in ["Lqz0/gh;->q1(","Lqz0/xg;->Y9(","Lqz0/xg;->td(","Lhz0/wh;->Ja(","Lhz0/wh;->hb(","Lhz0/wh;->jb(","Lhz0/wh;->t9(","Lhz0/wh;->N9(","Lhz0/wh;->ja("]):
-                    callsites.append({"dex":dexp.path if hasattr(dexp,"path") else dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
+                    callsites.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"instruction":out})
           out=Path("audit"); out.mkdir(exist_ok=True)
           lines=[]
           for dexname,c,methods,supername in classes:
