@@ -4204,3 +4204,29 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Não iniciar PoC Android, não carregar Application oficial por classloader, não usar `CONTEXT_IGNORE_SECURITY`, e não alterar fallback Accessibility 0.11.11.
 
 - A execução da expansão foi entretanto identificada: Run `51687700730`, run number 18, commit `3f97fa786edd3e0411637016acfdc7babd7d3b74`, job `159778214705`; estava `in_progress` no último polling. A análise inclui agora os callbacks de lifecycle e classes internas do startup executor; ainda sem artefacto/resultados finais.
+
+
+## Adenda 13.46.23 — Run 51687700730: tarefas reais do arranque e ausência de refresh SD (24-12-2026)
+
+### Integridade e execução
+- Run `51687700730`, run number 19, job `159778214705`: completed/success; commit auditado `3f97fa786edd3e0411637016acfdc7babd7d3b74`.
+- Artefacto `17809138331`, `mc210-playback-request-transport-audit`; digest GitHub e SHA-256 local verificado: `8563a1f9d4f9699e91d9078f358218894859a3f0d97253d45f82fc24f83d8ef3`.
+- ZIP contém `audit-summary.json`, `playback-transport-methods.txt`, `playback-transport-callsites.json` e `thingcloudrepository-C-field-accesses.json`; 17 DEX, 188 classes seleccionadas, 999 callsites e 2 523 899 bytes de métodos. Análise estática, sem execução no Pixel.
+
+### 1. AppStartUpTaskExecutor — conteúdo exacto do registo
+- O callsite de `AppStartUpTaskExecutor.j(Context)` foi identificado em `ru/h.l(Application)`; esse método agenda `AppJobIntentService`, cujo `h(Intent)` obtém a lista de `AppStartUpTaskRegistry.b(Context)` e executa as tarefas num `ExecutorService`.
+- A classe anónima `AppStartUpTaskRegistry$1` constrói exactamente duas tarefas:
+  1. `appstartuptaskexecutor.a(Context)`, cujo `a()` chama `AppStartUpTaskRegistry$1.a(Context)`. Este método obtém `wu/c`, cria `w70/a`, instancia `wu/a` e chama `wu/a.g()`.
+  2. `appstartuptaskexecutor.b()`, cujo `a()` chama `AppStartUpTaskRegistry$1.b()`. Este método activa uma funcionalidade de lighting effects através de `lightingeffects.e`, com coroutines e `s(true)`.
+- Não há nestas duas tarefas chamadas a `TPIoTClientManager.e4/x2/Z1/M1/N1`, nem criação de lista de câmaras, `ALCameraDevice`, `MediaDevice` ou contexto de playback. Portanto, o serviço de startup existe e é agendado, mas o seu registo concreto não implementa o refresh cloud/Media SDK necessário à exportação SD. Não confundir o nome “startup task” com inicialização completa de câmaras.
+
+### 2. O que continua por fechar
+- O callsite directo de `TPIoTClientManager.x2()` continua a ter dois chamadores no inventário: `TPHomeLoadingManager$c.a(Boolean)` e `TPIoTClientManager$j0.a(LoginAndTDPBean)`.
+- O caminho de startup task acima não explica quem cria/observa `TPHomeLoadingManager`, nem quando recebe o resultado Boolean que dispara `x2()`. Também não esclarece a origem e o ciclo de vida de `LoginAndTDPBean`.
+- O selector desta run não extraiu ainda o grafo completo de referências à classe `TPHomeLoadingManager` nem a implementação/callers de `ru/h`; o método `ru/h.l` só foi visto como callsite do executor. Não inferir que o serviço corre automaticamente em todos os arranques apenas por existir o método de agendamento.
+- O caminho cloud→mapa→Media SDK mantém-se tecnicamente identificado, mas o gatilho headless para povoar o mapa e registar o provider continua por demonstrar.
+
+### 3. Próxima etapa
+- Expandir a auditoria para todos os callsites de construtor/métodos de `TPHomeLoadingManager`, a classe concreta `ru/h` e os chamadores de `TPIoTClientManager$j0`; seguir também o produtor de `LoginAndTDPBean` e o callback Boolean que chega a `TPHomeLoadingManager$c`.
+- Em paralelo, confirmar se `ru/h.l(Application)` é chamado no arranque real da MERCUSYS e sob que condições. O facto de o executor ser chamado por esse método não prova ainda o respectivo caller.
+- Nenhuma alteração à APK, ao motor SD ou ao fallback Accessibility 0.11.11. Não usar classloader para carregar a Application oficial nem `CONTEXT_IGNORE_SECURITY`.
