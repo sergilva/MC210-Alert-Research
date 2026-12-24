@@ -50,6 +50,7 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"IoT device manager sync entrypoints",
             "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
             "Ll90/d;":"Tapo app context and Media SDK initialization",
             "Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;":"cloud environment startup task",
             "Lcb1/v1;":"Media SDK device provider registration",
@@ -135,6 +136,8 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->m3(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->r5(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F1(",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;->j(",
+            "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;->b(",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T(",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->U(",
             "Lvq1/a$a;->f(",
@@ -150,6 +153,12 @@ jobs:
               label=targets.get(owner)
               if label is None and owner.startswith("Lcom/tplink/libiotcloud/repository/ThingCloudRepository$"):
                 label="ThingCloudRepository inner callback / map writer"
+              if label is None and owner.startswith("Ll90/d$"):
+                label="TapoAppContext lifecycle/startup task inner class"
+              if label is None and owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/"):
+                label="application startup task implementation"
+              if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
+                label="home loading refresh callback"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$"):
                 label="IoT manager sync callback / trigger"
               if label is None:
@@ -208,6 +217,9 @@ jobs:
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
                 (owner=="Ll90/d;") or
+                owner.startswith("Ll90/d$") or
+                owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/") or
+                owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager") or
                 (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
                 (owner=="Lcb1/v1;") or
                 (owner.endswith("AppStartUpTaskExecutor;")) or
