@@ -1,4 +1,5 @@
 name: MC210 Media Device Registry and Provider Audit
+# Audit-only workflow; no app runtime or account access.
 
 on:
   push:
