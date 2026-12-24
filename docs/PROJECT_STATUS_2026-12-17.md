@@ -2255,3 +2255,51 @@
 2. Quando concluídas, descarregar o artefacto da execução mais completa, verificar SHA-256 e inspeccionar JSON/TXT e todas as fontes extraídas.
 3. Resolver com evidência: implementadores concretos de `h31.a`; callsites de `h31.b.a`; quem escreve `f159604a`; origem do `TPMediaDevice`; e se o provider está disponível no ciclo normal de arranque MERCUSYS.
 4. Actualizar esta secção com resultados finais antes de iniciar qualquer PoC Android/runtime. Nenhuma APK ou app foi alterada nesta etapa; fallback Accessibility 0.11.11 preservado.
+
+
+### 13.45.74 — falhas corrigidas e implementação global de h31.a finalmente localizada (24-12-2026)
+
+**Resultado das execuções e causa das falhas**
+- Foram verificadas as quatro execuções da auditoria global:
+  - Run `51577603234`, job `159411395920`: `completed/failure`.
+  - Run `51577640367`, job `159411521536`: `completed/failure`.
+  - Run `51577759115`, job `159411919382`: `completed/success`.
+  - Run `51577672504`, job `159411630417`: `completed/success`.
+- As duas primeiras falharam no passo de pesquisa global, depois de checkout e verificação do APKM terem passado. Os logs mostram erro de compilação de regex Python: `re.PatternError: missing ), unterminated subpattern at position 10`, causado por escaping excessivo no código do scanner. Não foi falha do APKM, do Git LFS, do JADX nem ausência de classes.
+- A versão corrigida do workflow foi repetida na run `51577759115` (commit `ae948b945230c870c4575309c4950c78faa6dd1f`) e concluiu com sucesso, incluindo descompilação global, pesquisa e upload. A run `51577672504` também terminou com sucesso e publicou a extracção focada mais o scan global adicional.
+- Não se devem usar os relatórios das duas runs falhadas para conclusões técnicas. As duas runs bem-sucedidas substituem-nas.
+
+**Integridade dos artefactos**
+- Run `51577759115`: artefacto `17763279608`, `mc210-global-media-provider-audit`, 67 151 bytes; SHA-256 anunciado pelo GitHub e verificado localmente: `796ef794ea1307dfd15e82390fc2c2f0103655867898774d16ebbc4803b00430`.
+- Run `51577672504`: artefacto `17764163910`, `mc210-media-device-registry-audit`, 211 768 bytes; SHA-256 anunciado pelo GitHub e verificado localmente: `474943cf109554b8dfbe67fb1d4c7c519702a152b2dd83238856e3a9b787c2ff`.
+- Ambos os ZIP foram descarregados, os checksums coincidem e as fontes/relatórios foram extraídos localmente.
+- A descompilação global reporta 55 880 ficheiros Java. O artefacto global contém 16 fontes integrais seleccionadas, relatório JSON e TXT; o segundo contém as fontes focadas de registry/conversão e cópia do relatório global. A selecção de fontes é limitada, mas a pesquisa foi executada sobre o conjunto global descompilado.
+
+**Descoberta decisiva: implementador e instalação de h31.a**
+- O scan global identificou exactamente um implementador da interface `h31.a`: classe aninhada `cb1.v1$a`, em `cb1/v1.java`, linha 11, declarada como `class a implements h31.a`.
+- Identificou também o único callsite directo do setter: `cb1.v1.a()` chama `h31.b.a(new a())` (fonte `cb1/v1.java`, linha 96). Assim, `h31.b.f159604a` é efectivamente instalado por este adapter.
+- A classe `cb1.v1$a` implementa os nove métodos da interface. Todos consultam `TPStreamConnectionManager`:
+  - `d(deviceId)` devolve `TPStreamConnectionManager.a(deviceId)`, isto é, o `TPMediaDevice` registado para o ID.
+  - Os restantes métodos obtêm desse mesmo objecto propriedades reais, incluindo suporte de stream secundário, credenciais de partilha, disponibilidade P2P, suporte de relay, papel de utilizador e estado de existência.
+  - Para subdispositivos/canais, o método de credencial pode consultar o dispositivo pai.
+- O callsite de instalação não está no arranque MERCUSYS directamente: está no fim de `TPMediaKit.initSDK(Application, AppType, boolean, MediaCallBack)`, na linha 950 de `com/tplink/libmediaapi/init/TPMediaKit.java`, que chama `cb1.v1.a()`.
+- A cadeia estática fica, portanto, fechada:
+  `l90.d.e.run()` (tarefa de inicialização MERCUSYS previamente identificada) → `TPMediaKit.initSDK(..., AppType.MERCUSYS, ..., MediaCallBack)` → instalação do bridge `t31.a` e configuração do runtime → `cb1.v1.a()` → `h31.b.a(new cb1.v1$a())` → `h31.b.f159604a`.
+- Esta descoberta corrige a lacuna registada nas secções 13.45.71–13.45.73: o provider `h31.a` não é a interface `q71.x.a), nem o bridge `t31.a); é um terceiro adapter, registado pelo próprio `TPMediaKit.initSDK`. As três interfaces continuam distintas, mas a inicialização oficial instala agora as duas pontes necessárias (`t31.a` e `h31.a`).
+
+**Origem dos dados consultados pelo provider e condição ainda por fechar**
+- `TPStreamConnectionManager` mantém um mapa concorrente de `deviceIdMD5 → TPMediaDevice` e outro de contextos `TPMediaDeviceContext`.
+- `TPStreamConnectionManager.refreshDeviceList(List<TPMediaDevice>)` normaliza os IDs e actualiza esse mapa; remove os dispositivos que deixaram de constar da lista.
+- `TPMediaManager.refreshDeviceList` delega nesse método.
+- `MediaDeviceAPI.realRefreshDeviceList` verifica que `h31.b.f159604a` já está instalado, converte cada `MediaDevice` em `TPMediaDevice` e chama `MediaDeviceListRepository.refreshDeviceList` → `TPMediaManager.refreshDeviceList`.
+- `TPIoTClientManager.F4()` e os caminhos de refresh já identificados constroem `MediaDevice` a partir de `ALCameraDevice` real e chamam `MediaDeviceAPI.refreshDeviceList`/ `loadDeviceIntoSDK`. A sequência de dados é, portanto:
+  `ALCameraDevice` → `MediaDevice` → `TPMediaDevice` → `TPStreamConnectionManager` → callback `cb1.v1$a` → `h31.c`/factory SD.
+- A dependência circular aparente resolve-se pela ordem: primeiro `TPMediaKit.initSDK` instala o callback `h31.a); depois o refresh da lista pode passar o gate de `MediaDeviceAPI` e popular o `TPStreamConnectionManager`; a factory SD consulta então o dispositivo real através do callback.
+- Continua por provar em runtime se a tarefa `l90.d.e.run()` terminou com sucesso no Pixel, se o refresh de dispositivos da conta executou e se a MC210 concreta foi inserida no mapa antes de uma exportação SD. A auditoria é estática e não autoriza assumir que a lista esteja populada só por o provider estar instalado.
+
+**Conclusão e próximo passo**
+- A lacuna de implementação/instalação do provider `h31.a` está resolvida estaticamente: existe um implementador único e o seu registo ocorre no fim de `TPMediaKit.initSDK`, dentro do bootstrap MERCUSYS já mapeado.
+- A próxima lacuna é a ordem/execução real do refresh cloud e a materialização da MC210 como `ALCameraDevice` → `MediaDevice` → `TPMediaDevice` no runtime. É necessário identificar o caminho normal de refresh após inicialização e o estado de prontidão antes de `PlaybackClipPlayViewModel.z2`/pedido SD.
+- Não se deve ainda criar providers ou `TPMediaDevice` sintéticos, nem iniciar uma PoC que ignore o bootstrap oficial. Não usar classloader entre apps nem contornar o isolamento Android.
+- Nenhuma app/APK foi alterada ou executada; não houve teste Pixel, pedido cloud nem exportação nesta etapa. O fallback Accessibility 0.11.11 permanece intacto.
+- O próximo trabalho deve auditar a ligação temporal entre `l90.d.e.run()`, refresh `TPIoTClientManager` (`e4/d4`, `F4/l4`) e a criação do mapa `TPStreamConnectionManager`, com foco na MC210 e sem inferir a partir do catálogo REST.
