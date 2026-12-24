@@ -2181,3 +2181,50 @@
 - No momento desta adenda ainda não foi localizada uma run para este commit; não declarar execução iniciada/concluída. Confirmar se GitHub Actions dispara; se não, provocar novo push controlado alterando o workflow e verificar a run.
 - A próxima auditoria deve resolver: implementação de `h31.b`; quem atribui `f159604a`; quem chama `MediaDeviceAPI.loadDeviceIntoSDK`; como a lista Thing/cloud se converte em `MediaDevice`; e se o tipo de dispositivo e o flag dual-shot da MC210 são fornecidos por dados reais.
 - Nenhuma app/APK foi alterada ou executada; não houve teste Pixel. O fallback Accessibility 0.11.11 mantém-se intacto.
+
+
+### 13.45.72 — análise do registry Media SDK e conversão de dispositivos (24-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-media-device-registry-audit.yml`.
+- Run `51553118155`, job `159329736347`: `completed/success`; checkout, verificação/extracção do APKM, JADX/extracção e upload concluídos.
+- Commit analisado: `c0427ccfb7166a5fbc49b36e3f15bca7dad6af95`.
+- Artefacto `17754367109`, `mc210-media-device-registry-audit.zip`, 149 034 bytes.
+- SHA-256 local/GitHub: `03a5a608632251f82d9e3153f9352d3f9a9d07caf744b95059a173544daac778`.
+- ZIP contém 29 ficheiros seleccionados, incluindo fontes integrais de `h31/a,b,c`, `TPMediaKit`, `MediaDeviceAPI`, `MediaDeviceListRepository`, `MediaDevice`, `TPMediaDevice`, `TPIoTClientManager`, `ALCameraDevice`, `WifiCameraParam`, `pc1/g0`, `pc1/i0`, `q71/x` e `t31/b`. Foram descompilados 55 880 ficheiros Java; o artefacto é uma selecção focada, não o conjunto integral das fontes.
+
+**Dois registos globais distintos — lacuna confirmada**
+- `t31.b.f191847b` é o provider de runtime Media SDK (`t31.a`), instalado por `TPMediaKit.initSDK(Application, AppType, boolean, MediaCallBack)` através de `t31.b.a(application, new t31.a bridge)`. Este bridge encaminha callbacks de transporte/media para `MediaCallBack`.
+- `h31.b.f159604a` é outro provider, da interface `h31.a` (`MediaDeviceCallBack`). A classe `h31.b` apenas mantém a referência estática e expõe `a(h31.a)` para a atribuir.
+- A interface `h31.a` tem nove métodos, incluindo consulta de `TPMediaDevice` por device ID (`d(String)`) e outras propriedades/capacidades.
+- `h31.c.p(deviceId)` consulta `h31.b.f159604a.d(deviceId)`; sem provider ou sem dispositivo devolve null. `h31.c.G(deviceId)` usa esse resultado para consultar `TPMediaDevice.isDualShotCamera()`; sem registo/dispositivo, G devolve false.
+- `TPMediaKit.initSDK` instala `t31.a`, não `h31.a`. A atribuição `q71.x.f185591a = new a()` no arranque MERCUSYS instala ainda uma terceira interface (`q71.x.a`), que apenas fornece um identificador para `BaseALIoTDevice`. Não confundir nenhuma destas interfaces.
+- O artefacto não contém um callsite de `h31.b.a(...)` nem uma implementação concreta de `h31.a`. Isto deixa a instalação e origem do provider de dispositivos por resolver; não prova que não exista noutra classe da aplicação. É necessária uma pesquisa global de todas as referências a `h31.b.a`, `h31.b.f159604a` e implementadores de `h31.a` em todos os DEX.
+- `MediaDeviceAPI.realRefreshDeviceList` devolve `false` quando `h31.b.f159604a == null`. Com provider presente, converte cada `MediaDevice` em `TPMediaDevice` e chama `MediaDeviceListRepository.refreshDeviceList` → `TPMediaManager.refreshDeviceList`. Tanto `loadDeviceIntoSDK` como `refreshDeviceList` passam por este gate. Portanto, carregar a lista no Media SDK depende também do provider `h31.a`, e não apenas do bridge `t31.a`.
+
+**Conversão Thing/IoT → Media SDK confirmada**
+- `TPIoTClientManager.w1(ALCameraDevice)` constrói um `MediaDevice` com deviceId, deviceType, estado local/remoto, IP local, MAC, modelo, P2P, credenciais de partilha, appServerUrl, suporte IoT cloud, Thing URL, versão, parent/subdevice, canal e capacidades.
+- O valor `dualShotCamera` é copiado inicialmente de `ALCameraDevice.isDualShotCamera()`; se existir `CameraComponent`, é recalculado a partir de `ComponentType.DUAL_CAM` ou da regra de modelo `pd1.c.t(model)`. Não se deve inventar este valor.
+- `MediaDeviceAPI.createTpMediaDevice` copia estes campos para `TPMediaDevice`, incluindo tipo, MAC, modelo, channelId e dualShot.
+- `TPIoTClientManager.F4()` percorre o mapa interno de dispositivos; para cada `ALCameraDevice` que não seja dual-lens subdevice, cria `MediaDevice` por `w1` e chama `MediaDeviceAPI.refreshDeviceList`.
+- `TPIoTClientManager.l4()` também percorre o mapa já povoado, constrói `MediaDevice` e chama `MediaDeviceAPI.loadDeviceIntoSDK`. Nenhum destes métodos cria a lista inicial de dispositivos.
+- `TPIoTClientManager.X3` inclui explicitamente `MER_CAMERA` nas opções de refresh, juntamente com `TAPO_CAMERA`, `TAPO_DOORBELL`, `KASA_CAMERA` e `MER_DOORBELL`. Isto prova que a sincronização oficial considera câmaras MERCUSYS; não prova ainda que a MC210 da conta seja materializada no mapa nem qual o valor efectivo de `getDeviceType()` para essa unidade.
+- O catálogo REST AccountV2 usa `MER.IPCAMERA`; não converter esse literal directamente para o enum SDK `MER_CAMERA`. A transformação tem de ocorrer no pipeline Thing/SDK oficial.
+
+**Correcção da factory SD — condição resolvida**
+- A fonte integral `pc1/g0.java` resolve a discrepância anterior. A factory instancia `pc1.f0` quando `WifiCameraParam` é null ou não é dual-shot **e** `h31.c.G(deviceIdMD5)` é false.
+- Em todos os outros casos (WifiCameraParam dual-shot ou registo `TPMediaDevice` marcado dual-shot), instancia `pc1.j`.
+- A escolha depende, portanto, simultaneamente do parâmetro do pedido e do provider global de dispositivos. Não assumir o ramo apenas pelo modelo ou pelo valor default do booleano.
+- Esta leitura corrige qualquer resumo anterior que tenha invertido a condição da factory.
+
+**Conclusão técnica**
+- Ficou demonstrada a cadeia de conversão e carregamento no Media SDK, e ficou isolada uma dependência adicional que ainda bloqueia a integração autónoma: a implementação/instalação do provider `h31.a`.
+- O bootstrap `TPMediaKit.initSDK` sozinho não fecha o runtime SD: é necessário o provider `t31.a`, o provider de dispositivos `h31.a`, uma lista real de `TPMediaDevice`, contexto IoT autenticado e capacidades reais da MC210.
+- Não houve execução de classes MERCUSYS, pedido cloud, alteração da aplicação/APK ou teste no Pixel. O fallback Accessibility 0.11.11 mantém-se intacto. A exportação remota SD da MC210 continua confirmada pelo utilizador.
+
+**Próxima investigação concreta**
+1. Fazer pesquisa global nos 17 DEX por todos os implementadores de `h31.a`, todas as referências a `h31.b.a(...)` e leituras/escritas de `h31.b.f159604a`; extrair classes/callsites completos, incluindo inicializadores e lambdas.
+2. Seguir o callback/provider concreto até à fonte dos seus dados: `TPIoTClientManager`, `ALCameraDevice`, `MediaDevice` ou outra store. Determinar se o provider é instalado no arranque MERCUSYS ou apenas num fluxo específico.
+3. Identificar a origem exacta da MC210 no mapa de `TPIoTClientManager`, incluindo tipo SDK efectivo, `CameraComponent`, `WifiCameraParam` e contexto `TPCameraDeviceContext`; não inferir a partir do catálogo AccountV2.
+4. Só depois de fechar provider e dispositivo real, avaliar a sequência mínima de inicialização e uma PoC isolada/licenciável do motor SD. Não iniciar runtime/APK com providers ou capacidades fabricados.
+5. Manter este ficheiro como único documento-mestre e preservar o fallback Accessibility 0.11.11 sem alterações.
