@@ -2012,3 +2012,26 @@
 3. Ler o callback `MediaCallBack` e separar contratos obrigatórios dos serviços que não são necessários ao downloader SD.
 4. Inspeccionar `TPIoTClientManager` integral: refresh cloud `d4/e4/f4), `X3`, `g4), `w4), `F4), `w1), `S2), `M3), `l4); identificar a origem real de `ThingInfo/ThingDevice` e a construção do contexto da MC210.
 5. Não iniciar PoC runtime/APK até a sequência mínima estar demonstrada e as dependências/licenças avaliadas.
+
+
+### 13.45.66 — diagnóstico e correcção da execução falhada da auditoria de fontes integrais (24-12-2026)
+
+**Resultado das duas execuções**
+- Run `51481157556` — `MC210 Bootstrap IoT Media Init Audit`: `completed/success`; job `159093783833`; artefacto `17724584164`, SHA-256 `a840de91e6ad52c83ec795f880b9dedcf0b3b22e13b47f7187a42a0d4d4219e2`. Esta execução não falhou.
+- Run `51483555853` — `MC210 Media Task and Device Sync Audit`: `completed/failure`; job `159101766141`; sem artefacto.
+- Causa exacta, confirmada nos logs: o APKM e os splits foram validados, JADX terminou e o script encontrou/extraiu seis classes. O passo falhou porque o script exigia oito caminhos de pacote exactos para três classes que o JADX colocou noutros packages: `ThingCloudRepository.java`, `CommonCameraRepository.java` e `MediaDeviceAPI.java`. A condição `missing` terminou deliberadamente com exit code 1. Não foi falha de download do APKM, checksum ou execução do JADX.
+- Classes que o run falhado conseguiu extrair (não publicadas como artefacto por causa do gate): `l90/d.java` (56 121 bytes), MERCUSYS `AppContext.java` (11 539), `o0.java` (1 384), base `AppContext.java` (13 523), `TPIoTClientManager.java` (213 334) e `MeshNetworkManager.java` (100 545). Os hashes constam dos logs da run `51483555853`; não foram promovidos a evidência analisada porque o job falhou antes do upload.
+- Diagnóstico: defeito do nosso script de inventário/caminhos, não evidência de ausência das classes nem de falha do APKM.
+
+**Correcção aplicada**
+- Workflow corrigido: `.github/workflows/mc210-media-task-device-sync-audit.yml`.
+- Commit de correcção: `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
+- O inventário passa a localizar fontes pelo nome Java e a validar presença, evitando assumir package paths não confirmados. Para `AppContext.java`, filtra os dois packages relevantes (MERCUSYS e libbaseui).
+- A correcção não altera APK, aplicação ou runtime; apenas a auditoria estática.
+- A nova execução automática deste commit deve ser consultada antes de assumir sucesso. Ainda não há artefacto validado nesta adenda.
+
+**Retoma**
+1. Consultar a run desencadeada pelo commit `f83dc4f9050ea96c76057568f43bba8f769c80cd`, job, logs, artefactos e checksum.
+2. Confirmar que todas as classes foram extraídas; se alguma continuar ausente, procurar pelo nome da classe no inventário JADX, sem relaxar silenciosamente os gates.
+3. Inspeccionar a fonte integral de `l90.d`, `o0`, `AppContext` e `TPIoTClientManager`; resolver os packages reais de ThingCloudRepository, CommonCameraRepository e MediaDeviceAPI.
+4. Manter a distinção entre sucesso técnico da auditoria e prova runtime. Não iniciar PoC ou APK nesta fase.
