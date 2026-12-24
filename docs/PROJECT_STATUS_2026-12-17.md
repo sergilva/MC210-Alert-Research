@@ -3139,3 +3139,59 @@
 - Esta estrutura demonstra que a camada de request admite representar a ausência do parâmetro; **não demonstra** que a factory ou os motores aceitem null em todos os ramos, nem que a MC210 possa ser exportada sem os dados adicionais.
 - A classe `WifiCameraParam` contém apenas `deviceId`, `mac`, `deviceType` e `isDualShotCamera`; o construtor de três argumentos preenche os primeiros três e o booleano fica false por defeito.
 - Esta observação será cruzada com os corpos completos de `Lpc1/g0`, `Lpc1/f0` e `Lpc1/j` na Run 51668799519, ainda em execução na última consulta.
+
+
+
+## Adenda 13.46.00 — factory SD e aceitação de WifiCameraParam nulo (24-12-2026)
+
+### Run 51668799519 — expansão da auditoria do motor SD
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51668799519`, run number 4; job `159715755593`: `completed/success`.
+- Commit analisado: `80c1338c573d2afc5a4ec3a6ed68741f0bf9f588`.
+- Artefacto `17802041294`, `mc210-download-gate-context-audit`, 242 333 bytes.
+- SHA-256 GitHub e verificado localmente: `cca0e43b1eb80d01fb762df8a9743a88a36b56b5341dfeb03cdf1e66914a4ea0`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_gate_engine_run516687/`.
+- 17 DEX; 21 classes-alvo encontradas. As classes MediaDevice/TPMediaDevice foram reportadas como ausentes devido aos descritores/path hints desta recolha; já tinham sido extraídas e analisadas em auditorias anteriores (Runs 51577672504 e 51577759115), pelo que esta ausência não invalida a evidência prévia.
+- Fontes integrais relevantes incluídas: `Lpc1/g0` factory, `Lpc1/f0`, `Lpc1/j`, `Lpc1/i0`, `Lpc1/j0`, `WifiCameraParam`, `ALCameraDevice`, `h31/a,b,c`, ViewModels e gestor SD.
+- Nenhum código MERCUSYS executado; nenhuma chamada cloud; nenhuma alteração à APK; sem teste Pixel.
+
+### Factory `Lpc1/g0.h(VideoInfo, callback)` — decisão exacta
+O fluxo DEX é:
+1. Consulta `VideoInfo.m()` para obter `WifiCameraParam`.
+2. Se o parâmetro for null, salta directamente para a criação de `Lpc1/j`.
+3. Se não for null, consulta `isDualShotCamera()`.
+4. Se não for dual-shot, consulta `h31/c.G(VideoInfo.deviceIdMD5)`; se G=true, escolhe `Lpc1/j`.
+5. Nos restantes casos com parâmetro não nulo, escolhe `Lpc1/f0`.
+6. Regista o motor e chama `engine.b(callback)`, que inicia/agenda a tarefa no broker `Lnc1/b.g(VideoInfo, callback)`.
+
+Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selecciona o motor alternativo `Lpc1/j`; não causa rejeição nem NullPointerException na factory. Isto fecha a dúvida estrutural que tínhamos deixado em aberto.
+
+### Construtor do motor alternativo `Lpc1/j(VideoInfo)`
+- Não lê `WifiCameraParam) em nenhum ponto do construtor.
+- Usa `VideoInfo.deviceIdMD5` para consultar `h31/c.I(deviceIdMD5)` e configurar o demux TS.
+- Inicializa demux, callback, mapas de sessões e Handler.
+- A classe `Lpc1/j` não contém referências ao tipo `WifiCameraParam`; a operação prossegue com o `VideoInfo` e o callback.
+- O método `b(callback)` entrega `VideoInfo` e callback a `Lnc1/b.g`; não depende de um parâmetro Wi-Fi.
+- `h31/c.I(id)` consulta o `TPMediaDevice` do ID no provider `h31`; se for Tapo Hub, retorna true, caso contrário delega em `t31.a.isH265MultiSliceSupport(id)`. Se o ID estiver vazio ou não houver dispositivo, o helper tem fallback true para o modo de demux. Isto é uma decisão de formato/codec, não uma verificação de rede.
+
+### Construtor do motor primário `Lpc1/f0(VideoInfo)`
+- Também suporta estruturalmente `WifiCameraParam == null`: usa `VideoInfo.deviceIdMD5` para consultar `h31/c.X(id)) e construir `Lwc1/b`; quando o parâmetro existe, normaliza `WifiCameraParam.deviceId` com `l71/c.c` antes de consultar/construir.
+- No ramo null, cria `Lwc1/b(1,0,VideoInfo.deviceIdMD5)`; no ramo não-null usa o ID normalizado do parâmetro.
+- No entanto, a factory corrente não escolhe `f0` quando o parâmetro é null; escolhe `j`. A aceitação null em f0 é observação de robustez do construtor, não o caminho normal da factory.
+
+### Consequência para MC210
+- O facto de `PlayBackControlViewModel.v5` permanecer null no fluxo normal **não é, por si só, um bloqueio ao motor SD**: a factory tem um ramo explícito para null e selecciona `Lpc1/j`.
+- Não devemos criar nem injectar `WifiCameraParam` artificialmente para fazer a factory funcionar. Pelo contrário, preencher o campo sem conhecer o tipo correcto pode alterar a escolha do motor (para `f0`) e introduzir dados errados.
+- A exportação continua dependente de:
+  - `VideoInfo.deviceIdMD5` correcto e timestamps/canal/evento válidos;
+  - provider `h31.a` instalado e dispositivo `TPMediaDevice` materializado no mapa;
+  - sessão/capacidade de transporte disponível para a MC210;
+  - gate de elegibilidade `h.M(deviceId)` já analisado;
+  - callback e pipeline de demux/MP4.
+- A chamada `h31/c.I` usa o Media SDK para identificar o perfil H.265/Hub, mas não é gate de conectividade nem substitui o registo do dispositivo.
+- Não se provou ainda por teste runtime que a MC210 percorra o motor `j`, nem que o provider/TPMediaDevice estejam prontos no cenário headless. A análise é estática.
+
+### Próximo passo
+- Auditar a cadeia de `VideoInfo.deviceIdMD5` desde o `SnapshotBean`/evento de Playback até `wn.s.j()` e confirmar normalização, MAC, tipo e timestamps.
+- Em paralelo, fechar o registo IoT/Media headless: fonte real do `ALCameraDevice`, refresh que o converte em `MediaDevice`, `TPMediaDevice` e contexto TDP; verificar se a tarefa de arranque consegue fazê-lo sem Home/Preview.
+- Não construir `WifiCameraParam` artificial nem iniciar PoC até termos a origem de IDs e a prontidão do provider fundamentadas. Fallback Accessibility 0.11.11 permanece intacto.
