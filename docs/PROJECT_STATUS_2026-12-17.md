@@ -4170,3 +4170,35 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Próxima acção: localizar a run do commit `18a2de39599a0894399dc31505e7d249961889e1`; validar sintaxe/execução e inspeccionar os novos callsites. Se falhar, corrigir o workflow e repetir com novo commit.
 
 - Polling posterior da lista Actions confirmou duas execuções encadeadas: Run `51687101482` (run number 16), commit `dedefbd3e44d7cedf3adb05a0e7d155d4e389a41`, estava `in_progress`; Run `51687126166` (run number 17), commit `18a2de39599a0894399dc31505e7d249961889e1`, estava `queued`. Ambas pertencem ao workflow expandido; a Run 17 inclui ainda explicitamente os executores/registry de startup. Aguardar e inspeccionar a Run 17 como cobertura final, sem descartar a Run 16 até confirmar o seu resultado.
+
+
+## Adenda 13.46.22 — Runs 51687101482/51687126166: lifecycle, arranque e refresh headless (24-12-2026)
+
+### Integridade e execução
+- Run `51687101482`, job `159776219092`: completed/success; commit `dedefbd3e44d7cedf3adb05a0e7d155d4e389a41`; artefacto `17809033162`; SHA-256 local verificado `187b2159e374b3466a9e3d316a6ff68ec16f3a9a7651100eb7a283583a255fb0`.
+- Run `51687126166`, job `159776297687`: completed/success; commit `18a2de39599a0894399dc31505e7d249961889e1`; artefacto `17810025184`; SHA-256 local verificado `055e3f911742575e817c7477de26f6d874b243269958d68c0b08208f4ba13ef3`.
+- Ambos analisaram 17 DEX; 167 classes seleccionadas, 997 callsites e 26 acessos ao mapa `ThingCloudRepository.C`; a versão ampliada não alterou a contagem, mas permitiu extrair métodos de contexto/startup que faltavam na selecção anterior. Auditoria estática, sem execução no Pixel.
+
+### 1. Descoberta concreta: lifecycle do TapoAppContext carrega dispositivos já conhecidos no Media SDK
+- `Ll90/d.l(Application, TCAccountContext)` (TapoAppContext) constrói e regista cinco tarefas no contentor `gc/f` (`l90/d$e`, `$c`, `$g`, `$f`, `$d`), e depois chama `gc/f.m()` e `gc/f.b()` para executar o ciclo de inicialização.
+- O callsite de `TPIoTClientManager.l4()` foi localizado em `l90/d$e$b.reloadDeviceFromMemoryToSDK()`. O corpo de `l4()` percorre exclusivamente os valores do mapa interno `o`, filtra `ALCameraDevice` não-dual-lens-sub, converte cada câmara em `MediaDevice` via `w1()` e chama `MediaDeviceAPI.loadDeviceIntoSDK(list)`.
+- Portanto, existe um passo de lifecycle que restaura/carrega no Media SDK câmaras já presentes no mapa; `l4()` não consulta a cloud, não cria dispositivos e não popula o mapa. Não é o refresh cloud headless que procuramos.
+- `AppContext$CloudEnvironmentInitTask.run()` configura o ambiente cloud com o `TCAccountContext`, inicializa o provider global `fx0/a.o(...)` e resolve o singleton `TPIoTClientManager`. Isto constrói o contexto e o gestor; não invoca `e4()` nem `x2()` no corpo extraído.
+
+### 2. Gatilhos de refresh cloud encontrados
+- O inventário completo de callsites para `TPIoTClientManager.x2(account, connectivityStatus)` encontrou dois chamadores directos: `TPHomeLoadingManager$c.a(Boolean)` e `TPIoTClientManager$j0.a(LoginAndTDPBean)`.
+- `x2()` limpa/reinicializa estado temporário, prepara estruturas e encadeia `Z1(account)` com preparação BLE; no grafo já conhecido, `Z1()` chama `M1()`, que dispara `N1()`/fetch cloud. Estes dois callsites são os candidatos mais fortes para refresh automático não limitado aos ViewModels de ecrã, mas é necessário inspeccionar os chamadores de `TPHomeLoadingManager`, a origem do `LoginAndTDPBean` e as condições de execução.
+- `TPIoTClientManager.X3()` continua chamado directamente por `CameraPreviewViewModel.f3()`; `c4()` é chamado por `IRRemoteSettingsViewModel.P4()`. O refresh completo `e4()` mantém os sete chamadores externos de funcionalidades/ecrãs anteriormente listados, mais os caminhos internos X3/c4.
+- `TPIoTClientManager.l4()` tem também chamadores de recuperação de playback e erros de reprodução, além do lifecycle acima; o seu significado permanece SDK reload de dispositivos já materializados, não sync cloud.
+
+### 3. Serviço AppStartUpTaskExecutor — não confundir com o ciclo TapoAppContext
+- `AppStartUpTaskExecutor.j(Context)` agenda o serviço `AppJobIntentService`; `h(Intent)` pede ao `AppStartUpTaskRegistry.b(Context)` uma lista e executa cada tarefa num `ExecutorService`.
+- A classe `AppStartUpTaskRegistry.b(Context)` devolve uma classe anónima `AppStartUpTaskRegistry$1`. O selector anterior não incluía a classe anónima nem os callers de `j(Context)`; por isso não é possível concluir ainda quais tarefas são registadas nem se o serviço é agendado no arranque da app.
+- O scan alargado seguinte passa a incluir todas as classes `AppStartUpTaskExecutor/*`, `AppStartUpTaskRegistry/*`, `l90/d$*`, `TPHomeLoadingManager*` e os callsites de `AppStartUpTaskExecutor.j`/Registry.b.
+
+### 4. Próxima auditoria
+- Workflow actualizado em `.github/workflows/mc210-playback-request-transport-audit.yml` para incluir as classes internas de TapoAppContext, implementação de startup tasks, TPHomeLoadingManager e callsites do executor/registry.
+- Commit da expansão: `3f97fa786edd3e0411637016acfdc7babd7d3b74`; workflow content SHA `ea55ddcdaf8802cc81005573010906a7f003bf05`.
+- Consulta imediata de runs ainda devolveu lista vazia; aguardar confirmação de nova run pelo commit antes de assumir que o workflow foi executado.
+- Próxima questão técnica: saber se `TPHomeLoadingManager$c` é invocado por um serviço/observer de processo e se o caminho `LoginAndTDPBean` é executado em background após login/token persistido. Determinar também se `AppStartUpTaskExecutor.j` é realmente agendado e quais tarefas executa.
+- Não iniciar PoC Android, não carregar Application oficial por classloader, não usar `CONTEXT_IGNORE_SECURITY`, e não alterar fallback Accessibility 0.11.11.
