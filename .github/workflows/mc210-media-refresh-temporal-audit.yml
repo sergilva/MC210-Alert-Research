@@ -88,7 +88,7 @@ jobs:
               records.append({"path":rel,"hits":hits}); selected.add(f)
           for f in files:
             rel=str(f.relative_to(root)).replace("\\\\","/")
-            if rel.startswith("gc/"):
+            if "/gc/" in rel:
               selected.add(f)
             if any(str(f).replace("\\\\","/").endswith("/"+x) for x in exact):
               selected.add(f)
