@@ -106,7 +106,11 @@ def main():
                     raw=z.read(name); dex_count+=1
                     try: rows.append(parse_dex(raw,f"{apk.name}!{name}"))
                     except Exception as e: parse_errors.append({"dex":f"{apk.name}!{name}","error":repr(e)})
-    if not rows: raise SystemExit("No DEX parsed")
+    print(f"DEX_FILES_DISCOVERED={dex_count} PARSED={len(rows)} PARSE_ERRORS={len(parse_errors)}")
+    for err in parse_errors[:20]:
+        print("DEX_PARSE_ERROR", err["dex"], err["error"])
+    if not rows:
+        raise SystemExit("No DEX parsed; see per-file errors above")
     targets={}
     for d in rows:
         for m in d["method_ids"]:
