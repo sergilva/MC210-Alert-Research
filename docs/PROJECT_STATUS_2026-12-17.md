@@ -3070,3 +3070,43 @@
 - Próxima auditoria acrescenta scan de todos os métodos de todos os 17 DEX para qualquer leitura/escrita do field exacto `PlayBackControlViewModel.v5:WifiCameraParam`, guardando método/caller e corpo completo. O objectivo é provar se há setter/callsite externo ou se o campo permanece null neste percurso.
 - Commit da expansão global: `4341fe8f140c79305274b3d2313c6b4b68ee9387`; content SHA do workflow `6cf5a4fd8c1479e92556349dbe4acaf1c2596509`. Run automática a consultar.
 - Nenhuma app/APK foi alterada ou executada; fallback Accessibility 0.11.11 intacto.
+
+
+
+## Adenda 13.45.98 — análise global dos acessos a PlayBackControlViewModel.v5 (24-12-2026)
+
+### Run 51668078713 — Download Gate Context / Global Field Access Audit
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51668078713`, job `159713366685`: `completed/success`; todos os passos, incluindo análise DEX e upload, concluídos.
+- Commit analisado: `4341fe8f140c79305274b3d2313c6b4b68ee9387`.
+- Artefacto `17801572327`, `mc210-download-gate-context-audit`, 229 729 bytes.
+- SHA-256 GitHub e verificado localmente: `238e1ef48334c2ad7586379af2b8cc48f01bccb48a9630ed7dad3e0cd30a6433`.
+- ZIP descarregado para `/mnt/data/mc210-download-gate-context-audit.zip`, extraído em `/mnt/data/mc210_gate_context_run516680/`.
+- 17 DEX; 21/21 classes-alvo encontradas; 13 callsites de `h.M`; 43 métodos com acessos ao field exacto `PlayBackControlViewModel.v5:WifiCameraParam`.
+- Auditoria estática; não executou código MERCUSYS, não fez pedidos cloud, não alterou APK nem testou o Pixel.
+
+### Resultado global dos acessos a `PlayBackControlViewModel.v5`
+- O construtor de `PlayBackControlViewModel(Application,TPCameraDeviceContext)` inicializa `v5` explicitamente a `null`.
+- A pesquisa global dos 17 DEX encontrou duas escritas externas não nulas para o field exacto:
+  1. `FamiliarFaceInfoActivity$c.a(long)`;
+  2. `StrangerFaceInfoActivity$d.a(long)`.
+- Em ambos os métodos, a aplicação:
+  - cria um novo `WifiCameraParam`;
+  - define `deviceType` com `EnumDeviceType.TAPO_CAMERA.getDeviceType()`;
+  - obtém MAC e device ID do respectivo objecto de face (`ri.f`);
+  - atribui o objecto ao `PlayBackControlViewModel.v5`;
+  - prossegue para o tratamento do evento/clip facial.
+- O inventário inclui 43 métodos com leituras/escritas do field. Nos corpos recolhidos, as restantes ocorrências são leituras/uso do valor; não foi encontrado outro setter, outro `iput-object` não nulo, nem uma atribuição genérica a partir do construtor ou do `TPCameraDeviceContext`.
+- A única outra escrita identificada é a inicialização a null no construtor. Portanto, a evidência DEX directa aponta para preenchimento externo de `v5` apenas nos dois fluxos de informação de faces acima, não no fluxo comum de Reprodução SD.
+- Isto corrige a formulação anterior: não é correcto dizer que `v5` não tem qualquer escrita fora da classe; tem duas, mas ambas pertencem a caminhos específicos de reconhecimento facial. Também não é correcto presumir que o fluxo normal de playback recebe automaticamente `WifiCameraParam` através do contexto de câmara.
+
+### Consequência para o fluxo de exportação SD
+- `PlayBackClipViewModel.x2(SnapshotBean)` copia `PlayBackControlViewModel.v5` para `Liy0/a.Y(WifiCameraParam)`. No fluxo normal, se não houver uma atribuição externa prévia, o parâmetro transmitido será null.
+- O facto de o motor SD aceitar estruturalmente um `WifiCameraParam` opcional não prova que null seja válido para MC210 nem que a factory escolha o ramo correcto. A decisão da factory depende também do registo `h31`/Media SDK e do estado do dispositivo.
+- O caminho alternativo `PlaybackClipPlayViewModel.z2(SnapshotBean)` constrói o seu próprio `WifiCameraParam` quando `SnapshotBean.q()` existe; usa deviceId, MAC e `TAPO_CAMERA`, e define o booleano dual-shot. É um caminho distinto e não justifica reutilizar o enum Tapo para MC210.
+- Não se deve copiar os valores de `FamiliarFaceInfoActivity`/ `StrangerFaceInfoActivity` para a MC210: além de serem específicos de um fluxo facial, o tipo literal `TAPO_CAMERA` não está validado para o modelo MERCUSYS.
+
+### Próximo passo técnico
+- Investigar o contrato real de `WifiCameraParam` na factory `Lpc1/g0` e nos motores `Lpc1/f0`/`Lpc1/j`: que campos são obrigatórios para MC210, em que condições o parâmetro pode ser null, como se obtém o tipo SDK correcto e como o `deviceId` é normalizado.
+- Em paralelo, identificar se existe no runtime MERCUSYS uma fonte equivalente aos campos MAC/deviceId/deviceType/dual-shot que permita construir o objecto sem inventar valores: `ALCameraDevice`, `MediaDevice`, `TPMediaDevice` e o registo `h31`.
+- Não criar setter artificial, não sintetizar `WifiCameraParam` nem iniciar PoC Android antes de fechar estes contratos. Fallback Accessibility 0.11.11 permanece intacto.
