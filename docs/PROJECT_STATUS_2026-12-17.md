@@ -2708,3 +2708,13 @@
 **Repetição lançada**
 - Run corrigida: `51653334966`, run number 2, job `159664509334`, commit `9ccb5935cbc62b9d264a898acfe1d57d1d7748f6`.
 - Estado na última consulta: `in_progress`; o checkout estava em execução. Os passos de extracção e parsing ainda não tinham começado; sem artefacto.
+
+
+### 13.45.87 — análise do artefacto DEX e correcção do descodificador Dalvik (24-12-2026)
+
+- Primeira execução DEX `51653207398` / job `159664101929`: falhou no gate de contagem APK (esperava 17, encontrou 33). Não produziu resultado.
+- Repetição `51653334966` / job `159664509334`: `completed/success`; commit `9ccb5935cbc62b9d264a898acfe1d57d1d7748f6`; 33 entradas APK, 17 DEX, 17 analisados, zero erros de parsing. Artefacto `17795173048`, `mc210-dex-method-invoke-audit`, ZIP SHA-256 `57df8fc0a76c9e4df5d915e3dfdc8c11435cd127938cf8bb6c3b8b328a86f73a`, verificado localmente.
+- O relatório inicial revelou os callsites exactos esperados (HomeMainViewModel.s5 → TPHomeLoadingManager.D; HomeMainViewModel$n.e → TPIoTClientManager.e4/d4; CameraPreviewViewModel.f3 → X3; l90.d$f.run → W2; l90.d$e.run → TPMediaKit.initSDK; ru.h.l → AppStartUpTaskExecutor.j). Contudo, a revisão do parser identificou cobertura incompleta das larguras Dalvik: faltavam, entre outras, instruções `move-wide/16`, `move-wide/from16` e certas variantes de 2/3 code units. A sequência podia ficar desalinhada e os resultados não são considerados finais, apesar do job verde.
+- Correcção aplicada no script `scripts/mc210_dex_method_invoke_audit.py`, commit `2d30c4ea1a254f578302d7c2fecddeec94bf518d`: tabela de larguras revista para opcodes Dalvik/DEX standard, mantendo tratamento de payloads packed-switch/sparse-switch/array-data e acrescentando validação de limites para cada instrução. Qualquer code_item truncado ou largura inválida passa a falhar explicitamente em vez de gerar callsites silenciosamente incompletos.
+- Nova execução automática lançada pelo push do script; localizar pelo `head_sha` `2d30c4ea1a254f578302d7c2fecddeec94bf518d`. Só aceitar resultados após job verde, artefacto íntegro e análise das chamadas.
+- O artefacto `17795173048` é diagnóstico preliminar e não deve ser usado para conclusões negativas ou contagens finais.
