@@ -43,6 +43,12 @@ jobs:
           import json
           targets={
             "Lqz0/gh;":"camera request builder",
+            "Lcom/tplink/libiotcloud/repository/g3;":"edge transfer callable",
+            "Lcom/tplink/libiotcloud/repository/a5;":"Thing list pagination callback",
+            "Lcom/tplink/libiotcloud/repository/b5;":"Thing list error mapper",
+            "Lcom/tplink/libiotcloud/repository/c5;":"Thing list terminal callback",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"IoT device manager sync entrypoints",
+            "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
@@ -99,6 +105,9 @@ jobs:
             "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->Y0(",
             "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->R0(",
             "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->a2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->N1(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w4(",
+            "Lvq1/a$a;->f(",
             "Lqz0/xg;->Y9(",
             "Lqz0/xg;->td(",
             "Lhz0/wh;->Ja(",
@@ -160,7 +169,9 @@ jobs:
                 (owner=="Lqz0/a;" and name in ("<init>","td","fd","fe")) or
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
-                (owner=="Lcom/tplink/libiotcloud/repository/g3;") or
+                (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4")) or
+                (owner=="Lvq1/a$a;" and name in ("f","k","j")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
