@@ -4328,3 +4328,34 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Inclui `ApplicationStateReceiverDelegate`, callsites de `vq1/a$a.d()`, `TPHomeLoadingManager.D()`, `TPIoTClientManager.v4/x2/Z1` e callbacks `Lru/a`/`Lru/h`.
 - Run `51689869535`, run number 23, job `159785393323`: queued na última consulta. Ainda sem resultado/artefacto; aguardar e inspeccionar antes de concluir.
 - Documento-mestre actualizado após a análise da Run 22; a próxima adenda deve registar o resultado da Run 23 e manter separada a evidência estática de qualquer validação runtime.
+
+
+### 13.46.23 — Run 23: lifecycle receiver, callbacks foreground/background (24-12-2026)
+
+**Execução e integridade**
+- Workflow commit `2dc7d59b6e58f966fc6a9add3f4caef838e74623`; Run `51689869535`, run number 23; job `159785393323`: success.
+- Artefacto `17810267474`, ZIP `mc210-run23-audit.zip`, SHA-256 `4a145114b83e58ff87e53743b491085f947ccb76127521a53689401362bbf33c`; checksum local coincide.
+- 17 DEX, 195 classes seleccionadas, 2 529 callsites, 2 812 419 bytes no dump de métodos. Análise estática.
+
+**Resultados**
+- `AppContext.l()` regista `ApplicationStateReceiverDelegate` com `ApplicationStateReceiver.n(...)`; `onTerminate()` remove o registo.
+- `ApplicationStateReceiverDelegate` implementa callbacks da arquitectura de ciclo de vida; `onApplicationBackground()` apenas encaminha o callback para `mAutoConnectObserver` e `mMeshNetworkConnectionObserver`.
+- `onApplicationForeground(Activity)` consulta `TCProtocolRepository.x()`, agenda no scheduler Rx e encaminha para os mesmos observadores. Não chama `TPHomeLoadingManager.D()`, `TPIoTClientManager.v4()`, `x2()`, `Z1()` ou `ThingCloudRepository` de forma directa.
+- `onActivityCreated()` obtém `MeshNetworkManager.P1()`; se a Activity for `MainActivity`, e a aplicação estiver foreground, regista o observador de auto-connect; encaminha também callbacks de Activity aos observadores. Não inicia por si só refresh IoT.
+- `ApplicationStateReceiverDelegate$1/$2` e o núcleo `ApplicationStateReceiver` ainda não foram extraídos nesta Run; por isso a semântica exacta dos broadcasts/receivers subjacentes não fica fechada.
+- `TPHomeLoadingManager.D()` mantém apenas os dois callsites já conhecidos: `HomeMainViewModel.s5()` e `vq1/a$a.d()`. Os chamadores de `vq1/a$a.d()` continuam nos fluxos AuthEntry/Login/Startup/Welcome; não há prova de um gatilho FCM/headless.
+- Os callbacks foreground/background conhecidos são de ciclo de vida/auto-connect/mesh, não demonstram uma sincronização cloud de câmaras em background.
+
+**Conclusão limitada**
+- Não foi identificado um caminho de lifecycle que dispare o refresh de câmaras sem Activity.
+- Isto não prova impossibilidade absoluta: receiver base, manifest, reflection, JNI ou chamadas indirectas ainda não foram completamente auditados.
+- A próxima etapa adiciona classes internas de `ApplicationStateReceiverDelegate`, `ApplicationStateReceiver`, `AppContext`, observadores `t/y0` e extracção de componentes/intent-filters do AndroidManifest.
+
+**Artefacto local**
+- Descompactado em `/mnt/data/mc210_run23/`; conteúdo auditável: `audit-summary.json`, `playback-transport-callsites.json`, `playback-transport-methods.txt`, `thingcloudrepository-C-field-accesses.json`.
+
+### 13.46.24 — Auditoria de Manifest e classes internas: execução pendente
+- Workflow expandido no commit `45f867f64270d7ca9cf2061db331ea870596b2bb`, com classes do lifecycle receiver e observadores.
+- Parser do AndroidManifest corrigido no commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c` para extrair componentes, atributo `exported`, permissões e intent-filters.
+- Run `51690268954`, run number 24, job `159786737335`, iniciou com o commit `45f867f64270d7ca9cf2061db331ea870596b2bb`; ainda em execução na última consulta. Esta execução antecede a correcção do parser, pelo que o seu resultado de Manifest não deve ser aceite até se confirmar a versão de workflow executada.
+- Aguardar Run correspondente ao commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c` e validar sucesso/artefacto antes de aceitar o relatório do Manifest.
