@@ -1917,3 +1917,47 @@
 3. Fechar origem e estrutura de `TCAccountBean`/contexto, comparando apenas estruturalmente com o fluxo AccountV2 já validado.
 4. Prosseguir depois para sincronização cloud Thing → `ThingDevice/ALCameraDevice/TPCameraDeviceContext` → `WifiCameraParam` → factory SD.
 5. Não iniciar PoC runtime/APK enquanto a sequência mínima não estiver fundamentada.
+
+
+### 13.45.64 — auditoria do bootstrap provider/cloud concluída (24-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-provider-runtime-bootstrap-audit.yml`.
+- Run `51474151074`, job `159070490442`: completed/success; checkout, validação/extracção APKM, análise DEX e upload concluídos.
+- Commit analisado: `82b917ff62164b756af80cb3632048788ae62d13`.
+- APKM oficial 2.4.931, 17 DEX; checksum de entrada validado contra `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`.
+- Artefacto `mc210-provider-runtime-bootstrap-audit`, ID `17721837961`, tamanho 250 135 bytes; SHA-256 ZIP `5297db61123b0f450b3640bfef084a6206cc20c2dcd2312e8ae3fd8b46003535`. Checksum local coincide com o digest GitHub.
+- ZIP contém JSON (5 324 700 bytes) e TXT (313 328 bytes); 17 DEX, 8 classes-alvo, 71 métodos e 1 118 callsites no inventário. Relatório extraído e inspeccionado localmente.
+- Auditoria estática DEX, sem execução MERCUSYS, sem pedidos cloud e sem teste Pixel.
+
+**Resultados concretos**
+- `AppContext.onCreate()` chama `AppContext.l()`; esta sequência já estava confirmada.
+- `AppContext.l()` chama `vq1/a$a.l(Application)` antes do provider. O corpo de `vq1/a$a.l` faz apenas a validação de argumento e `com.tplink.libcloud.utils.SP.P2(Context)`: inicializa o armazenamento/preferências da camada libcloud. Não cria por si só o contexto de câmara nem carrega dispositivos.
+- `k0.u(Context)` prepara `lt.a` com parâmetros de aplicação/terminal, chama `vq1/a$a.k(lt.a)` e depois `b81/a.l(k0)`.
+- `vq1/a$a.k(lt.a)` delega em `Lyw0/a.Z(lt.a)`: aplica a configuração de ambiente cloud global. É uma etapa de configuração, não evidência de pedido de login ou sincronização de dispositivos.
+- `k0.c()` cria um novo `TCAccountBean` através do construtor de dois argumentos; não devolve simplesmente a sessão AccountV2 já validada. A auditoria não deve expor nem registar os valores dos argumentos, que podem conter dados de conta.
+- `b81/a.l(provider)` guarda o provider, lê a conta persistida via `SP.L()`, cria contexto(s) `lt.b` e, no ramo sem conta persistida, usa `provider.b()` (parâmetros `lt.a`) e `provider.c()` (bean inicial). O corpo confirma dispatch pela interface `b81/a$a`.
+- `b81/a.i()` obtém o contexto corrente via método interno `c()`; este é o acesso que o resto da aplicação usa para resolver o `lt.b`.
+- Após `AppContext.l()`, `AppContext.onCreate()` chama `b81/a.i()` e `vq1/a.g(Application,lt.b,Class)`; `vq1/a.g` delega em `vq1/a$a.j(Application,lt.b,Class)`. A implementação de `j` não foi incluída no conjunto de métodos-alvo desta auditoria, pelo que o seu corpo permanece por inspeccionar.
+- `AppContext.o(Context,lt.a)` constrói configuração `hr1/b` com parâmetros de ambiente e dados de conta (accountId/countryCode) obtidos do contexto `lt.b), e entrega-a a `hr1/d.o(Context,hr1/b)`. O papel completo deste serviço não foi ainda classificado.
+- `AppContext.i()` resolve `MeshNetworkManager` a partir do contentor `qt/f.a(lt.b,Class)` usando `b81/a.i()`, e chama `MeshNetworkManager.F1(String)`. O corpo de `F1` e o significado do argumento ainda não foram auditados; não afirmar que esta chamada sincroniza a MC210.
+- O método `vq1/a$a.l(Application)` é portanto inicialização de preferências; `vq1/a$a.k(lt.a)` é configuração global de ambiente; o registo provider/contexto é outra etapa; e `vq1/a$a.j(...)` é o próximo ponto de investigação, pois pode ligar o contexto ao runtime IoT/media.
+
+**Implicação para a arquitectura**
+- A sequência de bootstrap cloud é mais concreta: preferences → provider/configuração de ambiente → registo do provider e construção de `TCAccountContext` → obtenção de contexto por `b81/a.i()` → contentor DI/serviços.
+- Isto não demonstra que o runtime SD esteja inicializado. Não confundir a inicialização de preferências/cloud com carregamento de `TPIoTClientManager`, sincronização Thing, criação de `ALCameraDevice`, obtenção de `TPCameraDeviceContext` ou preenchimento de `WifiCameraParam`.
+- A classe `k0.c()` devolve um bean inicial construído a partir de dois argumentos internos; não substituir estes dados por campos inventados nem copiar os argumentos para logs. A compatibilidade com o nosso fluxo AccountV2 continua por provar.
+- Não houve alteração da app, APK nova, execução do motor SD ou teste Pixel. Fallback Accessibility 0.11.11 preservado. Exportação remota SD da MC210 continua confirmada pelo utilizador.
+
+**Auditoria seguinte lançada**
+- Workflow `.github/workflows/mc210-bootstrap-iot-media-init-audit.yml`, commit `f3ce3c67593d8e0b244ad467fcedc8908d483cae`.
+- Run `51481157556`, estado inicial `queued`, commit confirmado.
+- A auditoria JADX procura os corpos de `vq1/a$a.j`, bootstrap `l90/d`, `TPMediaKit.initSDK`, `CloudEnvironmentInitTask`, `fx0/a`, e os caminhos `TPIoTClientManager` (w4, X3, F4, l4, d4/e4/f4) e Thing cloud. Vai permitir separar inicialização de media runtime, contentor cloud e sincronização de dispositivos.
+- Artefacto esperado: `mc210-bootstrap-iot-media-init-audit`; ainda não existe no momento desta adenda.
+
+**Retoma**
+1. Consultar run `51481157556`, validar job/logs/artefacto e checksum.
+2. Inspeccionar implementação `vq1/a$a.j` e o caminho `l90/d) / Media SDK, sem tentar executar código oficial fora do processo MERCUSYS.
+3. Seguir `CloudEnvironmentInitTask` → `fx0/a) → `TPIoTClientManager`, distinguindo DI de sincronização cloud.
+4. Inspeccionar `MeshNetworkManager.F1` e o serviço `hr1/d.o` para determinar se pertencem ao runtime SD ou a funções gerais.
+5. Depois fechar o caminho de dispositivos Thing até ao contexto/capacidades da MC210. Não iniciar PoC runtime/APK enquanto a sequência não estiver demonstrada.
