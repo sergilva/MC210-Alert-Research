@@ -3441,3 +3441,41 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A alteração do workflow gerou a Run `51671321078`, job `159724136825`, commit `8ad683d755eb27949f2188715c960f2d10ae4bce`.
 - Último poll: job `in_progress`; verificação APKM e extracção DEX concluídas; fase de análise DEX em execução; artefacto ainda não publicado.
 - Aguardar conclusão e validar checksum antes de usar os novos callsites. Não inferir resultado a partir do estado parcial.
+
+
+
+## Adenda 13.46.04 — origem do contexto e contrato do repositório Playback (24-12-2026)
+
+### Run 51671321078 — corrigir package e indexar chamadas Playback
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51671321078`, job `159724136825`: `completed/success`.
+- Commit analisado `8ad683d755eb27949f2188715c960f2d10ae4bce`.
+- Artefacto `17801799924`, 380 431 bytes; SHA-256 `4f85f08d1434cb8078ef2918d683f9eb80639fb698eee0824e00a76b15998432`, verificado localmente.
+- ZIP extraído em `/mnt/data/mc210_run516713/`; fontes-alvo em `/mnt/data/PlaybackMainViewModel.txt`, `PlayBackControlViewModel.txt`, `PlayBackRepository.txt`, `PlayBackBaseRepository.txt`, `TPCameraDeviceContext.txt`, `q.txt`.
+- 17 DEX; 291 ocorrências SnapshotPlaybackItem; 172 callsites da classe PlayBackRepository; 2 construtores directos localizados para PlayBackRepository; 20 métodos que acedem ao field PlaybackControlViewModel.B. Contagens lexicais/callsites, não contagem de operações em runtime.
+
+### Descobertas verificadas
+1. `PlaybackMainViewModel(Application,TPCameraDeviceContext)` lê do contexto:
+   - `TPBaseDeviceContext.getDeviceIdMD5()` → field `e` (e também `g`);
+   - `getCameraDevice()` → `ALCameraDevice` field `d`;
+   - resolve `CommonCameraRepository` e `CameraSettingRepository` por `IoTNetwork.repository.base.e.f(deviceIdMD5,Class)`.
+   Portanto o ID não é criado pelo ViewModel: vem do contexto real IoT já materializado.
+2. `PlayBackControlViewModel(Application,TPCameraDeviceContext)` resolve `PlayBackRepository` através do mesmo contentor de repositórios por device ID. O ViewModel contém LiveData/estado UI, mas o repositório é uma dependência por dispositivo.
+3. `PlayBackRepository(TPCameraDeviceContext)` chama o construtor de `PlayBackBaseRepository`, obtém `TCAccountBean` de `TPCameraDeviceContext.getAccountContext().f()`, lê cloud username e deviceIdMD5, concatena internamente e calcula chave MD5 para cache/estado do repositório. O contexto válido de conta é portanto uma dependência real, não basta fornecer só um String deviceId.
+4. `PlayBackBaseRepository` estende `CameraRepository` e recebe `TPCameraDeviceContext`; o seu estado mantém listas de `SnapshotPlaybackItem`, `DailyPlaybackItem`, selecção, calendário, LiveData e estado de pedido. É uma classe de domínio com dependência AndroidX/Reactive, não um método estático simples.
+5. O modelo `Liz0/q` encapsula `DetectionList`, flag booleana, inteiro e timestamp; é wrapper de resultado, não a origem dos clips.
+6. O fluxo de clips não depende de `WifiCameraParam` para o caminho base. O parâmetro aparece em caminhos especiais/hub e em filtros adicionais; o factory SD continua a aceitar null e escolhe motor alternativo j, conforme auditoria 51668799519.
+7. O ViewModel de Playback chama vários métodos públicos/internos de `PlayBackBaseRepository`, incluindo consultas por intervalos de tempo, filtros e eventos. Métodos como `d2(CameraComponent,ty0/a,start,end)`, `i6(CameraComponent,ty0/a)`, `j6(...)`, `Z5(...)` e `m7(...)` são wrappers reativos de operações do repositório. `C2(List,boolean,Calendar,long)` transforma SnapshotPlaybackItem em objectos/segmentos apresentados na UI; não é a chamada de rede.
+8. O construtor de `PlayBackRepository` é invocado directamente por `PlaybackChannelRepository` e `PlaybackHubRepository`, ambos com `TPCameraDeviceContext`. Não existe evidência nesta run de construção headless independente nem de chamada de API fora do runtime IoT.
+9. O gate de elegibilidade continua a ser TDP/registo/cifragem V4/capacidade da CameraComponent, não uma comparação explícita de SSID. A confirmação empírica do utilizador de exportação remota mantém-se válida.
+
+### Conclusão / lacuna exacta
+- A obtenção de clips passa pelo `PlayBackBaseRepository` ligado a `TPCameraDeviceContext` e à API de câmara via `CameraBaseRepository.R()`/cliente `hz0/wh`.
+- Ainda não foi isolado o endpoint/método exacto que devolve `DetectionList`/SnapshotPlaybackItem, nem a sequência de inicialização do `PlayBackBaseRepository` para o primeiro pedido (obtenção de VOD userId, timezone, capability/component, data range e paginação).
+- O caminho provável de investigação é seguir as lambdas `cz0/t1`, `cz0/p1`, `cz0/a0` e o método API `hz0/wh` invocado por `PlayBackBaseRepository.W5/X5/e6/h6`. Não declarar endpoint nem método de rede até inspeccionar esses callsites e assinaturas.
+
+### Próxima auditoria
+- Extrair as classes internas/lambdas acima e a interface/API `hz0/wh`, mais `CameraRepository`, `PlaybackChannelRepository`, `PlaybackHubRepository`.
+- Mapear exact-callsite do pedido `getVodUserId` e `searchSnapshotInternal`, request DTOs, parâmetros de intervalo e resposta.
+- Identificar qual método público do repositório é chamado pela UI para obter snapshots e se pode ser chamado headless depois de materializar o TPCameraDeviceContext.
+- Nenhuma alteração da APK/runtime; fallback Accessibility 0.11.11 intacto.
