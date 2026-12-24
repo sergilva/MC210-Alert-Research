@@ -3832,3 +3832,42 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit `9eb1bd92befcc7f84a5c42c6b3e577ca0375adfb`; blob SHA workflow `81162ab7cfbe59ef750decea89a2f8c77287c0a2`.
 - Run automática `51678289507`, estado `queued` na última consulta.
 - Job ainda sem resultado; próxima acção é obter artefacto, validar SHA e determinar Callable/headers/fallback e os writers de ThingCloudRepository.C.
+
+
+## Adenda 13.46.14 — Run 51678289507: aprofundamento IoT JWT / Edge / ThingInfo (24-12-2026)
+
+### Execução e integridade
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51678289507`, job `159747180655`: `completed/success`; todos os passos concluídos.
+- Commit auditado: `9eb1bd92befcc7f84a5c42c6b3e577ca0375adfb`.
+- Artefacto `17806640247`, ZIP `mc210-playback-request-transport-audit-51678289507.zip`, 115 917 bytes.
+- SHA-256 ZIP, verificado localmente e coincidente com digest GitHub: `294e919d46e0df6cc125f307556400cab685f9d1809cef36e103ccef43fe961e`.
+- 17 DEX; 40 classes seleccionadas; 913 callsites; dump 14 046 linhas.
+- Auditoria estática; sem execução de código MERCUSYS, pedidos de rede, alterações APK ou teste Pixel.
+
+### 1. IoTJwtManager — cadeia de autenticação IoT
+- O construtor recebe `h90/a` (contexto HTTP da conta) e resolve `AuthApi` pelo Retrofit desse contexto.
+- `S()` constrói `AppServiceUrlParams` com os IDs de serviço IoT (app server, gateway e security) e chama `WebServiceV2Api.getAppServiceUrl(userId, params)`.
+- O resultado é convertido em `ServerInfoResult`; `N()` actualiza no contexto HTTP o appServerUrl e guarda cloudGatewayUrl e securityServerUrl no gestor.
+- `E()` chama `AuthApi.appAuth(securityServerUrl, AuthParams)`; AuthParams é construído com três valores obtidos do contexto HTTP `h90/a`. O callback guarda `AuthResult`, calcula a expiração em milissegundos a partir de `expires` e devolve o JWT.
+- `G()` devolve o JWT em cache; `H()` verifica se o contexto/resultado está expirado; `D()/R()/T()` compõem a cadeia reactiva de resolução/refresh. Há semáforos separados para serializar operações.
+- Isto confirma que o JWT IoT não é o token AccountV2 isolado: requer contexto HTTP da conta, IDs de serviço, resolução de URLs e chamada appAuth. Não reproduzir nem registar os valores sensíveis de AuthParams/JWT.
+
+### 2. ThingCloudRepository.K0 e selecção app/edge
+- O construtor cria o mapa `C` como `ConcurrentHashMap` vazio.
+- `K0(thingUrl, sessionId, params)` consulta `C.get(sessionId)`; se existir ThingInfo, extrai `appServerUrl` e `edgeAppServerUrl`; caso contrário ambos ficam null. Depois chama `IoTEdgeRegionTransfer.t(jwtManager, sessionId, appServerUrl, edgeAppServerUrl)`.
+- O callback `IoTEdgeRegionTransfer$a` recebe a decisão booleana do Callable. No ramo true, se `IoTJwtManager.G()` devolver JWT não vazio, selecciona appServerUrl; caso contrário selecciona edgeAppServerUrl. No ramo false selecciona edgeAppServerUrl.
+- O corpo do Callable é instanciado como classe top-level ofuscada `com.tplink.libiotcloud.repository.g3`, e não como `IoTEdgeRegionTransfer$g3`. A auditoria anterior procurava o nome de classe errado; por isso, o Callable não foi extraído. Do mesmo modo, o selector de classes não incluiu os callbacks `ThingCloudRepository$m/l/i/h` apesar de os callsites estarem visíveis.
+- Não está ainda identificado qualquer writer do mapa `ThingCloudRepository.C`; o seu estado vazio no construtor não prova que nunca seja preenchido.
+
+### 3. Limites e conclusão
+- A cadeia IoT_REMOTE exige contexto de conta HTTP e JWT IoT próprio, ThingInfo indexado por sessionId, URLs regionais e decisão app/edge; não pode ser reconstruída com token AccountV2 + sessionId apenas.
+- O artefacto confirma a lógica de selecção do URL, mas não permite ainda determinar a condição produzida pelo Callable `g3`, o writer de `C`, a rota Retrofit final nem a utilização efectiva desta via na exportação MC210.
+- A exportação remota da MC210 continua confirmada pelo teste empírico do utilizador; não se presume que o transporte IoT_REMOTE tenha sido o usado nesse teste.
+- APK e fallback Accessibility 0.11.11 permanecem intactos.
+
+## Suplemento 13.46.14-A — correcção do selector de classes e nova auditoria lançada
+- O workflow foi corrigido para incluir o nome DEX real `Lcom/tplink/libiotcloud/repository/g3;` e seleccionar todas as classes `ThingCloudRepository$*`, incluindo callbacks que podem escrever o mapa `C`.
+- Commit: `5ef2b0e8b2d9947b4d23a983d0a527fd414ada01`; blob SHA workflow `664ec687caa31012be4dd36156bfc507c96e9630`.
+- A alteração desencadeou nova execução automática na branch do projecto. Run ID/job ainda por consultar.
+- Próxima análise: corpo de `g3.call()`, callbacks `ThingCloudRepository$m/l/i/h`, referências de campo a `ThingCloudRepository.C` e anotação Retrofit dos métodos `ThingApi.executeThingService*`.
