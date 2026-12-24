@@ -3130,3 +3130,12 @@
 - Objectivo: determinar por inspecção dos corpos da factory e dos dois motores se `WifiCameraParam` pode ser null, quais os campos lidos em cada ramo, como a factory escolhe o motor e que dados reais da MC210 já existem nos modelos IoT/Media.
 - A recolha continua estática. Não executar código MERCUSYS, não sintetizar parâmetros, não alterar APK e não iniciar PoC Android antes de fechar os contratos concretos.
 - Fallback Accessibility 0.11.11 permanece intacto.
+
+
+
+### Suplemento técnico — estrutura de VideoInfo (evidência já disponível, 24-12-2026)
+- A fonte integral `pc1/i0.java` (`VideoInfo`), preservada no artefacto da Run 51495488940, confirma que o campo `WifiCameraParam` é privado, não anotado `@NonNull`, não inicializado pelo construtor e pode permanecer null até à chamada do setter `r(WifiCameraParam)`.
+- O getter `m()` devolve directamente esse campo. O construtor de `VideoInfo` recebe deviceIdMD5, clientID, startTime, endTime, sampleRate e mimeType, mas não recebe `WifiCameraParam`.
+- Esta estrutura demonstra que a camada de request admite representar a ausência do parâmetro; **não demonstra** que a factory ou os motores aceitem null em todos os ramos, nem que a MC210 possa ser exportada sem os dados adicionais.
+- A classe `WifiCameraParam` contém apenas `deviceId`, `mac`, `deviceType` e `isDualShotCamera`; o construtor de três argumentos preenche os primeiros três e o booleano fica false por defeito.
+- Esta observação será cruzada com os corpos completos de `Lpc1/g0`, `Lpc1/f0` e `Lpc1/j` na Run 51668799519, ainda em execução na última consulta.
