@@ -4321,3 +4321,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 **Documento único de retoma**
 - Esta adenda integra o presente ficheiro-mestre; não foi criado relatório autónomo.
+
+
+**Continuação — auditoria de ciclo de vida em preparação**
+- Workflow ampliado no commit `2dc7d59b6e58f966fc6a9add3f4caef838e74623` (content SHA `715334ecdce848b44084e2317544175acca1b12e`).
+- Inclui `ApplicationStateReceiverDelegate`, callsites de `vq1/a$a.d()`, `TPHomeLoadingManager.D()`, `TPIoTClientManager.v4/x2/Z1` e callbacks `Lru/a`/`Lru/h`.
+- Run `51689869535`, run number 23, job `159785393323`: queued na última consulta. Ainda sem resultado/artefacto; aguardar e inspeccionar antes de concluir.
+- Documento-mestre actualizado após a análise da Run 22; a próxima adenda deve registar o resultado da Run 23 e manter separada a evidência estática de qualquer validação runtime.
