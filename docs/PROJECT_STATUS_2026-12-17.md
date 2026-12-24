@@ -2512,9 +2512,39 @@
 **Conclusão provisória**
 - Dois caminhos de refresh completos foram ligados a pontos de entrada UI: Home (`HomeFragmentV2 → HomeMainViewModel → TPHomeLoadingManager.D → TPIoTClientManager.x2/w2`) e Preview (`TapoCameraPreviewFragment.onResume → CameraPreviewViewModel.b3 → TPIoTClientManager.X3`).
 - O caminho Application arranca o contexto, Media SDK e restauração de cache; a evidência actualmente inspeccionada não mostra que dispare por si só o refresh cloud completo.
-- A pergunta de headless não está encerrada até terminar a run `51643029239` e inspeccionar o resultado global.
+- A pergunta de headless não está encerrada até terminar a repetição corrigida `51648492516` e inspeccionar o resultado global. A primeira run `51643029239` falhou por regex mal escapada; ver secção 13.45.82.
 
 **Estado e próxima acção**
 - Nenhuma app/APK foi alterada ou executada; nenhuma chamada cloud nem exportação; sem teste Pixel nesta etapa.
 - Fallback Accessibility 0.11.11 intacto.
-- Próximo passo: consultar a run `51643029239`; descarregar e verificar o artefacto; validar os callsites exactos e triggers headless; acrescentar nova adenda a este mesmo documento.
+- Próximo passo: acompanhar a run corrigida `51648492516`; descarregar e verificar o artefacto; validar os callsites exactos e triggers headless; acrescentar nova adenda a este mesmo documento.
+
+
+### 13.45.82 — falha e correcção do scan headless; repetição em curso (24-12-2026)
+
+**Diagnóstico da execução falhada**
+- Run original: `51643029239`; job `159630132539`; commit `b787d5de099ca5c7b529a52caa63f7ae39582d73`.
+- Estado final: `completed/failure`. Checkout e verificação/extracção APKM passaram; falhou apenas o passo `Decompile and locate every refresh entrypoint`; upload foi ignorado.
+- Logs: APKM SHA-256 `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2` confirmado; JADX 1.5.1 descarregado; a falha ocorreu ao compilar a expressão regular Python, com `re.PatternError: unbalanced parenthesis at position 51`.
+- Causa exacta: o YAML guardava escapes duplicados em raw strings Python, por exemplo `\\\\s`, `\\\\)` e `\\\\(`; isto fazia a regex interpretar as barras como literais e desbalanceava o agrupamento. A falha não é causada pela APKM, splits, JADX ou código MERCUSYS.
+- O passo de descompilação usa `|| true` por APK; esta tolerância é pré-existente e significa que o relatório deve ser validado também pelo número de fontes e inventário, não apenas pelo exit code.
+
+**Correcção aplicada**
+- Workflow: `.github/workflows/mc210-headless-refresh-entrypoint-audit.yml`.
+- Todas as sequências de duas barras invertidas no script foram normalizadas para o escape Python pretendido, incluindo padrões regex, normalização de paths e terminadores de linha.
+- Commit correctivo: `7577e0e153b7352793b8dc48d0674517a5cd952c`; content SHA do ficheiro workflow `079d9f462f1069f65c279ae054f7db3482c5c300`.
+- Verificação antes do commit: a regex principal passou a conter `\\s` (uma barra no source Python) e foi confirmada a ausência do padrão duplicado `\\\\s`.
+- Não houve alteração à APK nem aos fontes MERCUSYS.
+
+**Repetição**
+- Nova execução automática: run `51648492516`, workflow `MC210 Headless Device Refresh Entrypoint Audit`, run number 2.
+- Job `159648322339`.
+- Último estado consultado: `in_progress`; checkout em execução, ainda sem conclusão nem artefacto.
+- A repetição usa o commit correctivo `7577e0e153b7352793b8dc48d0674517a5cd952c`.
+- Não declarar auditoria concluída até o job terminar e o artefacto ser descarregado, verificado por SHA-256 e inspeccionado.
+
+**Estado**
+- A falha foi isolada e corrigida; repetição lançada automaticamente pelo push do workflow.
+- Sem teste Pixel, execução de código MERCUSYS, pedido cloud ou exportação nesta etapa.
+- Fallback Accessibility 0.11.11 intacto.
+- Retomar consultando run `51648492516` / job `159648322339`; em sucesso, obter artefacto, verificar checksum, inspeccionar JSON/TXT e fontes, e registar resultados numa nova secção deste mesmo documento.
