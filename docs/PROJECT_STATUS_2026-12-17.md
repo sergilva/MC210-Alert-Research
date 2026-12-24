@@ -3346,3 +3346,35 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - Estado na última consulta: queued; workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
   - O artefacto deverá incluir todos os métodos que lêem/escrevem o field B e os callsites de SnapshotPlaybackItem.
 - Ainda não se demonstrou uma chamada headless para obter a lista SnapshotPlaybackItem nem a construção inicial de `PlayBackControlViewModel` sem o contexto Home/Playback. A exportação directa requer um registo legítimo e contexto válido, não apenas os campos isolados.
+
+
+
+## Adenda 13.46.03 — contexto Playback e origem de deviceIdMD5 (24-12-2026)
+
+### Run 51670388448 — Playback context provenance
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51670388448`, job `159721063870`: `completed/success`.
+- Commit analisado `63bd3a65e9abb043cd227f98876c079fbdce3984`.
+- Artefacto `17801349042`, 289 041 bytes; SHA-256 verificado localmente `caa2afbbd6e3edc7a799a31e8ff60ed19d969011b776b88419e256b2ebecd38a`.
+- ZIP extraído em `/mnt/data/mc210_playback_context_run516703/`.
+- 17 DEX; 291 ocorrências de SnapshotPlaybackItem; 20 métodos que acedem ao field B. Os contadores são invocações/leituras lexicais, não número de objectos ou writers únicos.
+- Fontes de MediaDevice/TPMediaDevice voltaram a não ser extraídas por path hint; consultar auditorias específicas anteriores para esses tipos.
+
+### Resultado: origem do ID base
+- `PlayBackControlViewModel.p6(PlaybackMainViewModel)` faz uma cópia directa:
+  - lê `PlaybackMainViewModel.e` (String);
+  - escreve em `PlayBackControlViewModel.B`;
+  - resolve `CommonCameraRepository` para o mesmo ID;
+  - conserva a referência ao PlaybackMainViewModel.
+- Assim, `PlayBackControlViewModel.B) não é criado por hashing local nesta classe: é herdado do ID já colocado em `PlaybackMainViewModel.e`.
+- `PlayBackControlViewModel.b7()` usa B como primeiro argumento de SnapshotBean, mapeado para `deviceIdMD5`. O nome e a origem do campo upstream sugerem que já é o ID normalizado/MD5 fornecido pelo contexto Playback, mas é necessário inspeccionar a classe PlaybackMainViewModel para confirmar o seu construtor/atribuição e a origem do campo e.
+- `PlayBackControlViewModel.Z3(DailyPlaybackItem)` lê `DailyPlaybackItem.getSrcDeviceId()`; quando o campo não está vazio, aplica `jc1/a.h()` (MD5) e encaminha para `o9(...,srcDeviceIdMD5,...)`. Isto confirma que a API de playback fornece IDs fonte e a app calcula MD5 para operações por origem.
+- `C8(...,String srcDeviceId)` também faz MD5 sobre o srcDeviceId quando presente e usa B como fallback/identidade base em determinados ramos.
+- `b7(DetectionList)` transforma SnapshotPlaybackItem em SnapshotBean, com fileId, início/fim, tipo, events1, srcDeviceId e eventos por canal. A lista é obtida antes do parsing neste método, através do argumento `iz0/q`; este método não faz o pedido de rede.
+- Não se demonstrou ainda o método/repository que obtém `DetectionList`/SnapshotPlaybackItem em modo headless, nem a origem do `PlaybackMainViewModel.e`.
+
+### Próxima auditoria
+- Extrair integralmente `PlaybackMainViewModel`, `PlaybackClipPlayViewModel`, `PlayBackRepository` e `PlayBackBaseRepository`.
+- Localizar quem constrói PlaybackMainViewModel e atribui `e`, o método API que devolve DetectionList/SnapshotPlaybackItem, os seus parâmetros obrigatórios e dependências de `TPCameraDeviceContext`/CommonCameraRepository.
+- Determinar se o repository de Playback pode ser chamado em background com o contexto IoT já disponível, sem instanciar fragmentos/ViewModels nem abrir Home/Preview.
+- Nenhuma alteração APK/runtime; fallback Accessibility 0.11.11 intacto.
