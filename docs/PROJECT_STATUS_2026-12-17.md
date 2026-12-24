@@ -2795,3 +2795,26 @@
 - O parser percorre as instruções standard relevantes e regista invokes para method IDs; invoke-custom/call-site IDs e mecanismos indirectos (reflection/JNI/callbacks) exigem análise separada. Não usar os resultados como prova absoluta de ausência de dispatch indirecto.
 - Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
 - Próximo passo: validar a run 51658657129, inspeccionar o novo artefacto e confirmar que os índices caller_method_idx coincidem com o índice method_id do caller e com o método textual. Depois fazer sanity-check independente, se possível, antes de consolidar a conclusão sobre refresh headless.
+
+
+### 13.45.91 — repetição DEX após correcção de caller_method_idx (24-12-2026)
+
+- Run corrigida 51658657129, job 159682180105, commit 70e0646d52f7ee9d52313218a9f0bff33e68be74: completed/success. Todos os passos, incluindo parsing e upload, concluídos.
+- Artefacto 17797472057, mc210-dex-method-invoke-audit; ZIP SHA-256 ccde2c18d445309fe943e001a8de0b2bd87ca8a2236f87261db5980453a96733, verificado localmente.
+- Script content SHA: f060be57fe3b9aab9a6b222df780270cabca40b6.
+- Resultado: APK_COUNT=33, DEX_COUNT=17, PARSED=17, PARSE_ERRORS=0; 12 assinaturas-alvo e 33 invoke callsites registados.
+- A inspecção do JSON confirmou caller_method_idx agora associado ao método indicado no campo caller, incluindo:
+  - HomeMainViewModel.s5(): índice 5318 no classes3.dex → TPHomeLoadingManager.D;
+  - HomeMainViewModel$n.e(): índice 5023 no classes3.dex → TPIoTClientManager.d4/e4;
+  - CameraPreviewViewModel.f3(): índice 5273 no classes14.dex → TPIoTClientManager.X3;
+  - l90.d$e.run(): índice 58300 no classes13.dex → TPMediaKit.initSDK;
+  - l90.d$f.run(): índice 58304 no classes13.dex → TPIoTClientManager.W2;
+  - AppStartUpTaskExecutor.h(): índice 29053 no classes15.dex → AppStartUpTaskRegistry.b;
+  - ru.h.l(): índice 62444 no classes10.dex → AppStartUpTaskExecutor.j.
+- O checksum do APKM no JSON coincide com o SHA-256 de referência. O artefacto local foi extraído e o inventário e todos os callsites-alvo foram inspeccionados.
+- A correcção não altera a identificação textual dos callsites; corrige a precisão do índice numérico que permite rastrear o método na tabela method_ids do DEX.
+- A run 51657134042 continua a ser válida quanto à ausência de erros de parsing e aos callsites textuais, mas a run 51658657129 passa a ser a referência final para os índices caller_method_idx.
+- Limite que permanece: não foi efectuado cross-check independente com baksmali/dexlib2/Androguard. A validação foi feita com o parser corrigido, inspecção do JSON e coerência dos callsites conhecidos. A análise não exclui invoke-custom, reflection, JNI, callbacks ou dispatch dinâmico não representado como invoke directo para os method IDs-alvo.
+- Conclusão técnica actual não se altera: os invokes directos de refresh cloud completo identificados permanecem associados aos fluxos Home/Preview e ecrãs específicos; o arranque headless identificado chama o executor/registry e a tarefa de restauração W2, não demonstra por si só refresh cloud completo. Não foi demonstrado um trigger headless autónomo que materialize a MC210 no mapa IoT/Media SDK.
+- Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+- Documento-mestre actualizado no mesmo ficheiro único; esta adenda substitui a run 6 como referência para os índices dos callsites.
