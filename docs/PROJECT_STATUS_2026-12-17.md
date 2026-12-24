@@ -397,8 +397,7 @@
 **Estado**
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
-- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.
-- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.
 - Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.
 - Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.
 - O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.
@@ -797,8 +796,7 @@
 2. Pedir especificamente documentação do contrato `TPMediaKit`/`MediaCallBack`, política de distribuição dos artefactos Android, dependências obrigatórias, modelo de `MediaDevice`, mecanismo de provisionamento de `TCAccountContext` e lista de modelos suportados.3. Em paralelo, auditar apenas interfaces/artefactos oficiais publicamente distribuíveis e a elegibilidade da MC210; não avançar para PoC com classes proprietárias extraídas até existir autorização/documentação.
 4. Preservar a automação 0.11.11 como fallback testado. Sem alteração de APK/versão nesta fase.
 **Estado**- Run `51314458624`: concluído com sucesso; artefacto inspeccionado.
-- Run `51314413958`: concluído com sucesso; artefacto inspeccionado.
-- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
+- Run `51314413958`: concluído com sucesso; artefacto inspeccionado.- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
 - Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.
 - Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
 - Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.
@@ -1198,7 +1196,6 @@
 - O objectivo é localizar adapters, pontos de registo e caminhos de criação de callbacks que a pesquisa JNI e a pesquisa restrita anterior não conseguiram explicar.- A existência de referências textuais não será tratada como prova de chamada real; os candidatos terão de ser confirmados no grafo DEX e no fluxo de execução.
 - No momento desta actualização, ainda não foi confirmado um run/artefacto associado ao commit; verificar Actions antes de usar resultados.
 
-
 ### 13.45.44 — auditorias v2 e descoberta do bootstrap Media SDK (23-12-2026)
 
 **Auditoria LoginV2Result → TCAccountBean v2**
@@ -1597,8 +1594,7 @@
 - Ao comparar o parser com os índices, detectou-se uma inconsistência: os descritores lidos de instruções são normalizados removendo espaços, mas `m.get_descriptor()` era guardado sem a mesma normalização em `method_by_sig` e `declared_method_sigs`. O próprio relatório de implementadores mostra descritores com espaços (por exemplo `(Ljava/lang/String; I)V`), enquanto as referências do callsite são normalizadas (`(Ljava/lang/String;I)V`). Isto explica plausivelmente as falhas de correspondência, mas ainda carece de confirmação numa nova run.- Não interpretar as 19 chamadas como ausência real de implementações. Também não as ignorar.
 
 **Correcção aplicada**
-- Workflow alterado para normalizar `m.get_descriptor()` com `re.sub(r"\\s+","",...)` tanto no índice de declarações como no registo dos métodos executáveis.
-- Commit inicial da normalização: `208f48c956808d5a5ab094133e050ab62f993d7f`; continha uma regex duplamente escapada e, por isso, não deve ser usado como versão válida.
+- Workflow alterado para normalizar `m.get_descriptor()` com `re.sub(r"\\s+","",...)` tanto no índice de declarações como no registo dos métodos executáveis.- Commit inicial da normalização: `208f48c956808d5a5ab094133e050ab62f993d7f`; continha uma regex duplamente escapada e, por isso, não deve ser usado como versão válida.
 - Regex corrigida no commit `60c5b2d6ae90fbe2cc485bf9f174f0be3b46cf0d`; verificação do ficheiro confirmou `re.sub(r"\s+","",...)` nos dois pontos.
 - Para garantir uma nova execução da versão corrigida, foi criado commit adicional `0838dd5a3fe7ccd8c8c9b6adaf9665fedd751edd` no próprio workflow, com comentário explicativo. A run 15 `51451298557` está associada ao commit anterior `208f48c...` e deve ser considerada inválida para testar a regex corrigida.
 - Aguardar a run desencadeada pelo commit `0838dd5...`; validar o SHA do checkout, o artefacto, as chamadas não resolvidas e a resolução efectiva de overloads.
@@ -1997,8 +1993,7 @@
 - Diagnóstico: defeito do nosso script de inventário/caminhos, não evidência de ausência das classes nem de falha do APKM.
 
 **Correcção aplicada**
-- Workflow corrigido: `.github/workflows/mc210-media-task-device-sync-audit.yml`.
-- Commit de correcção: `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
+- Workflow corrigido: `.github/workflows/mc210-media-task-device-sync-audit.yml`.- Commit de correcção: `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
 - O inventário passa a localizar fontes pelo nome Java e a validar presença, evitando assumir package paths não confirmados. Para `AppContext.java`, filtra os dois packages relevantes (MERCUSYS e libbaseui).
 - A correcção não altera APK, aplicação ou runtime; apenas a auditoria estática.
 - A nova execução automática deste commit deve ser consultada antes de assumir sucesso. Ainda não há artefacto validado nesta adenda.
@@ -2398,7 +2393,6 @@
 - Fallback Accessibility 0.11.11 intacto.
 - Próximo passo: analisar fontes `base/sources/gc/` do artefacto da run `51608802047`; se não existirem, identificar o módulo/split que fornece as classes ou obter a sua implementação por DEX. Depois fechar as regras do scheduler e relacioná-las com a ordem `TPMediaKit.initSDK` ↔ `RestoreCachedDeviceListTask`.
 
-
 ### 13.45.80 — scheduler gc: dependências, concorrência e janela de inicialização Media SDK ↔ cache (24-12-2026)
 
 **Execução, integridade e âmbito**
@@ -2797,8 +2791,7 @@
 - Script: scripts/mc210_dex_independent_smali_audit.py.
 - Workflow: .github/workflows/mc210-dex-independent-smali-audit.yml.
 - Apktool instalado pelo runner Ubuntu via apt-get; versão observada nos logs: 2.7.0-dirty.
-- Primeiras runs:
-  - 51660722462, commit 87a5a5646ea007c5d013a70e4057fa7a954c5d4d: falhou no regex Python por escaping duplicado; instalação Apktool e verificação APKM passaram.
+- Primeiras runs:  - 51660722462, commit 87a5a5646ea007c5d013a70e4057fa7a954c5d4d: falhou no regex Python por escaping duplicado; instalação Apktool e verificação APKM passaram.
   - 51660759446, commit 286b8bcb6e9e477c2608a5f877ec4fbfe7cb9ea4: repetiu o mesmo erro, porque o commit ainda continha a versão do script com escapes duplicados.
   - 51660743629, commit 7ed22f0c6ecf698cb2ffd0b6ed2fd1eddb3539a3: checkout/instalação ainda em curso na última consulta; não usar como referência porque antecede a normalização final do script.
 - Correcção adicional: normalizados os escapes de regex e strings newline com exactamente uma barra invertida no source Python; removida a restrição errada que filtrava também a classe chamadora e, assim, excluía Home/Preview. Commit ccca733744815bb1169192806da346ec8d11a9d8, script content SHA b9dd8bcf88fb90b7da862b16d688bc3ada96a53d.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - `SnapshotBean.j()` devolve campo `e`, `endTime`.
 - `SnapshotBean.n()` devolve campo `c`, `fileId`.
 - `SnapshotBean.g()` devolve campo `f`, `deviceName`.
-- `SnapshotBean.q()` devolve campo `p`, cujo significado ainda não está nomeado no `toString()` e requer rastreio dos writers/callsites.
-- O modelo tem ainda userId, type, events1, displayTime, associatedAccount, eventTypeList, canais e mapa de eventos por canal.
+- `SnapshotBean.q()` devolve campo `p`, cujo significado ainda não está nomeado no `toString()` e requer rastreio dos writers/callsites.- O modelo tem ainda userId, type, events1, displayTime, associatedAccount, eventTypeList, canais e mapa de eventos por canal.
 - O construtor de 10 argumentos atribui deviceIdMD5, userId, fileId, startTime, endTime, type, events1, string auxiliar `p) e mapa de eventos; o construtor extenso acrescenta campos de apresentação/conta/eventos.
 
 ### Construção da tarefa de exportação
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 ### Próxima auditoria lançada
 - Novo workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
 - Commit: `a5074d81ef21df1ef0838ec4ceb822764f407378`.
-- Objectivo: extrair `qz0/gh`, a classe-base `qz0/xg`, todas as subclasses/implementações que declarem `td(Request)`, e os helpers de selecção `hz0/wh`; identificar o corpo do request, o dispatcher concreto e o transporte.
-- A nova run é desencadeada pelo commit; consultar estado, job e artefacto antes de interpretar.
+- Objectivo: extrair `qz0/gh`, a classe-base `qz0/xg`, todas as subclasses/implementações que declarem `td(Request)`, e os helpers de selecção `hz0/wh`; identificar o corpo do request, o dispatcher concreto e o transporte.- A nova run é desencadeada pelo commit; consultar estado, job e artefacto antes de interpretar.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11. Não iniciar PoC runtime até fechar o contrato mínimo do request e o contexto de transporte.
 
 
@@ -3744,3 +3735,46 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Checkout e verificação SHA-256/extracção dos DEX concluídos com sucesso.
 - A etapa de análise expandida das classes e dependências estava ainda em execução na última consulta; artefacto ainda não publicado.
 - Não existe falha confirmada. Aguardar conclusão antes de avaliar o resultado.
+
+## Adenda 13.46.11 — Run 51676970935: expansão do transporte IoT/cloud (24-12-2026)
+
+### Execução e integridade
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51676970935`, job `159742794479`: `completed/success`; todos os passos concluídos.
+- Commit analisado: `fb496f527bf42ebefd9cdd748807f9be12b8df57`.
+- Artefacto `17806055488`, `mc210-playback-request-transport-audit.zip`, 109 998 bytes na API; conteúdo ZIP 1 317 143 bytes descomprimido.
+- SHA-256 ZIP, verificado localmente e coincidente com GitHub: `0484ee10f9a40c88a8d19b7683b40961b4db9ea079d1a39fed4e4978e860b6aa`.
+- 17 DEX; 32 classes; 913 callsites; dump 13 161 linhas.
+- Auditoria estática, sem execução do código MERCUSYS, pedidos de rede, alteração APK ou teste Pixel.
+
+### 1. Correcção da interpretação de ThingCloudRepository
+- `IoTRemoteSession.h(sessionId, Request)` chama `ThingCloudRepository.L0(thingUrl, sessionId, ThingServiceParams)`.
+- O corpo de `ThingCloudRepository.L0` não executa directamente a chamada API: delega em `ThingCloudRepository.K0(thingUrl, sessionId, params)`, aplica tratamento de erro/callback e agenda no scheduler IoT.
+- O método `K0` não foi incluído na selecção da auditoria; por isso, ainda não conhecemos a interface Retrofit, endpoint, serialização nem política de retries desta operação.
+- O construtor de `ThingCloudRepository` recebe `h90/a` (contexto de conta HTTP), resolve `ThingApi` a partir do cliente Retrofit desse contexto e resolve `MqttRepository`, `IoTJwtManager` e `IoTEdgeRegionTransfer` pelo contentor de DI.
+- Isto reforça que a sessão não pode ser criada apenas com token e URL: depende de um `TCAccountContext` funcional, cliente HTTP configurado e serviços do contentor.
+
+### 2. Contrato de dados passthrough
+- `ThingServiceParams` tem `serviceId` e `inputParams`.
+- Para IoT_REMOTE, `serviceId="passthrough"`; `inputParams` é o JSON produzido de `PassThroughRequestData(Request, null)`.
+- `PassThroughRequestData` contém `requestData` e `deviceId`; nesta construção, o segundo argumento é null. A identidade do dispositivo/sessão é fornecida separadamente a `ThingCloudRepository.L0(thingUrl, sessionId, ...)`.
+- A resposta é convertida em `MultipleResponse`, validada em relação ao Request original e reduzida para uma lista de respostas. O mapper chama `IoTRemoteSession.a(MultipleResponse)`.
+- No ramo REMOTE, `tz0/f.b(token, Request)` constrói `PassThroughRequestData(Request, clientId)`, encapsula em `Request(Method.PASS_THROUGH, data)` e chama `CloudAccessApi.passthrough(token, data)`; os interceptors extraem `PassThroughResponseData.responseData`, validam o pedido e achatam `MultipleResponse.responses`.
+
+### 3. Limitação do dump e próxima pergunta técnica
+- `CloudAccessApi` é uma interface Retrofit: os métodos `passthrough`, `passthroughSingle` e `passthroughAbnormalSingle` não têm bytecode de implementação no DEX.
+- `ThingApi` também é interface Retrofit. A anotação de método/rota não ficou exposta no dump desta execução.
+- A próxima auditoria inclui annotations DEX e o corpo de `ThingCloudRepository.K0`, para descobrir rota/parametrização e a cadeia HTTP real sem adivinhar.
+- A implementação local `transport.local.y` é uma fila Rx de POST com sessões seguras e login público; os métodos internos de socket/parser e os callbacks de sessão não foram todos incluídos. Não se pode afirmar protocolo de rede local completo.
+- O código local valida estado de sessão e credenciais; não é relevante para o teste de exportação remota já confirmado pelo utilizador, nem contradiz esse teste.
+
+### 4. Estado e preservação
+- Sem alterações APK/runtime. Accessibility fallback 0.11.11 preservado.
+- A exportação remota da MC210 continua empiricamente confirmada pelo utilizador.
+- A operação de pesquisa Playback continua distinta do motor SD de transferência.
+
+## Suplemento 13.46.11-A — auditoria de K0 e annotations lançada
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml` ampliado para extrair `ThingCloudRepository.K0`, `AbstractIoTCloudRepository`, métodos de `ThingApi` e annotations de métodos DEX.
+- Commit: `8100b70ae0762c75f08cb1a57cec3de2f5ab9847`; blob SHA workflow `121ca5fe811d7e296ced8d915399452e3ec7c89c`.
+- Run automática `51677463710`, job `159744432616`; status `in_progress` na primeira consulta. Checkout ainda em execução, sem artefacto.
+- Próximo passo: aguardar resultado, verificar se o extractor consegue ler annotations; se a API Androguard não as expuser, corrigir o script ou usar decompilação Smali/JADX. Não assumir ausência de rota/endpoints.
