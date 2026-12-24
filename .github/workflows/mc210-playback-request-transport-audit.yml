@@ -70,6 +70,9 @@ jobs:
             "ThingCloudRepository;":"Thing cloud service repository",
             "AbstractIoTCloudRepository;":"base IoT cloud repository",
             "ThingApi;":"Thing service Retrofit API",
+            "IoTEdgeRegionTransfer;":"IoT edge-region routing and transfer",
+            "IoTJwtManager;":"IoT JWT/session manager",
+            "ThingInfo;":"Thing cloud routing metadata",
             "IoTRemoteSession$2;":"IoT remote response interceptor",
             "IoTRemoteSession$a;":"IoT remote response callback",
             "transport/iotremote/b;":"IoT remote response mapper",
@@ -144,6 +147,10 @@ jobs:
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
                 (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
+                (owner.endswith("IoTEdgeRegionTransfer;") and (name=="<init>" or name in ("t","u","v","w","x","y","z"))) or
+                (owner.endswith("IoTJwtManager;") and (name=="<init>" or name.startswith("get") or name in ("a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t"))) or
+                (owner.endswith("ThingInfo;") and (name=="<init>" or name.startswith("get"))) or
+                (owner.endswith("ThingCloudRepository$m;") or owner.endswith("ThingCloudRepository$w3;") or owner.endswith("ThingCloudRepository$l;") or owner.endswith("ThingCloudRepository$i;") or owner.endswith("ThingCloudRepository$h;")) or
                 (owner.endswith("CloudAccessApi;") and name in ("passthrough","passthroughSingle","passthroughAbnormalSingle","<init>")) or
                 (owner.endswith("PassThroughRequestData;") and (name=="<init>" or name.startswith("get"))) or
                 (owner.endswith("ThingServiceParams;") and (name=="<init>" or name.startswith("set") or name.startswith("get"))) or
