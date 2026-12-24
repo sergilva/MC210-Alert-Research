@@ -3479,3 +3479,16 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Mapear exact-callsite do pedido `getVodUserId` e `searchSnapshotInternal`, request DTOs, parâmetros de intervalo e resposta.
 - Identificar qual método público do repositório é chamado pela UI para obter snapshots e se pode ser chamado headless depois de materializar o TPCameraDeviceContext.
 - Nenhuma alteração da APK/runtime; fallback Accessibility 0.11.11 intacto.
+
+
+
+### Suplemento 13.46.04-A — auditoria de aquisição de SnapshotPlaybackItem preparada
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml` ampliado para extrair:
+  - `CameraRepository`, `PlaybackChannelRepository`, `PlaybackHubRepository`;
+  - contrato API `hz0/wh`;
+  - lambdas `cz0/t1`, `cz0/p1`, `cz0/a0), `cz0/t0`;
+  - callsites de métodos `PlayBackBaseRepository` e de métodos `hz0/wh`.
+- Artefactos adicionais esperados: `playback-base-repository-callsites.json` e `camera-playback-api-callsites.json`.
+- Commit `5606f2bd8d14337720839e7240be2240bdd1fe6a`; workflow content SHA `d34ec56a4b77b1b454c6d95f2be5c3716693dc27`.
+- Branch confirmado no commit. Última consulta ainda não mostrava nova run Actions; não assumir execução. Poll antes de interpretar resultados.
+- Objectivo: ligar o request concreto de `getVodUserId` e `searchSnapshotInternal` ao método API, DTO, parâmetros de data/paginação e resposta `DetectionList`; determinar o mínimo de chamadas de repositório headless.
