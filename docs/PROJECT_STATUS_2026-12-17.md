@@ -3519,3 +3519,35 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit `d492465020a91df5c4676bbf69b63d146893a8f6`; workflow content SHA `113d9ec4d105c2d0112be2b2725fb2b2416c2363`.
 - Objectivo: mapear rota/API, request DTO, significado dos parâmetros e resposta; resolver `getUserID`/VOD user ID; distinguir a pesquisa de snapshots da consulta diária de playback.
 - Nenhuma alteração APK/runtime; Accessibility 0.11.11 intacta.
+
+
+
+## Adenda 13.46.06 — análise da API Playback e do VOD user ID (24-12-2026)
+
+### Run 51673319670 — API wrapper, DTOs e lambdas
+- Workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Run `51673319670`, job `159730785705`: `completed/success`.
+- Commit analisado `d492465020a91df5c4676bbf69b63d146893a8f6`.
+- Artefacto `17803816959`, 476 056 bytes; SHA-256 `be267bf76f8c5825db4fec41344840fd2d6c89d9fdf9515c29ce5555a25d0285`, verificado localmente.
+- ZIP extraído em `/mnt/data/mc210_run516733/`; DEX auditou 17 DEX e extraiu corpos dos métodos/classes-alvo.
+- `PlayBackBaseRepository.J4(CameraComponent,int,long,long,Page)` chama `CameraBaseRepository.R().P7(component,int,start,end,pageStart,pageEnd,clientId)`. Os limites da página vêm de `Page.a()`, `Page.a()` e `Page.b()`; pageEnd = pageStart + pageSize - 1. clientId vem de `libtapoiotnetwork.utils.h.b()`. O resultado é agendado em scheduler e passa pelo handler `cz0/f2` → `R0(Response)`.
+- `hz0/wh.P7(...)` é wrapper de transporte: chama `Ja(EnumCameraTransportType)` e aplica operação `hz0/z1`. Não contém, por si só, a route HTTP; ainda falta inspeccionar `hz0/z1` e o método concreto do transport client.
+- `DetectionList` contém `snapshotEnable`, `toBeContinued` e `detectionList: List<SnapshotPlaybackItem>`. O DTO é paginado: `toBeContinued` permite continuar a pesquisa.
+- `SnapshotPlaybackItem` contém `startTime`, `endTime`, `type`, `fileId`, `events1`, `srcDeviceId`, `eventsInfo`, `channelId`, `chnEvents`. É suficiente para construir SnapshotBean de exportação quando correlacionado com o ID de câmara/contexto.
+- `PlayBackBaseRepository.P3(CameraComponent)` é efectivamente o caminho `getUserID`:
+  - primeiro chama `I5(CameraComponent)` para decidir se precisa de pedido;
+  - se não precisar, devolve `VodUserId(1)`;
+  - se existir pedido pendente, espera pelo estado partilhado;
+  - se já existir `u > 0), devolve o ID em cache;
+  - caso contrário chama `J2()`, que usa `hz0/wh.Ua()`, e depois grava o resultado através da lambda `cz0/e0`.
+- O campo `u) começa em -1 no construtor do repositório. Portanto, em primeira utilização o ID VOD pode exigir uma operação de rede; não deve ser assumido nem inventado como constante.
+- `hz0/wh.Ua()` é igualmente wrapper: usa `Ja(EnumCameraTransportType)` e a operação `hz0/mg`. Ainda falta inspeccionar a implementação efectiva do transporte.
+- `PlayBackBaseRepository.W5(CameraComponent,date,page)` decide o pedido diário; para câmaras com UTC/DST support usa um único intervalo; noutros ramos ajusta a data à timezone e pode consultar dois dias adjacentes, combinando os resultados. O caminho acaba por chamar `e6(...)` e lambdas `cz0/t1)/`cz0/p1`.
+- `DetectionList.toBeContinued` e o cálculo Page provam paginação; a lógica exacta de repetição/terminação é feita no repositório e deve ser preservada no adaptador.
+- A rota HTTP, protocolo de transporte (local/remote), request body e semântica de todos os argumentos ainda não estão provados apenas por estes wrappers.
+
+### Próxima auditoria lançada
+- Adicionadas classes `hz0/z1`, `cz0/d0`, `cz0/e0`, `cz0/o1`, `cz0/z1`, DTOs `VodUserId`, `Response`, `DailyPlaybackList`.
+- Commit `f138389b5f2222bda8401ccf47932e96212610ee`; workflow content SHA `25bcefc2b0eda36bb24b5ca8cb53e76a7121add4`.
+- Objectivo: identificar transporte efectivo/route para `P7) e `Ua), request DTOs, parâmetros, gestão de sessão e requisitos de clientId. Distinguir chamada de VOD user ID de pesquisa de clips.
+- Nenhuma alteração APK/runtime; Accessibility 0.11.11 intacta.
