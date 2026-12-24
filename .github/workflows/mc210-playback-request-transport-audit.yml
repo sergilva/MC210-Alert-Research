@@ -196,6 +196,10 @@ jobs:
                 label="ThingCloudRepository inner callback / map writer"
               if label is None and owner.startswith("Ll90/d$"):
                 label="TapoAppContext lifecycle/startup task inner class"
+              if label is None and owner.startswith("Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate$"):
+                label="MERCUSYS lifecycle delegate inner callback"
+              if label is None and owner.startswith("Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver$"):
+                label="shared application lifecycle receiver inner callback"
               if label is None and owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/"):
                 label="application startup task implementation"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
