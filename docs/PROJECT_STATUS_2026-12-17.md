@@ -3914,3 +3914,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A cadeia IoT exige contexto HTTP da conta, resolução de endpoints de serviço, JWT IoT, ThingInfo por sessionId e decisão app/edge. A autenticação AccountV2 já validada pelo utilizador não satisfaz isoladamente esse contrato.
 - O ponto crítico agora é determinar como ThingCloudRepository obtém ThingInfo e se existe um método de sync/consulta headless que povoe C para a MC210. Em paralelo, extrair g3 para fechar a política app/edge.
 - Não iniciar PoC Android/runtime ou APK até identificar a sequência e os campos concretos. Não foi alterada a app; fallback Accessibility 0.11.11 intacto.
+
+
+### Actualização da Adenda 13.46.15 — Run correctiva identificada
+- A listagem global da branch confirmou a execução automática Run 51681416859 (run number 10), criada 24-12-2026 22:50:58Z, head commit 2ec2ca9702912b928637beced3c26b1036b33433; estado in_progress na consulta.
+- A execução corresponde ao workflow ampliado para incluir a classe top-level g3, todos os métodos ThingCloudRepository/ThingApi e opcode de acessos ao campo C.
+- A análise dos artefactos 51679579087/51679643439 está concluída; a próxima validação é o artefacto da Run 51681416859. Não há ainda resultado novo sobre g3 nem sobre writers do mapa.
