@@ -3110,3 +3110,23 @@
 - Investigar o contrato real de `WifiCameraParam` na factory `Lpc1/g0` e nos motores `Lpc1/f0`/`Lpc1/j`: que campos são obrigatórios para MC210, em que condições o parâmetro pode ser null, como se obtém o tipo SDK correcto e como o `deviceId` é normalizado.
 - Em paralelo, identificar se existe no runtime MERCUSYS uma fonte equivalente aos campos MAC/deviceId/deviceType/dual-shot que permita construir o objecto sem inventar valores: `ALCameraDevice`, `MediaDevice`, `TPMediaDevice` e o registo `h31`.
 - Não criar setter artificial, não sintetizar `WifiCameraParam` nem iniciar PoC Android antes de fechar estes contratos. Fallback Accessibility 0.11.11 permanece intacto.
+
+
+
+## Adenda 13.45.99 — expansão da auditoria do contrato do motor SD (24-12-2026)
+
+### Reavaliação da proveniência de WifiCameraParam
+- A Run 51668078713 mostrou 43 métodos com acessos ao field `PlayBackControlViewModel.v5`, incluindo dois únicos callsites de escrita externa não nula: `FamiliarFaceInfoActivity$c.a(long)` e `StrangerFaceInfoActivity$d.a(long)`.
+- Ambos são fluxos de reconhecimento facial e usam `EnumDeviceType.TAPO_CAMERA`; não constituem fonte válida de parâmetros para o fluxo normal de Playback SD da MC210.
+- O adaptador SD consulta `v5.getMac()` para algumas operações de apresentação/consulta de clips, enquanto `PlayBackClipViewModel.x2()` copia o objecto para `Liy0/a`. É necessário distinguir campos usados para UI/consulta de metadados dos campos efectivamente consumidos pela factory e transporte SD.
+- Não se assume que null seja aceite só porque o campo começa a null; isso depende do ramo concreto do motor e dos métodos que lêem os campos.
+
+### Nova auditoria lançada
+- Workflow: `.github/workflows/mc210-download-gate-context-audit.yml`.
+- Commit de expansão: `80c1338c573d2afc5a4ec3a6ed68741f0bf9f588`; blob SHA do workflow `c61d5ad3be8da3540303843ffdc1a7465fce50a7`.
+- Run: `51668799519`, run number 4, evento push; job `159715755593`.
+- Estado na última consulta: job `in_progress`; checkout em execução, extracção dos DEX e dump ainda pendentes.
+- Foram acrescentadas à recolha integral as classes `Lpc1/g0`, `Lpc1/f0`, `Lpc1/j`, `Lpc1/i0`, `Lpc1/j0`, `WifiCameraParam`, `ALCameraDevice`, `MediaDevice`, `TPMediaDevice` e provider/helpers `h31`.
+- Objectivo: determinar por inspecção dos corpos da factory e dos dois motores se `WifiCameraParam` pode ser null, quais os campos lidos em cada ramo, como a factory escolhe o motor e que dados reais da MC210 já existem nos modelos IoT/Media.
+- A recolha continua estática. Não executar código MERCUSYS, não sintetizar parâmetros, não alterar APK e não iniciar PoC Android antes de fechar os contratos concretos.
+- Fallback Accessibility 0.11.11 permanece intacto.
