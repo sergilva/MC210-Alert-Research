@@ -2548,3 +2548,50 @@
 - Sem teste Pixel, execução de código MERCUSYS, pedido cloud ou exportação nesta etapa.
 - Fallback Accessibility 0.11.11 intacto.
 - Retomar consultando run `51648492516` / job `159648322339`; em sucesso, obter artefacto, verificar checksum, inspeccionar JSON/TXT e fontes, e registar resultados numa nova secção deste mesmo documento.
+
+### 13.45.83 — auditoria global dos pontos de entrada headless: resultado validado (24-12-2026)
+
+**Execução, integridade e cobertura**
+- Workflow: `.github/workflows/mc210-headless-refresh-entrypoint-audit.yml`.
+- Commit correctivo analisado: `7577e0e153b7352793b8dc48d0674517a5cd952c`.
+- Run `51648492516`, job `159648322339`: `completed/success`; todos os passos, incluindo verificação/extracção do APKM, descompilação e upload, concluídos.
+- Artefacto `17794470361`, `mc210-headless-refresh-entrypoint-audit`, 4 534 179 bytes.
+- SHA-256 do ZIP publicado pelo GitHub e verificado localmente: `3128e940f3af330929b07618a7bef7f1a8c9df19a2d20e81d9307bc55ba9560a`.
+- ZIP descarregado para `/mnt/data/mc210-headless-refresh-entrypoint-audit.zip`, checksum coincidente; extraído em `/mnt/data/mc210_headless_audit/`.
+- O JSON regista 55 880 ficheiros Java descompilados e 800 fontes seleccionadas, com inventário SHA-256 individual. A APKM foi verificada pelo SHA-256 conhecido e os 17 splits foram extraídos.
+- Limite de cobertura: o loop JADX usa `|| true` por APK; por isso, a contagem demonstra o universo que o JADX conseguiu produzir, não prova isoladamente que cada split foi descompilado sem qualquer erro. As classes críticas Home, Preview, Application, MTAPI e startup/headless estão presentes no artefacto.
+- Auditoria estática; não executou código MERCUSYS, não fez pedidos cloud, não alterou a app/APK e não testou o Pixel.
+
+**Resultado principal — não foi encontrado refresh cloud completo headless**
+- A pesquisa global encontrou apenas um callsite directo de `TPHomeLoadingManager.D(...)`: `vq1/a.java`, linha 120, dentro de `vq1.a.Companion.d()`.
+- A classe `vq1.a` é o helper MTAPI. O seu método `Companion.d()` obtém `TPHomeLoadingManager`, a conta cloud corrente e conectividade, e chama `D(..., true)`. O método é funcionalmente um atalho para o mesmo refresh Home, não uma implementação de refresh autónomo independente.
+- A pesquisa de referências exactas a `vq1.a.INSTANCE.d()` / `vq1.a.Companion.d()` nos ficheiros seleccionados não encontrou chamador. As referências concretas a `vq1.a.INSTANCE` que foram inspeccionadas chamam outros métodos: `m(RemoteMessage)`, `h()`, `f(...)`, `q(...)`, `r()`, `l(...)`, `k(...)), etc. Não foi demonstrado que o helper `d()` seja invocado por Application, Receiver, JobIntentService, WorkManager ou StartupTask.
+- Cuidado com os contadores automáticos do relatório: `mtapi_companion_d` (63), `preview_refresh_b3` (348), `preview_refresh_x3` (233) e `headless_trigger` (212) são pesquisas lexicais demasiado genéricas. Em particular, `a.INSTANCE.d()` apanha métodos `d()` de classes sem relação com MTAPI, e `.b3()`/`.X3()` apanha inúmeros métodos de outros domínios. Estes números não representam 63/348/233/212 chamadas funcionais. A conclusão foi feita pela inspecção das fontes e dos callsites concretos, não pela contagem bruta.
+- O caminho Home já estabelecido na secção 13.45.81 mantém-se: `HomeFragmentV2` cria `HomeMainViewModel`; o seu ciclo inicial chama `TPHomeLoadingManager.D()`, que desencadeia o refresh cloud/IoT completo. É um caminho dependente da UI.
+- O caminho Preview também permanece dependente do fragmento activo: `TapoCameraPreviewFragment` chama `CameraPreviewViewModel.b3()`, que chama `TPIoTClientManager.X3(...)`. A pesquisa global não revelou um caller headless desse fluxo.
+
+**Componentes headless encontrados — e porque não resolvem a lacuna**
+- Existe um executor de tarefas de arranque real: `ru.h.l(Application)` chama `AppStartUpTaskExecutor.j(application)`. O serviço é um `AppJobIntentService` e executa as tarefas de `AppStartUpTaskRegistry.b(context)` num executor em background.
+- A registry contém duas tarefas concretas: (1) uma tarefa de configuração de efeitos de iluminação; (2) uma tarefa condicional de configuração de Lighting Effects através de `wr1.a`, `wr1.b` e do repositório `com.tplink.hellotp.domain.lightingeffects.e`. Não chama `TPHomeLoadingManager.D`, `TPIoTClientManager.X3/e4/d4`, `W2` nem a reconciliação de dispositivos. Logo, o executor headless de arranque existe, mas não é um ponto de sync da MC210.
+- Foi encontrado `PersonDetectionEnableWorker` (WorkManager), mas a sua função é alterar a configuração de detecção de pessoas num `DeviceContext` fornecido nos dados de entrada e obter a resposta IoT. Não executa descoberta/listagem cloud de câmaras nem refresh do mapa global de dispositivos.
+- Os BroadcastReceivers e serviços Firebase/AndroidX detectados incluem componentes de rede, BLE, boot/geofence, notificações, WorkManager e bibliotecas. A existência de um receiver ou worker não prova sincronização IoT. Nos caminhos concretos inspeccionados não foi encontrado um que invoque o refresh cloud completo da MC210.
+- O handler Firebase `gm1.f` encaminha certas mensagens para `vq1.a.INSTANCE.m(remoteMessage)`; esse método encaminha para `TapoFirebaseMessagingService`. É processamento de notificações, não o método MTAPI `Companion.d()` nem o refresh Home.
+- A inicialização da Application continua a preparar o contexto cloud, inicializar o Media SDK e restaurar cache conforme secções 13.45.64–13.45.80. A restauração `W2/w4/T4` não equivale a uma nova sincronização cloud completa; a auditoria actual não altera essa distinção.
+
+**Conclusão técnica consolidada**
+- Até à evidência estática disponível, os caminhos conhecidos que materializam/reconciliam a lista cloud de dispositivos são acionados pela Home ou pelo Preview, ambos dependentes de UI. O helper MTAPI que chama o mesmo gestor Home não tem caller directo identificado.
+- Existe trabalho headless no arranque, mas as tarefas concretas inspeccionadas são de iluminação/serviços auxiliares; não constituem um caminho alternativo para povoar `TPIoTClientManager` com a MC210.
+- Portanto, não há actualmente fundamento para construir a PoC directa SD assumindo que basta inicializar a Application e esperar que a MC210 apareça no mapa IoT/Media SDK. A lacuna é a obtenção oficial de um `ALCameraDevice`/contexto real da MC210 e o refresh do mapa em modo headless, sem abrir Home/Preview.
+- Isto é uma conclusão sobre o código estático auditado, não uma prova matemática de inexistência de qualquer caminho por reflexão, código nativo ou callback externo. Não foram executados testes runtime para observar se algum serviço inicia indirectamente a Home ou se a câmara já está em cache no Pixel.
+
+**Próxima etapa técnica**
+1. Fazer auditoria DEX dirigida aos callsites exactos dos métodos `TPHomeLoadingManager.D`, `TPIoTClientManager.X3/e4/d4/x2` e `TPMediaKit.initSDK`, incluindo referências de método, lambdas, reflection strings e manifest components. A auditoria JADX actual é útil para localizar fontes, mas alguns contadores lexicais são demasiado abrangentes.
+2. Seguir o executor headless `AppStartUpTaskExecutor` e todos os seus callsites/manifest declarations apenas para fechar se existe algum outro registo de tarefas não visível na registry extraída; não presumir que existe.
+3. Avaliar uma alternativa headless suportada para obter ThingInfo/ThingDevice, enriquecer CameraComponent, reconciliar `ALCameraDevice` e carregar `MediaDevice` no provider `h31.a`, sem fabricar modelos nem contornar o isolamento Android.
+4. Não iniciar ainda PoC Android/runtime nem sintetizar providers/dispositivos. Não usar classloader para executar código MERCUSYS.
+5. Preservar integralmente o fallback Accessibility 0.11.11 e os dois testes end-to-end comprovados. Nenhuma alteração à APK nesta auditoria.
+
+**Estado e documento de retoma**
+- Esta adenda foi acrescentada ao presente ficheiro-mestre; não foi criado relatório autónomo.
+- Estado actual: integração directa do motor SD continua a ser a arquitectura-alvo, sem PoC runtime; fallback Accessibility 0.11.11 continua comprovado pelos dois testes anteriores.
+- Próximo ponto exacto: auditoria DEX dirigida de referências exactas e análise de manifest/callsites do executor headless, antes de qualquer implementação.
