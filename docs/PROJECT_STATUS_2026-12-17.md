@@ -2143,3 +2143,41 @@
 - Run automática: `51495488940`, job `159141286633`; no momento deste registo estava `in_progress`, com checkout em execução e extracção ainda pendente. Não presumir resultado nem artefacto.
 - Este workflow é apenas auditoria estática. Não executa classes MERCUSYS, não acede à conta/câmara, não altera APK e não testa Pixel.
 - Próxima acção: consultar run/job/steps/logs; se concluir, descarregar e verificar artefacto, identificar o callsite exacto que constrói `iy0.a` e `WifiCameraParam`, e a implementação concreta do provider global `h31.a`. Se falhar, corrigir o extractor de acordo com os paths/erros observados. Actualizar esta secção com resultado e checksum.
+
+
+### 13.45.71 — análise dos callsites reais de WifiCameraParam e nova auditoria do registry (24-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-param-provider-callsite-audit.yml`.
+- Run `51495488940`, job `159141286633`: `completed/success`.
+- Commit analisado: `20c06266e62e2ddc61b18c154f34315ce824be8f`.
+- Artefacto `17732261118`, `mc210-sd-param-provider-callsite-audit`, 555 099 bytes.
+- SHA-256 verificado localmente: `f75f912e6b2d9571f163ef053a73e0c85012cd994723bb7b83c24d2e97daa0ef`, coincide com digest do GitHub.
+- 55 880 fontes Java descompiladas; 85 fontes extraídas.
+- Limitação do extractor: os padrões regex para `new WifiCameraParam` e `new TPMediaDevice` foram serializados com escaping excessivo e deram zero ocorrências; a contagem desses padrões não é evidência de ausência. As fontes relevantes foram pesquisadas directamente após extracção.
+
+**Callsite concreto de criação do parâmetro**
+- Fonte integral `com/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel.java`, método `z2(SnapshotBean)`.
+- O método verifica primeiro `com.tplink.libtapocameraapi.utils.h.M(deviceId)`; se não passar, publica a mensagem `play_back_clip_not_local_hint` e não inicia exportação.
+- Verifica também o limite de 10 downloads; constrói `iy0.a` a partir do `SnapshotBean), preenche identificadores e timestamps de utilizador, hub, início/fim e duração.
+- Só se `snapshotBean.q()` não for null é que cria `WifiCameraParam`, preenche `deviceId` com `mDeviceId` (ou null se vazio), `mac` com `mDeviceMac`, `deviceType` com `EnumDeviceType.TAPO_CAMERA.getDeviceType()`, e associa o objecto por `iy0.a.Y(wifiCameraParam)`.
+- Não chama `setIsDualShotCamera`; o booleano permanece no default Java `false` neste callsite.
+- Depois chama `videoDownloadManager.h(iy0.a)`. Isto confirma que o parâmetro é criado no ViewModel da reprodução/exportação e não no login AccountV2 nem na notificação FCM.
+- O uso do enum `TAPO_CAMERA` é o valor literal do SDK comum neste callsite; por si só não prova que a MC210 seja classificada como dispositivo Tapo. Não substituir por `MER_CAMERA` sem demonstrar o mapeamento aceite pelo SDK.
+- A validação `h.M(deviceId)` e a mensagem de clip não-local precisam de ser seguidas até à implementação da função; não interpretar o termo "local" como exigência de mesma Wi-Fi. A exportação remota SD da MC210 já foi confirmada empiricamente pelo utilizador.
+
+**Provider/registry: correcção de interpretação**
+- `l90.d.e.run()` executa `q71.c.b(Application)`, atribui `x.f185591a = new a()` e chama `TPMediaKit.initSDK(..., new b())`.
+- A classe local `a` nessa linha implementa `q71.x.a`, não `h31.a`/MediaDeviceCallBack. A atribuição `x.f185591a` não prova instalação do provider de `h31.b.f159604a`; esta distinção corrige a interpretação demasiado abrangente de auditorias anteriores.
+- `h31.a` é a interface `MediaDeviceCallBack`, com métodos para consultar o `TPMediaDevice` e propriedades por device ID.
+- `h31.c.G(deviceId)` consulta `h31.b.f159604a`; se o provider estiver ausente, o registo devolve null e a função retorna false. A classe concreta `h31.b` não foi incluída no artefacto e o callsite que instala o provider não ficou identificado.
+- `TPMediaKit.initSDK` instala um bridge `t31.a` que encaminha dezenas de callbacks para `MediaCallBack`; o excerto inspeccionado consulta `h31.c.p(deviceId)` para obter `TPMediaDevice`, mas não prova que este bridge instale o provider `h31.a`.
+- `MediaDeviceAPI.loadDeviceIntoSDK(List<MediaDevice>)` só prossegue quando `h31.b.f159604a != null`; converte cada `MediaDevice` em `TPMediaDevice`, incluindo MAC, model, device type, channel, capacidades e `dualShotCamera`, e chama `MediaDeviceListRepository.refreshDeviceList` → `TPMediaManager.refreshDeviceList`.
+- Assim, existem duas dependências separadas a fechar: instalação do callback/provider `h31.a` e carregamento de `MediaDevice` reais no Media SDK. Não está provado que a chamada de `TPMediaKit.initSDK` por si só satisfaça qualquer uma delas.
+
+**Nova auditoria de seguimento**
+- Criado workflow `.github/workflows/mc210-media-device-registry-audit.yml`, commit `c0427ccfb7166a5fbc49b36e3f15bca7dad6af95`.
+- Objectivo: extrair obrigatoriamente `h31/b.java`, `q71/x.java`, `t31/b.java`, `TPMediaKit`, `MediaDeviceAPI`, `MediaDeviceListRepository`, `MediaDevice`, `ALCameraDevice`, `TPCameraDeviceContext`, `TPIoTClientManager` e todas as fontes que referenciem o registry ou a conversão de dispositivos.
+- No momento desta adenda ainda não foi localizada uma run para este commit; não declarar execução iniciada/concluída. Confirmar se GitHub Actions dispara; se não, provocar novo push controlado alterando o workflow e verificar a run.
+- A próxima auditoria deve resolver: implementação de `h31.b`; quem atribui `f159604a`; quem chama `MediaDeviceAPI.loadDeviceIntoSDK`; como a lista Thing/cloud se converte em `MediaDevice`; e se o tipo de dispositivo e o flag dual-shot da MC210 são fornecidos por dados reais.
+- Nenhuma app/APK foi alterada ou executada; não houve teste Pixel. O fallback Accessibility 0.11.11 mantém-se intacto.
