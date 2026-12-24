@@ -397,8 +397,7 @@
 **Estado**
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
-- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.
-- Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.- Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.
 - O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.
 - A análise pública da secção 13.45.20 sugere que o caminho de download SD é local à rede Wi-Fi e distinto de RTSP/ONVIF Profile S. O novo workflow pretende confirmar no código se o motor SD pode ser separado do bootstrap cloud, sem fabricar contexto nem contornar autenticação.
 - Foram também desencadeadas execuções automáticas do workflow de auditoria do menu Download devido a commits documentais: Run `51159104527` estava em progresso na descodificação de recursos; Run `51159199866` estava queued. Estes runs são auxiliares e não alteram a conclusão funcional.
@@ -797,8 +796,7 @@
 **Estado**- Run `51314458624`: concluído com sucesso; artefacto inspeccionado.
 - Run `51314413958`: concluído com sucesso; artefacto inspeccionado.- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
 - Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.- Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
-- Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.
-- SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
+- Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.- SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
 - Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
 - Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
 
@@ -1197,8 +1195,7 @@
 ### 13.45.44 — auditorias v2 e descoberta do bootstrap Media SDK (23-12-2026)
 **Auditoria LoginV2Result → TCAccountBean v2**
 - Run `51394894618`, job `158798838179`: completed/success.
-- Artefacto `17689237223`, `mc210-loginv2-tcaccountbean-mapping-audit-v2`; SHA-256 `202924fece5bec182442ca371472adbac3c9bc9681abc497ef95f6d523526fdb`.
-- O relatório v2 confirmou 15 chamadas setter dentro de `TCAccountRepository.b1(String,String,LoginV2Result)`: AccountId, Email, Token, UserName, NickName, RegTime, RefreshToken, AvatarUrl, CountryCode, AppServerUrl, AppServerUrlV2, CloudUserName (duas chamadas), Password e AccountStatus.
+- Artefacto `17689237223`, `mc210-loginv2-tcaccountbean-mapping-audit-v2`; SHA-256 `202924fece5bec182442ca371472adbac3c9bc9681abc497ef95f6d523526fdb`.- O relatório v2 confirmou 15 chamadas setter dentro de `TCAccountRepository.b1(String,String,LoginV2Result)`: AccountId, Email, Token, UserName, NickName, RegTime, RefreshToken, AvatarUrl, CountryCode, AppServerUrl, AppServerUrlV2, CloudUserName (duas chamadas), Password e AccountStatus.
 - **O mapeamento campo-a-campo continua inconclusivo:** o extractor v2 encontrou as chamadas setter, mas não resolveu os argumentos locais para getters; todos aparecem como `getters=none` e `symbols=none`. Isto não é prova de ausência de dados; é limitação do extractor/JADX. A listagem global de `b1(...)` também contém falsos positivos por colisão com nomes de métodos obfuscados e não deve ser interpretada como call graph.
 - Consequência: não construir manualmente o `TCAccountBean`, nem invocar `b1` isoladamente. Próxima auditoria deve preservar o corpo completo sanitizado de `b1`, resolver atribuições locais e identificar a classe/tipo do receiver nos callsites reais.
 
@@ -1597,8 +1594,7 @@
 - Aguardar a run desencadeada pelo commit `0838dd5...`; validar o SHA do checkout, o artefacto, as chamadas não resolvidas e a resolução efectiva de overloads.
 **Estado do projecto**
 - Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste no Pixel.
-- Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.
-- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
+- Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
 - Esta secção integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
 
 
@@ -1998,7 +1994,6 @@
 2. Confirmar que todas as classes foram extraídas; se alguma continuar ausente, procurar pelo nome da classe no inventário JADX, sem relaxar silenciosamente os gates.
 3. Inspeccionar a fonte integral de `l90.d`, `o0`, `AppContext` e `TPIoTClientManager`; resolver os packages reais de ThingCloudRepository, CommonCameraRepository e MediaDeviceAPI.
 4. Manter a distinção entre sucesso técnico da auditoria e prova runtime. Não iniciar PoC ou APK nesta fase.
-
 ### 13.45.67 — fontes integrais: bootstrap Media SDK e sincronização cloud de câmaras (24-12-2026)
 
 **Execução e integridade**
@@ -2398,7 +2393,6 @@
 - ZIP descarregado para `/mnt/data/mc210-media-refresh-temporal-audit.zip`, checksum conferido e extraído em `/mnt/data/mc210_media_refresh_temporal3/`.
 - O artefacto contém agora as fontes `gc/a.java`, `gc/b.java`, `gc/c.java`, `gc/d.java`, `gc/f.java`, `gc/g.java`, bem como fontes integrais de `AppContext`, `l90/d` e `KasaUIModuleUtils`. A correcção do selector `"/gc/" in rel` resolveu a omissão anterior.
 - Análise estática dos 17 splits DEX; não executou código MERCUSYS, não fez pedidos cloud, não alterou a app/APK e não testou o Pixel.
-
 **Semântica efectiva do dispatcher**
 - `gc.f` é o `TaskDispatcher`; `gc.c` é a classe-base `Task`; `gc.g` é o `TaskRunnable`; `gc.a` fornece os executores.
 - `gc.f.m()` exige a main thread, ordena a lista de tarefas através de `hc.b.c(...)`, cria um `CountDownLatch` para as tarefas que declaram `c() == true`, submete as tarefas assíncronas e executa depois, sequencialmente na main thread, as tarefas que declaram `h() == true`.
@@ -2797,7 +2791,6 @@
 2. Se falhar, obter logs e corrigir a causa real; não aceitar gate verde sem verificar APK_WITH_DEX, DEX_COUNT, número de ficheiros Smali, erros de desassemblagem e os cinco callsites obrigatórios.
 3. Em sucesso, descarregar o artefacto, validar SHA-256 e comparar callers/targets com run DEX 51658657129 / artefacto 17797472057.
 4. Se a validação confirmar os callsites, actualizar esta adenda com resultado e concluir o cross-check; se divergirem, resolver cada diferença antes de consolidar a conclusão headless.
-
 **Estado operacional**
 - Apenas script e workflow de auditoria foram adicionados; nenhuma APK de aplicação foi construída, instalada ou executada.
 - Não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O motor alternativo `Lpc1/j` usa o deviceIdMD5 de VideoInfo para consultar o provider Media SDK e preparar demux; não exige WifiCameraParam.
 - A factory escolhe o motor alternativo `j` se WifiCameraParam for null, conforme adenda 13.46.00.
 
-### Diferença entre os dois caminhos oficiais de UI
-- `PlayBackClipViewModel.x2(SnapshotBean)` (caminho principal do menu Download):
+### Diferença entre os dois caminhos oficiais de UI- `PlayBackClipViewModel.x2(SnapshotBean)` (caminho principal do menu Download):
   - gateia com `h.M(h2(snapshotBean)));
   - constrói `Liy0/a(SnapshotBean)`;
   - popula canal, sample rate, MIME type e offset temporal;
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 ### Execução e integridade
 - Workflow: `.github/workflows/mc210-playback-request-transport-audit.yml`.
-- Run `51675839065`, job `159739083203`: `completed/success`; todos os passos, incluindo extracção e upload, concluídos.
-- Commit analisado: `374746e0fa9b3ebcadf88e33b923833415ed9c11`.
+- Run `51675839065`, job `159739083203`: `completed/success`; todos os passos, incluindo extracção e upload, concluídos.- Commit analisado: `374746e0fa9b3ebcadf88e33b923833415ed9c11`.
 - Artefacto `17805495498`, `mc210-playback-request-transport-audit.zip`, 14 070 bytes.
 - SHA-256 do ZIP, verificado localmente e coincidente com o digest GitHub: `0000e8153a8c7dcdbd1241468b76f7f255af614fb72ea31690348bdad874362a`.
 - Conteúdo: resumo JSON, inventário de 916 callsites e dump de métodos. 17 DEX; 11 classes seleccionadas.
@@ -3802,3 +3793,42 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit: `43fbbe962c19b7c0c8bbaefff0ab1e62a99d82d0`; blob SHA workflow `821ef483f28692515342446546c0a2cd5a69bff5`.
 - Run automática `51677882139`, job ainda por iniciar na última consulta; estado run `queued`.
 - Objectivo: descobrir como `IoTEdgeRegionTransfer.t` selecciona endpoint/região, como obtém/usa JWT e como é preenchido o mapa `ThingInfo`. Não executar pedidos nem alterar APK.
+
+## Adenda 13.46.13 — Run 51677882139: análise do encaminhamento IoT Edge (24-12-2026)
+
+### Execução e integridade
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`.
+- Run `51677882139`, job `159745817806`: `completed/success`.
+- Commit auditado: `43fbbe962c19b7c0c8bbaefff0ab1e62a99d82d0`.
+- Artefacto `17806295013`, ZIP SHA-256 `0f43cb57292a81ae77b86ab94235514f7a8566b80505a53630367d15ee5e75c8`, verificado localmente.
+- 17 DEX; 32 classes seleccionadas; dump 1 100 091 bytes. Análise estática, sem execução no Pixel ou tráfego.
+
+### 1. Contrato de ThingInfo
+- `ThingInfo` inclui `appServerUrl`, `edgeAppServerUrl`, `cloudGatewayUrl`, `cloudGatewayUrlV2`, `region`, `isSameRegion`, `thingName`, `edgeThingName`, `deviceType`, `model`, `deviceModel`, `mac` e metadados de estado.
+- O método `ThingCloudRepository.K0(thingUrl, sessionId, params)` procura ThingInfo no mapa interno `C` usando sessionId. Se existir, extrai appServerUrl e edgeAppServerUrl; se não, ambos podem ficar null. Passa os URLs e o `IoTJwtManager` a `IoTEdgeRegionTransfer.t(...)`.
+- Ainda não identificada a origem/preenchimento do mapa `C` nem a relação entre sessionId, thingName e ThingInfo. Não presumir que o catálogo AccountV2, por si só, povoe esse mapa.
+
+### 2. IoTEdgeRegionTransfer
+- Construtor cria mapas concorrentes e chama rotinas privadas `G()` e `F()`; as chaves de preferência incluem `iot_edge_server_ban_key_` e `device_edge_server_ban_key_`.
+- `t(IoTJwtManager, sessionId, appServerUrl, edgeAppServerUrl)` cria um Callable `IoTEdgeRegionTransfer$g3`, transforma o resultado Rx e liga callback `IoTEdgeRegionTransfer$a`. O corpo de `g3` e o callback ainda não estavam no extract.
+- `u(IoTCloudException)` formata diagnóstico com HTTP code, error code, edgeAppServerUrl, fromEdgeArea e isEdgeRequest.
+- `v(exception)` reconhece uma classe específica de erro Edge HTTP 400/code 12101; `w(exception)` reconhece HTTP 400/code 12204.
+- `z(exception)` classifica condições transitórias/baníveis: HTTP 429/code 15429; HTTP 408/code 12202; HTTP 400/code 11000 ou 12201.
+- `x(url)` consulta cache de bloqueio temporal do URL; `y(url,device)` exige URL não vazia e verifica os estados de bloqueio de servidor e dispositivo.
+- Isto demonstra gestão de edge failover/bloqueios e classificação de erros; não revela ainda qual URL é preferido, como é feito o fallback, como o JWT é obtido/injectado, nem a rota final.
+
+### 3. IoTJwtManager e mapa ThingInfo
+- A extracção inicial incluiu apenas getters seleccionados de `IoTJwtManager`; não é suficiente para descrever emissão/refresh/headers JWT.
+- O mapa `ThingCloudRepository.C` é criado vazio no construtor. O preenchimento não foi incluído nesta run. A auditoria seguinte passa a extrair todas as classes internas do repository, o Callable/callback do EdgeTransfer e todos os métodos do JwtManager.
+
+### 4. Estado e limites
+- A operação IoT_REMOTE não pode ser reduzida a token + URL: depende de ThingInfo e estado regional, IoTJwtManager, contexto HTTP de conta e contentor de DI.
+- Não se provou que o teste de exportação remota da MC210 tenha usado IoT_REMOTE; a experiência do utilizador continua a ser a prova empírica da exportação remota.
+- Não se concluiu endpoint/headers/payload HTTP, nem que a câmara concreta esteja no mapa ThingInfo.
+- APK e fallback Accessibility 0.11.11 intactos.
+
+## Suplemento 13.46.13-A — auditoria aprofundada do edge transfer e ThingInfo population
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml` ampliado para incluir `IoTEdgeRegionTransfer$g3`, callbacks internos, classes internas de `ThingCloudRepository`, e todos os métodos de `IoTJwtManager`.
+- Commit `9eb1bd92befcc7f84a5c42c6b3e577ca0375adfb`; blob SHA workflow `81162ab7cfbe59ef750decea89a2f8c77287c0a2`.
+- Run automática `51678289507`, estado `queued` na última consulta.
+- Job ainda sem resultado; próxima acção é obter artefacto, validar SHA e determinar Callable/headers/fallback e os writers de ThingCloudRepository.C.
