@@ -2761,3 +2761,37 @@
 - Commit intermédio `723a353a6e4a1869e6b19279d73b49c8335ef908`: run `51657115828`, job `159677118116` (foi lançada automaticamente; a tabela ainda não continha as últimas extensões 0x1b/0xfc-0xff).
 - Commit completo `67b59f61188e0e4e1971404e14203384a3254419`: run `51657134042`, job `159677178146`; última consulta: `in_progress`, ainda no checkout. Esta é a repetição de referência a validar; não confundir com a run intermédia.
 - A adenda 13.45.89 foi complementada com estes IDs; ainda não há artefacto nem resultado final da auditoria.
+
+
+### 13.45.90 — falha intermédia DEX, validação do parser e correcção da rastreabilidade de callsites (24-12-2026)
+
+**Execução intermédia falhada**
+- Run 51657115828, job 159677118116, commit 723a353a6e4a1869e6b19279d73b49c8335ef908: completed/failure.
+- APKM verificado; 33 entradas APK extraídas; 17 DEX encontrados.
+- Resultado do parser: PARSED=13, PARSE_ERRORS=4. Erros explícitos:
+  - classes.dex: opcode 0xfa, largura calculada 4;
+  - classes10.dex: opcode 0x18, largura calculada 5;
+  - classes3.dex: opcode 0x18, largura calculada 5;
+  - classes4.dex: opcode 0x06, largura calculada 3.
+- A causa foi a tabela de larguras ainda incompleta na revisão intermédia do script. Esta run não é válida para conclusões de cobertura.
+
+**Repetição após completar a tabela**
+- Commit 67b59f61188e0e4e1971404e14203384a3254419, content SHA do script ae61672efaa40cd0721608819b0128b2f900ab32.
+- Run 51657134042, job 159677178146: completed/success.
+- Artefacto 17797078571, mc210-dex-method-invoke-audit; ZIP SHA-256 69d915d0a11f6eb2fd1236490b8291d2010f7ec86dad18f29f9057e400f6a945, verificado localmente.
+- Resultado: 33 APK, 17 DEX, 17 analisados, zero erros de parsing. O relatório contém method_id, invokes e definições para os alvos. O checksum do APKM coincide com o esperado.
+- O relatório confirmou, entre outros, HomeMainViewModel.s5() → TPHomeLoadingManager.D, HomeMainViewModel$n.e() → TPIoTClientManager.d4/e4, CameraPreviewViewModel.f3() → X3, l90.d$f.run() → W2, l90.d$e.run() → TPMediaKit.initSDK, e a cadeia do executor de arranque.
+- Esta run corrige o problema de larguras que fez falhar a run 5, mas foi submetida a revisão adicional do próprio parser antes de ser considerada definitiva.
+
+**Defeito adicional encontrado na revisão do parser**
+- A revisão do código identificou que caller_method_idx era preenchido com a variável idx depois de esta ter sido reutilizada nos ciclos de métodos directos/virtuais da classe. O nome completo do caller no relatório era construído a partir do método correcto, mas o campo numérico podia apontar para outro método da classe.
+- Este defeito afectava a rastreabilidade do índice numérico, não a descodificação da instrução nem a identificação textual do caller/target.
+- Correcção aplicada em scripts/mc210_dex_method_invoke_audit.py: guardar current_method_idx imediatamente após resolver o método corrente e usar esse valor tanto na definição como no registo do invoke.
+- Commit correctivo: 70e0646d52f7ee9d52313218a9f0bff33e68be74; novo content SHA do script f060be57fe3b9aab9a6b222df780270cabca40b6.
+- Repetição automática lançada: run 51658657129, job 159682180105, workflow MC210 DEX Method Reference and Invoke Audit. Na última consulta encontrava-se in_progress, ainda no checkout; parsing e upload pendentes. Não declarar esta repetição concluída até confirmar o estado final, artefacto e checksum.
+
+**Limites de validação**
+- Run 6 foi validada por contagem integral dos 17 DEX e ausência de erros explícitos, mais inspecção dos alvos e callsites. Não foi ainda feito cross-check independente com uma segunda implementação DEX (baksmali/dexlib2/Androguard); por isso, ausência de erros não equivale a prova formal de conformidade do parser.
+- O parser percorre as instruções standard relevantes e regista invokes para method IDs; invoke-custom/call-site IDs e mecanismos indirectos (reflection/JNI/callbacks) exigem análise separada. Não usar os resultados como prova absoluta de ausência de dispatch indirecto.
+- Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+- Próximo passo: validar a run 51658657129, inspeccionar o novo artefacto e confirmar que os índices caller_method_idx coincidem com o índice method_id do caller e com o método textual. Depois fazer sanity-check independente, se possível, antes de consolidar a conclusão sobre refresh headless.
