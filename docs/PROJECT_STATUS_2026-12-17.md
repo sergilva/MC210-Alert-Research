@@ -2818,3 +2818,36 @@
 - Conclusão técnica actual não se altera: os invokes directos de refresh cloud completo identificados permanecem associados aos fluxos Home/Preview e ecrãs específicos; o arranque headless identificado chama o executor/registry e a tarefa de restauração W2, não demonstra por si só refresh cloud completo. Não foi demonstrado um trigger headless autónomo que materialize a MC210 no mapa IoT/Media SDK.
 - Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
 - Documento-mestre actualizado no mesmo ficheiro único; esta adenda substitui a run 6 como referência para os índices dos callsites.
+
+
+### 13.45.92 — início do cross-check independente Smali/Apktool (24-12-2026)
+
+**Objectivo**
+- Validar independentemente os callsites extraídos pelo parser DEX próprio, usando Apktool 2.7.0 (desassemblador Smali baseado na stack smali/baksmali), sem reutilizar a tabela de larguras ou o walker de instruções do script mc210_dex_method_invoke_audit.py.
+- O cross-check procura invokes Smali para TPHomeLoadingManager.D, TPIoTClientManager.X3/e4/d4/x2/W2/F4/l4/w4, TPMediaKit.initSDK, AppStartUpTaskExecutor.j/h e AppStartUpTaskRegistry.b, preservando classe/método chamador, owner/nome/proto do alvo, ficheiro Smali e linha.
+- O gate exige os callsites conhecidos Home, Preview, initSDK, W2 e executor; falha se algum APK com DEX não for desassemblado ou se faltar algum dos callsites esperados.
+- APKM continua protegido pelo SHA-256 de referência fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2.
+
+**Implementação**
+- Script: scripts/mc210_dex_independent_smali_audit.py.
+- Workflow: .github/workflows/mc210-dex-independent-smali-audit.yml.
+- Apktool instalado pelo runner Ubuntu via apt-get; versão observada nos logs: 2.7.0-dirty.
+- Primeiras runs:
+  - 51660722462, commit 87a5a5646ea007c5d013a70e4057fa7a954c5d4d: falhou no regex Python por escaping duplicado; instalação Apktool e verificação APKM passaram.
+  - 51660759446, commit 286b8bcb6e9e477c2608a5f877ec4fbfe7cb9ea4: repetiu o mesmo erro, porque o commit ainda continha a versão do script com escapes duplicados.
+  - 51660743629, commit 7ed22f0c6ecf698cb2ffd0b6ed2fd1eddb3539a3: checkout/instalação ainda em curso na última consulta; não usar como referência porque antecede a normalização final do script.
+- Correcção adicional: normalizados os escapes de regex e strings newline com exactamente uma barra invertida no source Python; removida a restrição errada que filtrava também a classe chamadora e, assim, excluía Home/Preview. Commit ccca733744815bb1169192806da346ec8d11a9d8, script content SHA b9dd8bcf88fb90b7da862b16d688bc3ada96a53d.
+- A versão corrigida foi verificada por leitura do ficheiro no commit: INVOKE, METHOD, classes(\d+)?\.dex e strings newline aparecem com escapes Python simples (uma barra no source), e a condição selecciona o owner do invoke-alvo, não exige que o caller seja uma das classes-alvo.
+- Run de referência após a correcção: 51660836396, commit ccca733744815bb1169192806da346ec8d11a9d8; job 159689386584. Na última consulta estava queued, sem passos executados. Não há artefacto nem resultado Smali ainda.
+- A run 51660759446 foi falhada por regex; não é resultado sobre a APK ou sobre os callsites. As execuções antigas não devem ser usadas como cross-check.
+
+**Ponto exacto de retoma**
+1. Consultar run 51660836396 / job 159689386584 até conclusão.
+2. Se falhar, obter logs e corrigir a causa real; não aceitar gate verde sem verificar APK_WITH_DEX, DEX_COUNT, número de ficheiros Smali, erros de desassemblagem e os cinco callsites obrigatórios.
+3. Em sucesso, descarregar o artefacto, validar SHA-256 e comparar callers/targets com run DEX 51658657129 / artefacto 17797472057.
+4. Se a validação confirmar os callsites, actualizar esta adenda com resultado e concluir o cross-check; se divergirem, resolver cada diferença antes de consolidar a conclusão headless.
+
+**Estado operacional**
+- Apenas script e workflow de auditoria foram adicionados; nenhuma APK de aplicação foi construída, instalada ou executada.
+- Não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+- Documento-mestre continua a ser o único ficheiro de continuidade.
