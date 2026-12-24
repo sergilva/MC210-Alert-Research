@@ -54,6 +54,7 @@ jobs:
             "Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;":"SD transport camera parameters",
             "Liy0/a;":"SD download task request",
             "Lcom/tplink/libtpmediaother/database/model/SnapshotBean;":"persisted SD playback recording/event row",
+            "Ljc1/a;":"device ID normalization and hash helper",
             "Lwn/s;":"SD download manager",
             "Lpc1/g0;":"SD download engine factory",
             "Lh31/a;":"MediaDevice callback interface",
@@ -79,6 +80,7 @@ jobs:
           }
           found={k:[] for k in targets}
           callsites=[]
+          snapshotbean_callsites=[]
           wifi_param_field_methods={}
           wifi_field="Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;->v5 Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;"
           for dexpath in sorted(Path(".").glob("classes*.dex")):
@@ -95,6 +97,10 @@ jobs:
                           out=ins.get_output()
                           if "Lcom/tplink/libtapocameraapi/utils/h;->M(Ljava/lang/String;)Z" in out:
                               callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+                          if ("Lcom/tplink/libtpmediaother/database/model/SnapshotBean;-><init>" in out
+                              or "Lcom/tplink/libtpmediaother/database/model/SnapshotBean;->Q(Ljava/lang/String;)V" in out
+                              or "Ljc1/a;->h(Ljava/lang/String;)Ljava/lang/String;" in out):
+                              snapshotbean_callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
                           if wifi_field in out:
                               key=(dexpath.name,owner,m.get_name(),m.get_descriptor())
                               if key not in wifi_param_field_methods:
@@ -130,6 +136,9 @@ jobs:
           (out/"eligibility-helper-callsites.json").write_text(json.dumps([
             {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
             for a,b,c,d,e,f in callsites],indent=2),encoding="utf-8")
+          (out/"snapshotbean-provenance-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in snapshotbean_callsites],indent=2),encoding="utf-8")
           field_lines=[]
           for (dexname,owner,mname,mdesc),body in sorted(wifi_param_field_methods.items()):
               field_lines.append(f"===== FIELD ACCESS {dexname} {owner}->{mname}{mdesc} =====")
@@ -142,12 +151,14 @@ jobs:
             "dex_count":len(list(Path(".").glob("classes*.dex"))),
             "target_classes":summary,
             "helper_M_callsite_count":len(callsites),
+            "snapshotbean_provenance_callsite_count":len(snapshotbean_callsites),
             "wifi_camera_param_v5_field_method_count":len(wifi_param_field_methods),
             "missing_classes":[k for k,v in found.items() if not v]
           },indent=2),encoding="utf-8")
           print("DEX_COUNT",len(list(Path(".").glob("classes*.dex"))))
           print("TARGET_CLASSES_FOUND",sum(bool(v) for v in found.values()),"OF",len(targets))
           print("HELPER_M_CALLSITES",len(callsites))
+          print("SNAPSHOTBEAN_PROVENANCE_CALLSITES",len(snapshotbean_callsites))
           print("WIFI_CAMERA_PARAM_V5_FIELD_METHODS",len(wifi_param_field_methods))
           print("MISSING_CLASSES",[k for k,v in found.items() if not v])
           PY
