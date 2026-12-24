@@ -3195,3 +3195,24 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Auditar a cadeia de `VideoInfo.deviceIdMD5` desde o `SnapshotBean`/evento de Playback até `wn.s.j()` e confirmar normalização, MAC, tipo e timestamps.
 - Em paralelo, fechar o registo IoT/Media headless: fonte real do `ALCameraDevice`, refresh que o converte em `MediaDevice`, `TPMediaDevice` e contexto TDP; verificar se a tarefa de arranque consegue fazê-lo sem Home/Preview.
 - Não construir `WifiCameraParam` artificial nem iniciar PoC até termos a origem de IDs e a prontidão do provider fundamentadas. Fallback Accessibility 0.11.11 permanece intacto.
+
+
+
+### Suplemento 13.46.00-A — proveniência do VideoInfo e nova recolha SnapshotBean (24-12-2026)
+- O método `Lwn/s.j(Liy0/a)` constrói `Lpc1/i0` com:
+  - `Liy0/a.e()` → device ID base: se existir SnapshotBean, chama `SnapshotBean.f()`; caso contrário usa o campo `iy0.a.c`;
+  - `B()` → channel ID (ou campo fallback);
+  - `w()` → start time (SnapshotBean.r() quando presente);
+  - `k()` → end time (SnapshotBean.j() quando presente);
+  - `s()` → sample rate;
+  - `p()` → MIME type;
+  - programas/streams são copiados separadamente;
+  - se `Liy0/a.v()` não for null, o valor é normalizado por `l71.c.c()` e escrito no campo correspondente de VideoInfo;
+  - `Liy0/a.D()` é copiado para `VideoInfo.WifiCameraParam`, podendo ser null.
+- A factory usa `VideoInfo.c()` como ID para `h31/c.G()`; o motor `j` usa o mesmo ID para `h31/c.I()`. A origem e semântica exacta dos campos `iy0.a.c` e `iy0.a.y` ainda serão correlacionadas com os métodos do ViewModel e SnapshotBean.
+- Nova recolha para fechar o contrato da gravação:
+  - Commit `cddf8aaf4925cec9c817a27e27ce3ec4a1345bf5`.
+  - Run `51669337364`, job `159717508008), workflow `.github/workflows/mc210-download-gate-context-audit.yml`.
+  - Foi acrescentada a classe `com.tplink.libtpmediaother.database.model.SnapshotBean` ao dump integral para inspeccionar getters `f/u/r/j` e campos.
+  - Estado na última consulta: job queued.
+- Documento-mestre não será usado como trigger da auditoria; o workflow dispara apenas por alteração do próprio workflow ou do APKM. Fallback Accessibility 0.11.11 intacto.
