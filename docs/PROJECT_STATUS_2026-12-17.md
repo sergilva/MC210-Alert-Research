@@ -1961,3 +1961,54 @@
 3. Seguir `CloudEnvironmentInitTask` → `fx0/a) → `TPIoTClientManager`, distinguindo DI de sincronização cloud.
 4. Inspeccionar `MeshNetworkManager.F1` e o serviço `hr1/d.o` para determinar se pertencem ao runtime SD ou a funções gerais.
 5. Depois fechar o caminho de dispositivos Thing até ao contexto/capacidades da MC210. Não iniciar PoC runtime/APK enquanto a sequência não estiver demonstrada.
+
+### 13.45.65 — auditoria de inicialização Media SDK e seguimento do runtime IoT (24-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-bootstrap-iot-media-init-audit.yml`.
+- Run `51481157556`, job `159093783833`: `completed/success`; verificação/extracção APKM, JADX e upload concluídos.
+- Commit analisado: `f3ce3c67593d8e0b244ad467fcedc8908d483cae`.
+- APKM oficial 2.4.931, 17 DEX; checksum validado contra `fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2`.
+- Artefacto `mc210-bootstrap-iot-media-init-audit`, ID `17724584164`, 2 336 980 bytes; SHA-256 ZIP `a840de91e6ad52c83ec795f880b9dedcf0b3b22e13b47f7187a42a0d4d4219e2`. Checksum local coincide com o digest publicado.
+- ZIP contém JSON (8 580 966 bytes) e TXT (8 049 495 bytes); 2 223 entradas/métodos pesquisados. Relatório extraído e inspeccionado em `/mnt/data/bootstrap_media_audit/`.
+- Auditoria estática JADX; não executou código MERCUSYS, não fez pedidos cloud e não testou o Pixel.
+
+**Descoberta — inicialização explícita do Media SDK**
+- A classe `l90.d` é identificada no código descompilado como `TapoAppContext`; a implementação MERCUSYS usa este contexto especializado no arranque da aplicação.
+- O método `TapoAppContext.l(Application, lt.b)` chama primeiro `super.l(application, bVar)`, configura módulos e regista tarefas no executor `gc.f`; entre as tarefas registadas está uma tarefa interna que contém a chamada `TPMediaKit.initSDK(AppContext.f109920b, AppType.MERCUSYS, z.d(), new b())`.
+- A tarefa prepara ainda `q71.c.b(Application)`, atribui um provider/adapter `x.f185591a = new a()`, e, se `d.this.s()` for verdadeiro, preenche cinco campos de configuração a partir de `h0.INSTANCE`. A condição e o significado desses cinco valores ainda não foram estabelecidos.
+- O callback passado a `TPMediaKit.initSDK` implementa `MediaCallBack`, incluindo operações de cifragem/decifragem, serviço HTTP síncrono, estatísticas de relay e gestão de credenciais NVR. Isto mostra que a inicialização não é apenas uma chamada sem dependências: existe um contrato de callback de integração com a aplicação anfitriã.
+- O fragmento de fonte obtido nesta auditoria não preservou de forma contínua todo o corpo da classe interna/tarefa e a sua posição exacta na fila `gc.f`. Embora a chamada de inicialização esteja confirmada, ainda não se deve afirmar que a tarefa corre incondicionalmente, em que ordem corre, ou se o Media SDK termina a inicialização antes do primeiro pedido SD.
+- A classe `com.tplink.mercusys.component.core.lifecycle.AppContext` delega no contexto especializado `o0`; a auditoria actual não incluiu a fonte integral de `o0`, pelo que a cadeia exacta Application → contexto especializado → tarefa Media SDK ainda carece de confirmação de classe-base e de execução do scheduler.
+- A presença de `TPMediaKit.initSDK` no APK não permite chamá-lo directamente de MC210 Alert: o classloader entre pacotes foi recusado pelo Android no Pixel com `SecurityException`. Não contornar o isolamento de aplicações, não usar `CONTEXT_IGNORE_SECURITY`, nem executar classes oficiais fora do processo MERCUSYS.
+
+**CloudEnvironmentInitTask e bootstrap**
+- A implementação genérica `CloudEnvironmentInitTask` copia parâmetros do `lt.a` associado ao `TCAccountContext` para a configuração global e inicializa serviços cloud. Mantém-se a distinção: configuração cloud/DI não equivale a inicialização Media SDK, sincronização de dispositivos ou contexto de câmara.
+- A auditoria anterior confirmou `AppContext` → provider `k0) → `b81/a.l) → contexto `lt.b) e resolução do contentor IoT. Esta auditoria não demonstra que o bootstrap genérico, isoladamente, materialize a MC210.
+
+**Implicações para a sincronização IoT**
+- `TPIoTClientManager.w4()` restaura listas serializadas de dispositivos por utilizador, incluindo a lista de câmaras, para o mapa interno `f135480o`; depende de `cloudUserName` não vazio e de cache local previamente existente.
+- `F4()` percorre os dispositivos que já estão nesse mapa; para câmaras `ALCameraDevice), constrói `MediaDevice` via `w1(...)`, detecta `CameraComponent.isSupportRemoteRecordDownload()` e chama tarefas auxiliares. Não cria a lista inicial de câmaras.
+- `l4()` também percorre o mapa já povoado, converte câmaras para `MediaDevice` e chama `MediaDeviceAPI.loadDeviceIntoSDK(...)`. Portanto, não resolve por si só a origem cloud dos dispositivos.
+- A classe `MeshNetworkManager` tem métodos `e4/f4` que removem/actualizam elementos da sua própria lista de mesh; não devem ser confundidos com `TPIoTClientManager.e4/d4` nem com a sincronização de câmaras.
+- O relatório de extracção por pesquisa não trouxe corpos completos e contínuos de todos os métodos de refresh `TPIoTClientManager`; os métodos `d4/e4/f4/X3` e o dispatch de tipos SDK MERCUSYS permanecem por fechar nesta etapa. Não inferir que `MeshNetworkManager.F1` carrega câmaras.
+
+**Nova auditoria de seguimento — fontes integrais**
+- Criado workflow `.github/workflows/mc210-media-task-device-sync-audit.yml`, commit `3a52c53163bbde6c07722f7b5dd134c05ef8956e`.
+- Run automática `51483555853`, workflow `MC210 Media Task and Device Sync Audit`, evento push; estado observado: `queued`.
+- Objectivo: extrair fontes JADX integrais de `l90.d`, `com.tplink.mercusys.component.core.lifecycle.AppContext`, `o0`, `com.tplink.libbaseui.base.core.AppContext`, `TPIoTClientManager`, `MeshNetworkManager`, `ThingCloudRepository`, `CommonCameraRepository` e `MediaDeviceAPI`. Isto permite confirmar a classe-base efectiva, scheduler e ordem das tarefas, e seguir o refresh cloud sem depender de snippets truncados.
+- Artefacto esperado: `mc210-media-task-device-sync-audit`. Ainda não existe no momento desta adenda.
+
+**Estado técnico**
+- Inicialização Media SDK: chamada `TPMediaKit.initSDK(..., AppType.MERCUSYS, ...)` identificada estaticamente; dependências de callback e execução efectiva ainda por confirmar.
+- Inicialização cloud/provider: caminho estático de arranque confirmado nas auditorias anteriores.
+- Sincronização Thing → `ThingDevice/ALCameraDevice/TPCameraDeviceContext) → `WifiCameraParam`: continua incompleta.
+- Motor SD oficial: fluxo interno estático conhecido, mas ainda sem integração independente ou teste runtime.
+- Nenhuma alteração à MC210 Alert ou APK nesta etapa. Fallback Accessibility 0.11.11 preservado e comprovado end-to-end. A exportação remota SD da MC210 continua confirmada pelo utilizador.
+
+**Retoma**
+1. Consultar run `51483555853`, job, logs, artefacto e checksum.
+2. Inspeccionar a fonte integral de `o0` e `l90.d` para confirmar a classe Application efectiva, scheduler, dependências e condição da tarefa Media SDK.
+3. Ler o callback `MediaCallBack` e separar contratos obrigatórios dos serviços que não são necessários ao downloader SD.
+4. Inspeccionar `TPIoTClientManager` integral: refresh cloud `d4/e4/f4), `X3`, `g4), `w4), `F4), `w1), `S2), `M3), `l4); identificar a origem real de `ThingInfo/ThingDevice` e a construção do contexto da MC210.
+5. Não iniciar PoC runtime/APK até a sequência mínima estar demonstrada e as dependências/licenças avaliadas.
