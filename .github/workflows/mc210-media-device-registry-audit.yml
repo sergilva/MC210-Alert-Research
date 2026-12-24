@@ -1,0 +1,97 @@
+name: MC210 Media Device Registry and Provider Audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/mc210-media-device-registry-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract APK splits
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work/apks output
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for n in z.namelist():
+                  if n.endswith(".apk"):
+                      open("work/apks/"+n.split("/")[-1],"wb").write(z.read(n))
+          PY
+      - name: Decompile and extract provider registry and camera conversion
+        run: |
+          set -euo pipefail
+          V=1.5.1
+          curl -L --fail -o /tmp/jadx.zip https://github.com/skylot/jadx/releases/download/v${V}/jadx-${V}.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          chmod +x /tmp/jadx/bin/jadx
+          mkdir -p /tmp/jadx-out
+          for apk in work/apks/*.apk; do
+            base=$(basename "$apk" .apk)
+            /tmp/jadx/bin/jadx --show-bad-code --no-res --threads-count 2 -d "/tmp/jadx-out/$base" "$apk" >/dev/null 2>&1 || true
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,shutil
+          root=Path("/tmp/jadx-out")
+          files=list(root.rglob("*.java"))
+          exact={
+            "h31/b.java","h31/a.java","h31/c.java","q71/x.java","t31/b.java",
+            "com/tplink/libmediaapi/device/MediaDeviceAPI.java",
+            "com/tplink/libmediaapi/device/repo/MediaDeviceListRepository.java",
+            "com/tplink/libmediaapi/init/TPMediaKit.java",
+            "com/tplink/libmediaapi/init/apicallback/MediaCallBack.java",
+            "com/tplink/libmediaapi/device/apibean/MediaDevice.java",
+            "com/tplink/libtapocameranetwork/bean/ALCameraDevice.java",
+            "com/tplink/libtapocameranetwork/bean/CameraBasicInfo.java",
+            "com/tplink/libtapocameranetwork/bean/CameraComponent.java",
+            "com/tplink/libtapocameranetwork/bean/TPCameraDeviceContext.java",
+            "com/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager.java",
+            "l90/d.java","com/tplink/mercusys/component/core/lifecycle/AppContext.java"
+          }
+          selected=set()
+          matches={}
+          for f in files:
+            rel=str(f.relative_to(root))
+            norm=rel.split("/sources/",1)[-1] if "/sources/" in rel else rel
+            s=f.read_text(errors="ignore")
+            reasons=[]
+            if norm in exact: reasons.append("exact")
+            if "h31.b.f159604a" in s or "MediaDeviceCallBack" in s or "MediaDeviceAPI.loadDeviceIntoSDK" in s or "refreshDeviceList(" in s:
+              reasons.append("registry-reference")
+            if "new TPMediaDevice" in s or "setDualShotCamera" in s or "isDualShotCamera" in s:
+              reasons.append("media-device-conversion")
+            if reasons:
+              selected.add(f); matches[norm]=reasons
+          out=Path("output/classes")
+          inventory=[]
+          for f in sorted(selected):
+            rel=f.relative_to(root); dest=out/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+            data=f.read_bytes(); shutil.copyfile(f,dest)
+            inventory.append({"path":str(rel),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"reasons":matches.get(str(rel).split("/sources/",1)[-1],[])})
+          report={"decompiled_java_files":len(files),"selected_files":len(inventory),"inventory":inventory}
+          Path("output/media-device-registry-audit.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print("Java files:",len(files),"selected:",len(inventory))
+          for x in inventory: print("EXTRACT",x["path"],x["bytes"],x["sha256"],x["reasons"])
+          required=["h31/b.java","q71/x.java","t31/b.java"]
+          found={str(f).split("/sources/",1)[-1] for f in selected}
+          missing=[x for x in required if x not in found]
+          print("REQUIRED_MISSING",missing)
+          if missing: raise SystemExit("Required registry classes missing")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-media-device-registry-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
