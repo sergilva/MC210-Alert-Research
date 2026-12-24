@@ -1,0 +1,120 @@
+name: MC210 Download Gate and Context Audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-download-gate-context-audit.yml"
+      - "com.mercusys.halo.apkm"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify APKM and extract base DEX
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              base=next(n for n in z.namelist() if Path(n).name.lower()=="base.apk")
+              Path("base.apk").write_bytes(z.read(base))
+          with zipfile.ZipFile("base.apk") as z:
+              names=[n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")]
+              for n in names:
+                  Path(n).write_bytes(z.read(n))
+          print("BASE_DEX_COUNT",len(names))
+          PY
+      - name: Dump exact download gates and SD context provenance
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from pathlib import Path
+          from androguard.core.dex import DEX
+          import json
+          targets={
+            "Lcom/tplink/libtapocameraapi/utils/h;":"device eligibility helper",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackClipViewModel;":"active SD download ViewModel",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlayBackControlViewModel;":"playback context and WifiCameraParam provider",
+            "Lcom/tplink/camera/tmp/viewmodel/play/PlaybackClipPlayViewModel;":"alternate playback clip ViewModel",
+            "Lcom/tplink/libtpappcommonmedia/bean/WifiCameraParam;":"SD transport camera parameters",
+            "Liy0/a;":"SD download task request",
+            "Lwn/s;":"SD download manager",
+            "Lpc1/g0;":"SD download engine factory",
+            "Lh31/a;":"MediaDevice callback interface",
+            "Lh31/b;":"MediaDevice callback provider",
+            "Lh31/c;":"MediaDevice lookup helpers",
+            "Lcom/tplink/camera/tmp/playback/sdvideo/view/PadPlayBackControlNewViFragment$a;":"tablet download callback",
+            "Lcom/tplink/camera/tmp/playback/sdvideo/view/SdPlaybackControlBabyCamFragment$f;":"baby camera download callback",
+            "Lcom/tplink/camera/tmp/view/play/PlayBackControlNewViFragment$e;":"standard playback download callback",
+            "Lcom/tplink/camera/tmp/adapter/cloudvideo/SdPlayBackSnapshotNewViAdapter;":"SD recording row and action-menu adapter",
+            "Lcom/tplink/camera/tmp/view/play/q;":"recording overflow/action-sheet helper",
+          }
+          found={k:[] for k in targets}
+          callsites=[]
+          for dexpath in sorted(Path(".").glob("classes*.dex")):
+              d=DEX(dexpath.read_bytes())
+              for c in d.get_classes():
+                  owner=c.get_name()
+                  methods=list(c.get_methods())
+                  if owner in targets:
+                      found[owner].append((dexpath.name,methods,c))
+                  for m in methods:
+                      code=m.get_code()
+                      if code is None: continue
+                      for ins in code.get_bc().get_instructions():
+                          out=ins.get_output()
+                          if "Lcom/tplink/libtapocameraapi/utils/h;->M(Ljava/lang/String;)Z" in out:
+                              callsites.append((dexpath.name,owner,m.get_name(),m.get_descriptor(),ins.get_name(),out))
+          out=Path("audit"); out.mkdir(exist_ok=True)
+          lines=[]
+          summary=[]
+          for owner,description in targets.items():
+              entries=found[owner]
+              summary.append({"owner":owner,"description":description,"class_count":len(entries),"methods":sum(len(x[1]) for x in entries)})
+              for dexname,methods,c in entries:
+                  lines.append("===== CLASS "+owner+" | "+description+" | "+dexname+" =====")
+                  try: lines.append("SUPER "+str(c.get_superclassname()))
+                  except Exception: pass
+                  try: lines.append("INTERFACES "+str(list(c.get_interfaces())))
+                  except Exception: pass
+                  for m in methods:
+                      lines.append("--- METHOD "+m.get_name()+m.get_descriptor()+" ---")
+                      code=m.get_code()
+                      if code is None:
+                          lines.append("<no code>")
+                          continue
+                      off=0
+                      for ins in code.get_bc().get_instructions():
+                          lines.append(f"{off:04x} {ins.get_name():<24} {ins.get_output()}")
+                          off+=ins.get_length()
+          (out/"download-gate-context-methods.txt").write_text("\n".join(lines),encoding="utf-8")
+          (out/"eligibility-helper-callsites.json").write_text(json.dumps([
+            {"dex":a,"caller":b,"method":c,"descriptor":d,"opcode":e,"instruction":f}
+            for a,b,c,d,e,f in callsites],indent=2),encoding="utf-8")
+          (out/"audit-summary.json").write_text(json.dumps({
+            "dex_count":len(list(Path(".").glob("classes*.dex"))),
+            "target_classes":summary,
+            "helper_M_callsite_count":len(callsites),
+            "missing_classes":[k for k,v in found.items() if not v]
+          },indent=2),encoding="utf-8")
+          print("DEX_COUNT",len(list(Path(".").glob("classes*.dex"))))
+          print("TARGET_CLASSES_FOUND",sum(bool(v) for v in found.values()),"OF",len(targets))
+          print("HELPER_M_CALLSITES",len(callsites))
+          print("MISSING_CLASSES",[k for k,v in found.items() if not v])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-download-gate-context-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
