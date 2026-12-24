@@ -2886,3 +2886,56 @@
 - Nenhuma app/APK foi alterada ou executada; não houve pedido cloud nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
 - A conclusão sobre ausência de trigger headless continua provisória até terminar este cross-check; o resultado DEX próprio continua a evidência principal, mas não é substituído por estas execuções falhadas.
 - Próximo passo exacto: consultar as runs 51660836396 e 51660846730; obter logs após conclusão; se uma falhar por timeout/desassemblagem, reduzir o trabalho ao conjunto de splits que contêm DEX e usar baksmali disassemble directamente por DEX, evitando o custo de descodificação de recursos do Apktool. Actualizar este mesmo documento com resultado final.
+
+
+### 13.45.94 — cross-check DEX independente concluído com Apktool/Smali (24-12-2026)
+
+**Execuções anteriores falhadas, agora resolvidas**
+- Runs 51660722462, 51660743629 e 51660759446 falharam todas no mesmo ponto: compilação da regex INVOKE com escapes duplicados. O APKM passou checksum e Apktool instalou correctamente; nenhuma destas falhas representa problema no APKM ou ausência de métodos.
+- Script corrigido no commit ccca733744815bb1169192806da346ec8d11a9d8, blob SHA b9dd8bcf88fb90b7da862b16d688bc3ada96a53d.
+- A versão corrigida passou a execução real, desassemblagem e comparação.
+
+**Run independente A**
+- Run 51660836396, job 159689386584: completed/success.
+- Commit ccca733744815bb1169192806da346ec8d11a9d8.
+- Artefacto 17799110673, SHA-256 do ZIP publicado cd71ff7a6720c58ee7852cf905ca267d6bc79a412895c81f996e34b5d9282ade.
+
+**Run independente B — referência de auditoria**
+- Run 51660846730, job 159689422483: completed/success.
+- Commit d0210ba3a5c17ef7805490e11343855384abdc0e; contém o mesmo script corrigido.
+- Artefacto 17798746722, mc210-dex-independent-smali-audit.zip.
+- SHA-256 GitHub e verificado localmente: cd605f3ab90da24d1f9d4b1917297d06aa2b39deff0faf5107fcca6c3bfc4fdd.
+- Apktool 2.7.0-dirty; APKM SHA-256 verificado: fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2.
+- Resultado: APK_COUNT=33; APK_WITH_DEX=1; DEX_COUNT=17; SMALI_FILES=142818; DECODE_ERRORS=0; TARGET_INVOKES=33; MISSING_EXPECTED=0.
+- Os 17 DEX estão concentrados num APK split com DEX; os restantes 32 splits não continham DEX, o que explica APK_WITH_DEX=1. Não é uma falha de cobertura.
+- Os 33 invokes foram identificados com caller owner/método, target owner/nome/proto e linha Smali.
+
+**Comparação independente exacta**
+- Run DEX própria de referência: 51658657129, job 159682180105, artefacto 17797472057, ZIP SHA-256 ccde2c18d445309fe943e001a8de0b2bd87ca8a2236f87261db5980453a96733.
+- Run DEX própria: 33 invoke sites, 17/17 DEX analisados, zero parse errors.
+- Comparação programática dos conjuntos normalizados (caller owner, caller método+proto, target owner, target nome, target proto):
+  - 33 callsites DEX;
+  - 33 callsites Smali;
+  - 0 presentes apenas no DEX;
+  - 0 presentes apenas no Smali.
+- Correspondência exacta 33/33. Esta validação independente remove a principal dúvida sobre a tabela de larguras e o registo de callsites do parser próprio para os alvos inspeccionados.
+- A auditoria independente também confirmou explicitamente:
+  - HomeMainViewModel.s5() → TPHomeLoadingManager.D;
+  - HomeMainViewModel$n.e() → TPIoTClientManager.e4/d4;
+  - CameraPreviewViewModel.f3() → TPIoTClientManager.X3;
+  - l90.d$e.run() → TPMediaKit.initSDK;
+  - l90.d$f.run() → TPIoTClientManager.W2;
+  - ru.h.l() → AppStartUpTaskExecutor.j;
+  - AppStartUpTaskExecutor.h() → AppStartUpTaskRegistry.b.
+- Também confirma invokes internos do gestor: TPHomeLoadingManager$c.a() → TPIoTClientManager.x2, TPIoTClientManager.X3() → e4/d4, E3() → F4, u4() e W2() → w4. Estes são callsites internos, não demonstram por si só um trigger headless externo.
+
+**Conclusão revista**
+- A lista de invokes directos para os alvos auditados está agora corroborada por duas implementações independentes: parser DEX próprio e desassemblagem Apktool/Smali, com igualdade exacta dos 33 callsites.
+- Não foi identificado um caller headless autónomo que inicie refresh cloud completo e materialize a MC210 no mapa IoT/Media SDK. Os caminhos externos observados continuam ligados a Home, Preview e ecrãs específicos; o executor de arranque executa a registry de tarefas e a tarefa de restauração W2, que não equivale a sync cloud completo.
+- Esta conclusão é forte para os invokes directos presentes nos DEX analisados, mas não exclui reflexão, JNI, callbacks, dispatch externo, código nativo ou lógica de bibliotecas carregadas dinamicamente. Também não prova runtime no Pixel.
+- Não houve execução de código MERCUSYS, pedido cloud, alteração da APK nem teste Pixel. Fallback Accessibility 0.11.11 intacto.
+
+**Próximo passo técnico**
+- Deixar de investir em novas variantes do parser DEX para os mesmos callsites: cross-check exacto 33/33 está concluído.
+- Avançar para identificar, dentro do refresh Home/Thing cloud já confirmado, os dados concretos que criam o ThingDevice/ALCameraDevice para a MC210 e se esse caminho pode ser chamado por um componente headless próprio sem invocar Home UI. Seguir os métodos de construção e reconciliação de ThingDevice, incluindo fonte de Thing URL/Thing Name e o caminho de M3(ThingDevice)/S2/R5, sem sintetizar dispositivos ou providers e sem executar código MERCUSYS.
+- Continuar a actualizar exclusivamente este documento-mestre.
