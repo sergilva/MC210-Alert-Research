@@ -4007,3 +4007,26 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run automática `51683356339`, run number 12, job `159763882556`; estado `queued` na consulta de 24-12-2026 23:06 UTC.
 - Esta execução inclui agora os descriptors exactos de `g3`, `a5/b5/c5`, `TPIoTClientManager` e `vq1/a$a`, além dos métodos N1/w4/f.
 - Documento actualizado por este registo de estado; aguardar conclusão da Run 51683356339 antes de aceitar os corpos das classes como auditados.
+
+
+### Run 51683356339 — selectors corrigidos e percurso MERCUSYS de listagem (24-12-2026)
+- Run `51683356339`, job `159763882556`: completed/success; commit `a6f15d3c60e06a5a2f7473e5e298a39a54ad12f9`.
+- Artefacto `17808465179`, `mc210-playback-request-transport-audit`, 206 667 bytes; SHA-256 ZIP verificado localmente: `590cf9f06050a00a6541114a8235e23bd868a491e2dd540da1c00a2dac46853f`.
+- Conteúdo: 17 DEX; 77 classes seleccionadas; 925 callsites; 26 099 linhas de dump; inclui agora `g3`, `a5`, `b5`, `c5` top-level.
+- Análise estática; sem execução da app, pedidos cloud ou teste Pixel.
+
+#### Resultados
+- `ThingCloudRepository.Y0(String)` cria `ThingListPageParams(page=0,pageSize=500)` e chama `R0(params,string,true)`. O método é exposto por `vq1/a$a.f(String)`, com nome Kotlin `getAllThingListByPageMerDevices`.
+- O único caller directo encontrado de `vq1/a$a.f(String)` é `TCDeviceRepository.U(DeviceListPageParams)`. Portanto, o percurso MER-specific é usado pelo repositório de dispositivos cloud; não é uma função autónoma de sincronização SD.
+- `TPIoTClientManager.N1()` chama `ThingCloudRepository.X0(pd1/a.a)` e agenda no scheduler `lww1/a.c()`. É invocado por dois métodos do próprio manager: `L1()` e `M1()`.
+- `TPIoTClientManager.L1()` acrescenta callbacks Rx e telemetria em torno de N1; `M1()` faz outra composição Rx com callbacks distintos. Não foi encontrado caller externo directo de L1/M1 no inventário desta run, pelo que o gatilho inicial continua por descobrir.
+- `ThingCloudRepository.X0(Z)` pede página 0, pageSize 100, obtém filtro/string de `pd1/a.b()` e chama `R0(...)`; não é o mesmo que `Y0` MER-specific.
+- Callback `a5.apply(PageListResult)` delega no mapper `ThingCloudRepository.J(...)` para acumular/converter páginas. `b5.test(Throwable)` delega em `ThingCloudRepository.e0(Throwable)`; `c5.accept(Throwable)` delega em `D(...)` para tratamento terminal. Os callbacks não introduzem outro mecanismo de sincronização.
+- `g3.call()` delega em `IoTEdgeRegionTransfer.q(url,...)`; confirma que a selecção/regra de URL é efectuada numa Callable Rx e não no thread chamador. O corpo de `q` e o callback `IoTEdgeRegionTransfer$a` ainda requerem extracção direccionada.
+- `IoTJwtManager.E()` chama `AuthApi.appAuth` com três campos do contexto de conta; `S()` chama `WebServiceV2Api.getAppServiceUrl` com três IDs de serviço IoT. O JWT IoT continua distinto do token AccountV2 e depende de `TCAccountContext` completo.
+- O método `ThingCloudRepository.Y0` não prova que a MC210 esteja incluída na resposta, nem que os `ThingInfo` obtidos tenham sido materializados em `ALCameraDevice`, `TPCameraDeviceContext` ou `TPMediaDevice`.
+
+#### Próxima auditoria
+- Expandido o workflow para incluir `TCDeviceRepository`, o método `IoTEdgeRegionTransfer.q`, e os métodos/callsites `TPIoTClientManager.L1/M1` e `TCDeviceRepository.U`.
+- Próxima questão: descobrir quem chama `TCDeviceRepository.U` e `TPIoTClientManager.L1/M1`, confirmar filtros MER e ligação da resposta a `TPIoTClientManager`/Media SDK. Não iniciar PoC até essa cadeia estar demonstrada.
+- Artefacto local `/mnt/data/mc210-playback-request-transport-audit.zip`, extraído em `/mnt/data/mc210_run516833/`.
