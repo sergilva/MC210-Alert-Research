@@ -64,20 +64,30 @@ def parse_dex(data, origin):
                 while q<end:
                     if q+2>end: raise ValueError(f'truncated instruction {origin} {owner}->{m["name"]} pc={pc}')
                     unit=u16(q); op=unit & 0xff
-                    # Complete Dalvik/DEX opcode width map (16-bit code units).
-                    if op in (0x02,0x04,0x05,0x07,0x08,0x13,0x15,0x16,0x19,0x1a,0x1c,0x1f,0x20,0x22,0x23,0x29): width=2
-                    elif op in (0x03,0x06,0x09,0x14,0x17,0x1b,0x24,0x25,0x26,0x2a,0x2b,0x2c,0x6e,0x6f,0x70,0x71,0x72,0x74,0x75,0x76,0x77,0x78,0xfc,0xfd): width=3
-                    elif op==0x18: width=5
-                    elif op in (0xfa,0xfb): width=4
-                    elif 0x2d<=op<=0x3d or 0x44<=op<=0x6d or 0x90<=op<=0xaf or 0xd0<=op<=0xe2: width=2
-                    else: width=1
+                    # Dalvik instruction widths (16-bit code units).
+                    if op == 0x00:
+                        width = 1
+                    elif op in (0x02,0x05,0x08,0x13,0x15,0x16,0x19,0x1a,0x1c,0x1f,0x20,0x22,0x23,0x29):
+                        width = 2
+                    elif op in (0x03,0x06,0x09,0x14,0x17,0x24,0x25,0x26,0x2a,0x2b,0x2c,0x6e,0x6f,0x70,0x71,0x72,0x74,0x75,0x76,0x77,0x78):
+                        width = 3
+                    elif op == 0x18:
+                        width = 5
+                    elif op in (0xfa,0xfb):
+                        width = 4
+                    elif 0x2d <= op <= 0x3d or 0x44 <= op <= 0x6d or 0x90 <= op <= 0xaf or 0xd0 <= op <= 0xe2:
+                        width = 2
+                    else:
+                        width = 1
                     mid=None
                     if op in (0x6e,0x6f,0x70,0x71,0x72,0x74,0x75,0x76,0x77,0x78,0xfa,0xfb): mid=u16(q+2)
-                    if op==0x00 and unit in (0x0100,0x0200,0x0300):
-                        if unit==0x0100: width=4+2*u16(q+2)
-                        elif unit==0x0200: width=2+4*u16(q+2)
+                    if op == 0x00 and unit in (0x0100,0x0200,0x0300):
+                        if unit == 0x0100:
+                            width = 4 + 2 * u16(q+2)
+                        elif unit == 0x0200:
+                            width = 2 + 4 * u16(q+2)
                         else:
-                            elem=u16(q+2); size=u32(q+4); width=4+(elem*size+1)//2
+                            elem = u16(q+2); size = u32(q+4); width = 4 + (elem*size+1)//2
                     if width<=0 or q+width*2>end:
                         raise ValueError(f'invalid instruction width {width} at {origin} {owner}->{m["name"]} pc={pc} op={hex(op)}')
                     if mid is not None and mid<len(methods):
