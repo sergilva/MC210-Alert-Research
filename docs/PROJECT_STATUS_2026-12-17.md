@@ -2695,3 +2695,12 @@
 - Apenas script de auditoria e workflow foram adicionados; nenhuma APK de aplicação foi construída, instalada ou executada.
 - Nenhuma classe MERCUSYS foi executada; não houve pedido cloud nem teste Pixel nesta etapa.
 - Fallback Accessibility 0.11.11 e os dois testes end-to-end confirmados permanecem intactos.
+
+
+**Correcção de cobertura — primeira execução**
+- Run inicial 51653207398, job 159664101929: falhou no passo de extracção, antes de executar o parser.
+- Verificação SHA-256 do APKM: passou (fbd8b8...062a92b2).
+- O inventário encontrou 33 entradas .apk no contentor APKM, não 17. A asserção inicial de 17 APKs era incorrecta; os 17 anteriormente referidos dizem respeito aos DEX identificados na análise histórica, não ao número de entradas APK.
+- A falha não constitui resultado sobre referências/callsites DEX; não foi gerado artefacto.
+- Workflow corrigido no commit 9ccb5935cbc62b9d264a898acfe1d57d1d7748f6: percorre todas as entradas APK, atribui prefixo numérico aos nomes de saída para evitar colisões de basename, regista cada entrada e apenas falha se não encontrar APK algum.
+- Nova run automática esperada pelo push deste commit; identificar pelo head_sha 9ccb5935cbc62b9d264a898acfe1d57d1d7748f6 e continuar a partir da verificação/extracção.
