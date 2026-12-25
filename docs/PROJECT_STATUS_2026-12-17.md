@@ -4525,3 +4525,29 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow actualizado por commit `49377dd0dff747c100a3868990a053974b0cd71b`, blob SHA `e989cb3e540789cd341160d72ca4a31a7539fba0`. Run subsequente deve extrair `HelloIOTCloudandAccountSettingInteractor`, o registry `com.tplink.hellotp.service.e`, todas as classes `Lfm1/*` (providers DI), todas as subclasses `Lgm1/*`, todos os métodos `com.tplink.hellotp.service/*`, e callsites de `PostLoginTasksRegistry$Companion.a/f`, `HelloIOTCloudService.b` e `HelloIOTCloudandAccountSettingInteractor.D0`.
 - Objectivo imediato: provar se o handler `Lgm1/f` está efectivamente injectado no Set de `AppFirebaseMessagingService`, e se o serviço Hello IoT executa alguma tarefa capaz de preparar contexto/dispositivos de câmara ou apenas tarefas de conta/serviços.
 - Nenhuma PoC, APK ou alteração ao fallback Accessibility foi iniciada nesta etapa.
+
+
+## Adenda 13.46.30 — Run 33: handler de câmara, providers FCM e serviço Hello IoT (25-12-2026)
+
+### Execução e artefacto
+- Run `51696580470`, job `159807606438`, commit `49377dd0dff747c100a3868990a053974b0cd71b`, conclusão `success`.
+- Artefacto `17813383034`, ZIP SHA-256 `ee41bc703550594eaf4590ee2cf178043bf8fbc53f33197a01094fb77693eef7`; hash local conferido. 17 DEX, 380 classes, 3.018 callsites, 26 acessos a `ThingCloudRepository.C`, 51.942 linhas.
+
+### Handler FCM e cadeia de injecção
+- `Lfm1/a` é uma fábrica singleton com seis getters de handlers: `c()`→`Lgm1/b`, `d()`→`Lgm1/c`, `e()`→`Lgm1/d`, `f()`→`Lgm1/e`, `h()`→`Lgm1/f`; `Lfm1/b`…`Lfm1/g` são adaptadores `Llv1/d` que expõem estes handlers.
+- `Lgm1/f` é o handler que declara `CAMERA_MOTION` e `CAMERA_PERSON_DETECTED`. A sua rotina herdada `Lgm1/a.a()` apenas actualiza `MeshMessageRepository` quando a condição online/contexto Mesh se verifica; não inicia refresh de dispositivos nem exportação.
+- `Lfh/b.a(AppFirebaseMessagingService, Set)` apenas atribui o Set ao campo `AppFirebaseMessagingService.d`. A classe `com.tplink.mercusys.component.core.lifecycle.m0$i` contém uma chamada a este setter. Isto prova que existe uma cadeia de injecção de membros para o serviço, mas o corpo do injector e a origem exacta do Set ainda não foram extraídos.
+- A fábrica `Lfm1/a` disponibiliza `Lgm1/f`, mas ainda não se pode declarar que o handler está efectivamente no Set runtime: é necessário inspeccionar o componente DI `m0`, o injector `m0$i`, o contrato `Llv1/d` e as ligações multibinding geradas.
+
+### Serviço Hello IoT: finalidade e limites
+- `PostLoginTasksRegistry$Companion.d(Context)` constrói dois Runnable. `postlogin.a` chama a tarefa de sincronização de efeitos de iluminação; `postlogin.b` chama `PostLoginTasksRegistry$Companion.a(Context)`, que delega em `f(Context)` e agenda `HelloIOTCloudService.b(context,false)`.
+- `HelloIOTCloudService` é um `JobIntentService`. `onHandleWork()` obtém `HelloIOTCloudandAccountSettingInteractor` via DI, executa `D0(forceUpdate)`, aguarda o resultado e, se recebe `HelloIotCloudResponse`, chama `e(response)`.
+- `HelloIOTCloudandAccountSettingInteractor.E0()` constrói `HelloIotCloudRequest`, obtém `UserContext`, invoca `ClientFactory.getAuthenticationClient()`, e trata `HelloIotCloudResponse`: persiste terminalId/config e aplica operações de configuração/conta, localização e definições de país/locale. Os campos do interactor são persistência Hello IoT, configuração da app, app, provider de localização, persistência de account settings, locale e downloadable config; não contém dependência explícita de `TPIoTClientManager`, `ThingCloudRepository` ou playback.
+- `HelloIOTCloudService.e(response)` obtém Executor e chama `HelloIOTCloudService.e$a.d(context,response)` para obter tarefas `AppStartUpTaskExecutor.c`, que são submetidas ao executor. O método `e$a.d` ainda precisa de extracção; não assumir que as tarefas são todas de configuração nem que actualizam a lista de câmaras.
+- Manifest confirma `HelloIOTCloudService` e `PostLoginTasksService` declarados como serviços internos não exportados. O serviço Hello IoT não demonstra por si só um refresh headless de câmaras.
+- A auditoria ainda não identificou qualquer ligação entre `Lgm1/f` e o motor SD, nem um caminho FCM→refresh de lista de câmaras.
+
+### Próxima auditoria
+- Workflow actualizado por commit `d3faa0fe111b3b5cd2c8133193e97af6cb08daf5`, blob SHA `fde8671ca30f67f880f2cf831cd4261867f97d50`; Run 34 foi desencadeada e deve extrair componente/injector `m0`, contratos `Llv1`, fábrica `Lfm1`, classes internas `HelloIOTCloudService.e$a` e registo de tarefas Hello IoT.
+- Fechar: (1) se `Lgm1/f` integra realmente o Set injectado em `AppFirebaseMessagingService`; (2) que tarefas são produzidas por `HelloIOTCloudService.e$a.d`; (3) se alguma tarefa de startup chama sincronização cloud/IoT de câmaras.
+- Nenhuma PoC, APK ou alteração ao fallback Accessibility foi iniciada.
