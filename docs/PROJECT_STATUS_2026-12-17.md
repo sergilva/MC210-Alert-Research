@@ -4396,3 +4396,25 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow ampliado no commit `56398054dc8a2f7c4a778b1e4242b2481fad3b3b` (content SHA `3052e5317251a8d51c84797d84e71f1babbca2c7`) para extrair todos os métodos de `AppFirebaseMessagingService`, `TapoFirebaseMessagingService`, `TPBootCompletedReceiver` e `PostLoginTasksService`.
 - Objectivo: confirmar se FCM/boot/post-login reconstrói contexto IoT e dispara refresh cloud sem Activity, ou se apenas apresenta notificações/agenda tarefas não relacionadas.
 - Aguardar Run gerada por este commit; não iniciar PoC até existir uma cadeia concreta de inicialização + registo da MC210 + contexto de download.
+
+
+### 13.46.26 — Run 27: FCM/boot/post-login entrypoints (25-12-2026)
+
+**Execução e integridade**
+- Workflow commit 56398054dc8a2f7c4a778b1e4242b2481fad3b3b; Run 51691277790, job 159790041298: success.
+- Artefacto 17811181363; ZIP SHA-256 466258a1aec9b784d912e3fa1cf938ef2d39bce3a1e8bae95b29007775a9c8bd, verificado localmente.
+- 17 DEX, 212 classes seleccionadas, 2 885 callsites; dump 40 787 linhas. Análise estática.
+
+**Resultados**
+- Manifest confirma AppFirebaseMessagingService como serviço Firebase declarado e TapoFirebaseMessagingService não é Android Service: é helper (superclasse java.lang.Object) chamado pela lógica de notificações.
+- AppFirebaseMessagingService.onMessageReceived(RemoteMessage) regista From/Data, consulta flags de estado foreground/background e percorre um Set de handlers injectados; cada handler recebe Context, RemoteMessage, flags de foreground/background e notification manager. O método não chama directamente TPHomeLoadingManager.D(), TPIoTClientManager.e4/x2/Z1, nem ThingCloudRepository.
+- AppFirebaseMessagingService.onNewToken() regista o novo token FCM e continua por investigar o callback de persistência/associação; token FCM não deve ser confundido com credencial AccountV2 ou JWT IoT.
+- TapoFirebaseMessagingService contém lógica auxiliar de mensagens/campainha e pode preparar chamadas/actividades de incoming call; o método l(CloudMessageBean) extrai device ID, calcula MD5 e prepara fluxo de chamada/notification. Não é, por si, o serviço FCM nem foi encontrado como iniciador do refresh de câmaras.
+- TPBootCompletedReceiver.onReceive() trata apenas BOOT_COMPLETED: obtém o TCAccountBean do contexto existente, valida cloud username, resolve smartaction2.terminal.a, lê shortcut_list_cache_key e chama N(list,true) para registo/actualização de SmartInfo/geofence. Não chama o refresh da lista de câmaras nem constrói um contexto de conta novo.
+- PostLoginTasksService.h(Intent) obtém ExecutorService do contentor ru/h, obtém lista de tarefas de PostLoginTasksRegistry.Companion.d(context) e submete-as. O conteúdo concreto da registry ainda não foi analisado nesta execução.
+- A pesquisa de callsites directos não mostra o serviço FCM a chamar os métodos de refresh IoT; contudo, a lista injectada de handlers ainda não foi resolvida. Não concluir ausência de caminho indirecto até auditar implementações de Lfh/c; e a registry post-login.
+
+**Próxima execução**
+- Workflow ampliado no commit a41a9dc4c7b951b087d148091711e245e3c0b227 (content SHA a326698d602d3ed5e49832a656fab268c147c524) para incluir todos os handlers do pacote com.tplink.apps.network.notification, classes Lfh/*, implementações da interface Lfh/c;, PostLoginTasksRegistry e dependências do receiver de boot.
+- Objectivo: identificar handlers que recebem FCM de motion/person e verificar se algum aciona refresh, playback, registo de câmara ou sincronização headless; mapear tarefas post-login sem presumir que sejam relevantes.
+- Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11; sem teste runtime/Pixel.
