@@ -4608,3 +4608,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Deixar de investir mais ciclos na registry Hello IoT/handlers FCM já resolvidos.
 - Focar a auditoria no ponto de materialização: que chamadas e dados concretos fazem `TPIoTClientManager.e4()/v4()/x2()/Z1()` e `S2()` quando a aplicação oficial actualiza o mapa de dispositivos, e se existe um caminho SDK reutilizável sem Activity que permita construir o contexto válido da MC210. Incluir os gates `h.M(deviceId)`, CameraComponent/remote-download capability, provider `h31.a` e o registo usado pela factory `Lpc1/g0`.
 - Manter este documento como fonte única de continuidade.
+
+
+### Actualização Run 35 — auditoria dos gates e triggers headless (25-12-2026)
+- Após fechar as questões FCM/Hello IoT na Run 34, o workflow `.github/workflows/mc210-playback-request-transport-audit.yml` foi ampliado no commit `84533af98f0b01e932e7d4ca6336ce1912e5d306` (content SHA `1743bb27615cc4673e58a1716684df82d3be6b72`).
+- A expansão acrescenta a classe `pd1/a` (flags/gates de refresh IoT), extrai todos os métodos de `TPIoTClientManager` e inclui callbacks internos de `HomeMainViewModel`, para rastrear a origem/condições do refresh e distinguir caminhos de UI de caminhos de processo.
+- Run 35: `51759420880`, run number 35, evento push, estado `queued` na consulta inicial. Ainda sem job/artefacto; não assumir execução ou resultado.
+- Próxima acção: consultar jobs/logs de Run 35; depois descarregar e verificar artefacto. Correlacionar os campos estáticos e escritores de `pd1/a` com as condições de `TPIoTClientManager.e4()`, e mapear todos os callers de `e4/d4/x2/Z1` e respectivos callbacks.
