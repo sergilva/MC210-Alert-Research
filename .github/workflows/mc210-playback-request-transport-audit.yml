@@ -206,6 +206,16 @@ jobs:
                 label="shared application lifecycle receiver inner callback"
               if label is None and owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/"):
                 label="application startup task implementation"
+              if label is None and owner.startswith("Lcom/tplink/apps/network/notification/"):
+                label="Firebase notification handler implementation"
+              if label is None and owner.startswith("Lfh/"):
+                label="Firebase notification handler contract/implementation"
+              if label is None and owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksRegistry"):
+                label="post-login task registry and implementations"
+              if label is None and owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService$"):
+                label="post-login task service callback"
+              if label is None and owner.startswith("Lcom/tplink/iot/smartaction2/terminal/"):
+                label="boot-time smart-action/geofence dependency"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
                 label="home loading refresh callback"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$"):
@@ -215,6 +225,12 @@ jobs:
                   if owner.endswith(suffix):
                     label=desc
                     break
+              try:
+                implements_firebase_handler = "Lfh/c;" in list(c.get_interfaces())
+              except Exception:
+                implements_firebase_handler = False
+              if implements_firebase_handler:
+                label = label or "Firebase handler interface implementation"
               if label is not None:
                 classes.append((dexpath.name,c,methods))
               for m in methods:
@@ -296,6 +312,11 @@ jobs:
                 owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager") or
                 (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
                 (owner=="Lcb1/v1;") or
+                (owner.startswith("Lcom/tplink/apps/network/notification/")) or
+                (owner.startswith("Lfh/")) or
+                (owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksRegistry")) or
+                (owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService$")) or
+                (owner.startswith("Lcom/tplink/iot/smartaction2/terminal/")) or
                 (owner.endswith("AppStartUpTaskExecutor;")) or
                 (owner.endswith("AppStartUpTaskRegistry;")) or
                 (owner.endswith("TapoAppContext;")) or
