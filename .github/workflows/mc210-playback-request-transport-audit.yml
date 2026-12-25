@@ -190,6 +190,9 @@ jobs:
             "Lqz0/xg;->Y9(",
             "Lqz0/xg;->td(",
             "Lhz0/wh;->Ja(",
+            "Lfh/b;->a(",
+            "Lfh/c;->",
+            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/HelloIOTCloudService;->",
           ]
           for dexpath in sorted(Path(".").glob("classes*.dex")):
             d=DEX(dexpath.read_bytes())
@@ -230,8 +233,12 @@ jobs:
                 implements_firebase_handler = "Lfh/c;" in list(c.get_interfaces())
               except Exception:
                 implements_firebase_handler = False
-              if implements_firebase_handler:
-                label = label or "Firebase handler interface implementation"
+              try:
+                extends_firebase_handler = c.get_superclassname() == "Lfh/c;"
+              except Exception:
+                extends_firebase_handler = False
+              if implements_firebase_handler or extends_firebase_handler:
+                label = label or "Firebase notification handler (Lfh/c subclass)"
               if label is not None:
                 classes.append((dexpath.name,c,methods))
               for m in methods:
@@ -315,8 +322,8 @@ jobs:
                 (owner=="Lcb1/v1;") or
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
                 (owner.startswith("Lfh/")) or
-                (owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksRegistry")) or
-                (owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService$")) or
+                owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/") or
+                (str(c.get_superclassname())=="Lfh/c;") or
                 (owner.startswith("Lcom/tplink/iot/smartaction2/terminal/")) or
                 (owner.endswith("AppStartUpTaskExecutor;")) or
                 (owner.endswith("AppStartUpTaskRegistry;")) or
