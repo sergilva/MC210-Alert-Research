@@ -4359,3 +4359,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Parser do AndroidManifest corrigido no commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c` para extrair componentes, atributo `exported`, permissões e intent-filters.
 - Run `51690268954`, run number 24, job `159786737335`, iniciou com o commit `45f867f64270d7ca9cf2061db331ea870596b2bb`; ainda em execução na última consulta. Esta execução antecede a correcção do parser, pelo que o seu resultado de Manifest não deve ser aceite até se confirmar a versão de workflow executada.
 - Aguardar Run correspondente ao commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c` e validar sucesso/artefacto antes de aceitar o relatório do Manifest.
+
+
+**Actualização do estado das execuções de lifecycle**
+- Run 24: `51690268954`, job `159786737335`, commit `45f867f64270d7ca9cf2061db331ea870596b2bb`; DEX extraction concluída, script de auditoria ainda `in_progress`. Este commit tem o parser Manifest anterior à correcção.
+- Run 25: `51690282513`, job `159786780506`, commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c`; execução `in_progress`, inclui parser corrigido do Manifest.
+- Run 26: `51690355216`, job `159787022535`, commit `8e9eb93c8f95d5575f6a1b7800a67f8c1d1c8824`; `in_progress) na última consulta; além do Manifest, selecciona explicitamente os corpos das classes internas `ApplicationStateReceiverDelegate$*` e `ApplicationStateReceiver$*`.
+- Run 26 é a execução mais completa e deve ser usada como referência final; Runs 24/25 são intermédias e podem ser ignoradas se Run 26 concluir com sucesso.
