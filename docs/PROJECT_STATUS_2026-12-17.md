@@ -4423,3 +4423,35 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 **Estado da Run 28**
 - A expansão gerou Run 28: 51694997162, commit a41a9dc4c7b951b087d148091711e245e3c0b227; estado queued na última consulta.
 - A Run 28 é a referência para fechar os handlers FCM e a registry post-login; aguardar conclusão e inspeccionar artefacto antes de conclusões sobre processamento de notificações de movimento/pessoa.
+
+
+
+### 13.46.27 — Run 28: FCM handler base class e post-login task registry (25-12-2026)
+
+**Execução e integridade**
+- Run 28: `51694997162`, job `159802376623`, commit `a41a9dc4c7b951b087d148091711e245e3c0b227`; conclusão `success`.
+- Artefacto `17812248118`, ZIP SHA-256 `8d873b4d9dc682348d4f57e8f4e4255fcde5b36a4e9ecdd54ece9852908f4222`, verificado localmente em `/mnt/data/mc210-run28-audit.zip`.
+- 17 DEX, 346 classes seleccionadas, 2 885 callsites e 3 782 415 bytes de dump de métodos.
+
+**FCM — correcção importante do selector**
+- `AppFirebaseMessagingService.onMessageReceived()` percorre o Set injectado de `Lfh/c` e chama `Lfh/c.h(Context, RemoteMessage, online, foreground, notificationManager)`.
+- `Lfh/c` não é uma interface: é uma classe-base de handlers, com fluxo comum `h()` que desserializa `CloudMessageBean`, verifica `messageType` contra a lista `f()`, executa hook `a()`, avalia `g()`, resolve canal `c()`, Intent `d()` e ID `e()`, e publica notificação.
+- Os hooks de parsing/dispatch aparecem sem corpo no DEX para esta classe-base; os handlers concretos devem ser localizados por herança (`get_superclassname() == Lfh/c;`), não por `get_interfaces()`. A tentativa de Run 28 seleccionou a classe-base mas não os subclasses. **Não está fechado o mapeamento de handlers FCM nem se o handler de movimento/pessoa faz qualquer refresh IoT.**
+- A Run 28, portanto, não prova nem exclui um caminho FCM indirecto para sincronização headless.
+
+**Pós-login**
+- `PostLoginTasksRegistry$Companion.d(Context)` cria uma lista com duas tarefas Runnable: classes `postlogin/a` e `postlogin/b`. A execução Run 28 não tinha incluído essas classes, pelo que o conteúdo das tarefas ainda não está determinado.
+- `PostLoginTasksRegistry$Companion.f(Context)` chama `HelloIOTCloudService.b(context, false)`. A semântica deste método e o caller de `f()` ainda precisam de ser extraídos; não assumir que inicializa o contexto de câmaras nem que é irrelevante.
+- O método `e()` da Companion obtém um interactor de lighting effects e executa uma coroutine de sincronização; este ramo é de efeitos de iluminação, não prova sync de câmaras.
+- `PostLoginTasksService` executa a lista de Runnables em ExecutorService. A registry concreta e os serviços auxiliares devem ser separados por função.
+
+**Correcção de auditoria e execuções seguintes**
+- Primeiro commit de extensão pós-Run28: `dbc482a43ca1f016298b31e35b5fda447c83ddfc` (Run 29 `51695504725`, job `159804069877`); acrescentou a classe HelloIOTCloudService, mas a revisão revelou que as condições de selecção dos subclasses ainda não tinham sido alteradas. Não usar Run 29 como auditoria completa.
+- Correcção do selector no commit `0244e47bf6e02c78472227de2191f1afe4aa06d1`, workflow content SHA `5c38908db12ce93be1c31fb9e905e7b364642a2b`: selecciona classes cujo superclass é `Lfh/c;`, inclui todos os tipos em `postlogin/` e amplia os callsites para handlers e `HelloIOTCloudService`.
+- Run 30 `51695537515`, run number 30, associada ao commit `0244e47bf6e02c78472227de2191f1afe4aa06d1`; estado queued na última consulta. Esta é a execução válida para resolver os subclasses e tarefas pós-login.
+- Sem alterações à APK ou ao fallback Accessibility 0.11.11; análise estática apenas, sem teste runtime/Pixel.
+
+**Próximos passos**
+1. Aguardar e analisar Run 30; confirmar classes concretas que estendem `Lfh/c` e respectivos métodos `a`–`h`, bem como os módulos Hilt/Dagger que as injectam no Set do serviço FCM.
+2. Extrair classes `postlogin/a`, `postlogin/b`, `HelloIOTCloudService` e callsites de `PostLoginTasksRegistry$Companion.f(Context)`.
+3. Só depois concluir se há uma rota FCM ou pós-login que inicialize a lista/contexto de câmaras sem Activity. Não iniciar PoC até a cadeia de inicialização e os inputs obrigatórios estarem identificados.
