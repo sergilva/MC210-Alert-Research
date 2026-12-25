@@ -69,7 +69,9 @@ jobs:
             "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;":"Tapo/MERCUSYS Firebase messaging service",
             "Lcom/tplink/iot/smartaction2/terminal/TPBootCompletedReceiver;":"boot-completed receiver",
             "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;":"post-login background task service",
-            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/HelloIOTCloudService;":"post-login IoT cloud service bootstrap",
+            "Lcom/tplink/hellotp/service/HelloIOTCloudService;":"post-login IoT cloud service bootstrap",
+            "Lgm1/a;":"MERCUSYS FCM mesh-message handler",
+            "Lgm1/e;":"MERCUSYS FCM notification handler",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
@@ -192,7 +194,9 @@ jobs:
             "Lhz0/wh;->Ja(",
             "Lfh/b;->a(",
             "Lfh/c;->",
-            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/HelloIOTCloudService;->",
+            "Lcom/tplink/hellotp/service/HelloIOTCloudService;->",
+            "Lgm1/a;->",
+            "Lgm1/e;->",
           ]
           for dexpath in sorted(Path(".").glob("classes*.dex")):
             d=DEX(dexpath.read_bytes())
@@ -323,6 +327,7 @@ jobs:
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
                 (owner.startswith("Lfh/")) or
                 owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/") or
+                owner.startswith("Lgm1/") or
                 (str(c.get_superclassname())=="Lfh/c;") or
                 (owner.startswith("Lcom/tplink/iot/smartaction2/terminal/")) or
                 (owner.endswith("AppStartUpTaskExecutor;")) or
