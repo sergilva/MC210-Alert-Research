@@ -4455,3 +4455,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 1. Aguardar e analisar Run 30; confirmar classes concretas que estendem `Lfh/c` e respectivos métodos `a`–`h`, bem como os módulos Hilt/Dagger que as injectam no Set do serviço FCM.
 2. Extrair classes `postlogin/a`, `postlogin/b`, `HelloIOTCloudService` e callsites de `PostLoginTasksRegistry$Companion.f(Context)`.
 3. Só depois concluir se há uma rota FCM ou pós-login que inicialize a lista/contexto de câmaras sem Activity. Não iniciar PoC até a cadeia de inicialização e os inputs obrigatórios estarem identificados.
+
+
+**Actualização do estado das Runs 29/30**
+- Run 29 `51695504725`, job `159804069877`: checkout e verificação do APKM concluídos; passo de extracção/análise DEX ainda `in_progress`. A execução usa o commit intermédio `dbc482a...` e não contém a correcção completa do selector.
+- Run 30 `51695537515`, job `159804180317`: checkout e verificação do APKM concluídos; passo de extracção/análise DEX em `in_progress`. Esta é a execução que contém o selector corrigido no commit `0244e47...`.
+- Não há ainda artefacto nem conclusão para Run 30; não declarar o resultado dos subclasses ou das tarefas post-login até o artefacto ser descarregado e inspeccionado.
