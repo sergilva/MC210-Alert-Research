@@ -222,6 +222,10 @@ jobs:
                 label="post-login task registry and implementations"
               if label is None and owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService$"):
                 label="post-login task service callback"
+              if label is None and owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/"):
+                label="post-login task and registry implementation"
+              if label is None and owner.startswith("Lgm1/"):
+                label="MERCUSYS Firebase notification handler implementation"
               if label is None and owner.startswith("Lcom/tplink/iot/smartaction2/terminal/"):
                 label="boot-time smart-action/geofence dependency"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
