@@ -4418,3 +4418,8 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow ampliado no commit a41a9dc4c7b951b087d148091711e245e3c0b227 (content SHA a326698d602d3ed5e49832a656fab268c147c524) para incluir todos os handlers do pacote com.tplink.apps.network.notification, classes Lfh/*, implementações da interface Lfh/c;, PostLoginTasksRegistry e dependências do receiver de boot.
 - Objectivo: identificar handlers que recebem FCM de motion/person e verificar se algum aciona refresh, playback, registo de câmara ou sincronização headless; mapear tarefas post-login sem presumir que sejam relevantes.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11; sem teste runtime/Pixel.
+
+
+**Estado da Run 28**
+- A expansão gerou Run 28: 51694997162, commit a41a9dc4c7b951b087d148091711e245e3c0b227; estado queued na última consulta.
+- A Run 28 é a referência para fechar os handlers FCM e a registry post-login; aguardar conclusão e inspeccionar artefacto antes de conclusões sobre processamento de notificações de movimento/pessoa.
