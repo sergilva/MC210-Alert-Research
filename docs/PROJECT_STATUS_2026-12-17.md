@@ -4390,3 +4390,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A Run 26 fecha a extracção correcta do Manifest, mas não extraiu ainda os corpos das classes Firebase nem do receiver de boot. Estes são agora os candidatos concretos a investigar: `AppFirebaseMessagingService`, `TapoFirebaseMessagingService`, `TPBootCompletedReceiver` e os respectivos callsites para `TPIoTClientManager`, `TPHomeLoadingManager`, `ThingCloudRepository` e inicialização de contexto.
 - Próxima execução deve seleccionar os três componentes e superclasses/callbacks, rastrear `onMessageReceived`, `onNewToken`, `onReceive`, tarefas WorkManager/JobIntentService e os caminhos de dispatch. Não concluir que o serviço FCM chama o refresh antes de verificar o corpo e os callsites.
 - Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11; não foi feito teste runtime/Pixel nesta etapa.
+
+
+**Continuação — auditoria dirigida aos componentes headless do Manifest**
+- Workflow ampliado no commit `56398054dc8a2f7c4a778b1e4242b2481fad3b3b` (content SHA `3052e5317251a8d51c84797d84e71f1babbca2c7`) para extrair todos os métodos de `AppFirebaseMessagingService`, `TapoFirebaseMessagingService`, `TPBootCompletedReceiver` e `PostLoginTasksService`.
+- Objectivo: confirmar se FCM/boot/post-login reconstrói contexto IoT e dispara refresh cloud sem Activity, ou se apenas apresenta notificações/agenda tarefas não relacionadas.
+- Aguardar Run gerada por este commit; não iniciar PoC até existir uma cadeia concreta de inicialização + registo da MC210 + contexto de download.
