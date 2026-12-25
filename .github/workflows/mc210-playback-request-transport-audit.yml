@@ -69,6 +69,7 @@ jobs:
             "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;":"Tapo/MERCUSYS Firebase messaging service",
             "Lcom/tplink/iot/smartaction2/terminal/TPBootCompletedReceiver;":"boot-completed receiver",
             "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;":"post-login background task service",
+            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/HelloIOTCloudService;":"post-login IoT cloud service bootstrap",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
