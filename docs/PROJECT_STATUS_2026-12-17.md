@@ -4366,3 +4366,27 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run 25: `51690282513`, job `159786780506`, commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c`; execução `in_progress`, inclui parser corrigido do Manifest.
 - Run 26: `51690355216`, job `159787022535`, commit `8e9eb93c8f95d5575f6a1b7800a67f8c1d1c8824`; `in_progress) na última consulta; além do Manifest, selecciona explicitamente os corpos das classes internas `ApplicationStateReceiverDelegate$*` e `ApplicationStateReceiver$*`.
 - Run 26 é a execução mais completa e deve ser usada como referência final; Runs 24/25 são intermédias e podem ser ignoradas se Run 26 concluir com sucesso.
+
+
+### 13.46.25 — Runs 24–26: falha intermédia e auditoria Manifest concluída (25-12-2026)
+
+**Execuções e integridade**
+- Run 24: `51690268954`, job `159786737335`, commit `45f867f64270d7ca9cf2061db331ea870596b2bb`: failure no passo de auditoria.
+- Causa exacta no log: `ModuleNotFoundError: No module named 'androguard.core.bytecodes'` (linha 182 do script). O commit antecede a correcção do import do parser Manifest; não é falha na extracção DEX/APKM.
+- Correcção já aplicada no workflow no commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c`, substituindo o caminho de import por `from androguard.core.apk import APK`.
+- Run 25: `51690282513`, job `159786780506`, commit `1d72d4bd711cb6628e4dab255cab501fd2f45a1c`: success; parser Manifest corrigido, mas sem selecção completa das classes internas.
+- Run 26: `51690355216`, job `159787022535`, commit `8e9eb93c8f95d5575f6a1b7800a67f8c1d1c8824`: success; inclui parser corrigido e classes internas `ApplicationStateReceiverDelegate$*` e `ApplicationStateReceiver$*`.
+- Artefacto Run 26: `17811205681`, `mc210-playback-request-transport-audit`; ZIP SHA-256 `d8123e3a1fd8d6a99ae81f358e4048ade950cc50a8766518f97defedf6d6d6ae` (verificado localmente). Extraído em `/mnt/data/mc210_run26/`.
+- 17 DEX, 208 classes seleccionadas. A falha da Run 24 está efectivamente ultrapassada pelas Runs 25/26; não repetir o mesmo commit obsoleto.
+
+**Manifest — componentes headless relevantes**
+- Manifest confirmado para pacote `com.mercusys.halo`; permissões incluem `RECEIVE_BOOT_COMPLETED`, `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE` e `FOREGROUND_SERVICE_DATA_SYNC`.
+- Serviços Firebase declarados: `com.tplink.apps.network.notification.AppFirebaseMessagingService` (intent `com.google.firebase.MESSAGING_EVENT`) e `com.tplink.iot.firebase.TapoFirebaseMessagingService` (mesmo intent). Ambos `exported=false`.
+- Receiver de boot: `com.tplink.iot.smartaction2.terminal.TPBootCompletedReceiver` com `android.intent.action.BOOT_COMPLETED`; pertence ao subsistema smart-action/geofencing e ainda não há prova de que inicie refresh de câmaras.
+- `AppStartUpTaskExecutor` e serviços PostLogin/PostLogout também constam do Manifest, mas a auditoria anterior da registry encontrou apenas tarefas de componentes/lighting; não assumir que façam sync de câmaras.
+- `ApplicationStateReceiver` é um receiver interno de callbacks de Activity/processo registado por `AppContext`; não é um componente declarado no Manifest. Os métodos extraídos mostram callbacks lifecycle e não revelam, por si, refresh IoT headless.
+
+**Conclusão e próxima investigação**
+- A Run 26 fecha a extracção correcta do Manifest, mas não extraiu ainda os corpos das classes Firebase nem do receiver de boot. Estes são agora os candidatos concretos a investigar: `AppFirebaseMessagingService`, `TapoFirebaseMessagingService`, `TPBootCompletedReceiver` e os respectivos callsites para `TPIoTClientManager`, `TPHomeLoadingManager`, `ThingCloudRepository` e inicialização de contexto.
+- Próxima execução deve seleccionar os três componentes e superclasses/callbacks, rastrear `onMessageReceived`, `onNewToken`, `onReceive`, tarefas WorkManager/JobIntentService e os caminhos de dispatch. Não concluir que o serviço FCM chama o refresh antes de verificar o corpo e os callsites.
+- Nenhuma alteração à APK nem ao fallback Accessibility 0.11.11; não foi feito teste runtime/Pixel nesta etapa.
