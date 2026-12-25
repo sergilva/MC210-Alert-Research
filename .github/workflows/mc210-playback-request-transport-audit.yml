@@ -126,6 +126,9 @@ jobs:
           classes=[]
           callsites=[]
           field_accesses=[]
+          pd1_field_refs=[]
+          pd1_string_refs=[]
+          pd1_static_fields=[]
           needles=[
             "Lcom/tplink/libtapocameranetwork/transport/iotremote/IoTRemoteSession;->h(",
             "Ltz0/f;->b(",
@@ -232,6 +235,14 @@ jobs:
             for c in d.get_classes():
               owner=c.get_name()
               methods=list(c.get_methods())
+              if owner=="Lpd1/a;":
+                try:
+                  for f in c.get_static_fields():
+                    try: init=str(f.get_init_value())
+                    except Exception: init="<encoded-value-unavailable>"
+                    pd1_static_fields.append({"dex":dexpath.name,"field":f.get_name(),"descriptor":f.get_descriptor(),"initial_value":init})
+                except Exception as e:
+                  pd1_static_fields.append({"dex":dexpath.name,"error":type(e).__name__+":"+str(e)})
               label=targets.get(owner)
               if label is None and owner.startswith("Lcom/tplink/libiotcloud/repository/ThingCloudRepository$"):
                 label="ThingCloudRepository inner callback / map writer"
@@ -293,6 +304,10 @@ jobs:
                 if code is None: continue
                 for ins in code.get_bc().get_instructions():
                   out=ins.get_output()
+                  if "Lpd1/a;->" in out:
+                    pd1_field_refs.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"opcode":ins.get_name(),"instruction":out})
+                  if ins.get_name().startswith("const-string") and any(x in out for x in ("MER_CAMERA","MER_DOORBELL","MER.IPCAMERA","MER.DOORBELL")):
+                    pd1_string_refs.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"opcode":ins.get_name(),"instruction":out})
                   if "ThingCloudRepository;->C" in out:
                     field_accesses.append({"dex":dexpath.name,"caller":owner,"method":m.get_name(),"descriptor":m.get_descriptor(),"opcode":ins.get_name(),"instruction":out})
                   if any(x in out for x in needles) or "TPHomeLoadingManager" in out or "TPIoTClientManager$j0" in out or "Lru/h;" in out or "Lru/a;" in out:
@@ -414,7 +429,10 @@ jobs:
           (out/"playback-transport-methods.txt").write_text("\n".join(lines),encoding="utf-8")
           (out/"playback-transport-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
           (out/"thingcloudrepository-C-field-accesses.json").write_text(json.dumps(field_accesses,indent=2),encoding="utf-8")
-          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"methods":len(ms)} for d,c,ms in classes],"target_callsites":len(callsites),"thingcloudrepository_C_field_accesses":len(field_accesses),"output_lines":len(lines)},indent=2),encoding="utf-8")
+          (out/"pd1-a-static-fields.json").write_text(json.dumps(pd1_static_fields,indent=2),encoding="utf-8")
+          (out/"pd1-a-field-references.json").write_text(json.dumps(pd1_field_refs,indent=2),encoding="utf-8")
+          (out/"pd1-a-constant-references.json").write_text(json.dumps(pd1_string_refs,indent=2),encoding="utf-8")
+          (out/"audit-summary.json").write_text(json.dumps({"dex_count":len(list(Path(".").glob("classes*.dex"))),"selected_class_count":len(classes),"classes":[{"dex":d,"owner":c.get_name(),"methods":len(ms)} for d,c,ms in classes],"target_callsites":len(callsites),"thingcloudrepository_C_field_accesses":len(field_accesses),"pd1_static_fields":len(pd1_static_fields),"pd1_field_references":len(pd1_field_refs),"pd1_constant_references":len(pd1_string_refs),"output_lines":len(lines)},indent=2),encoding="utf-8")
           print("SELECTED_CLASSES",len(classes))
           print("TARGET_CALLSITES",len(callsites))
           print("THINGCLOUDREPOSITORY_C_FIELD_ACCESSES",len(field_accesses))
