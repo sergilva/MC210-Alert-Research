@@ -4627,3 +4627,37 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Manter o motor SD como arquitectura-alvo e o fallback Accessibility 0.11.11 preservado. Não iniciar PoC/runtime/APK até a sequência mínima e os argumentos obrigatórios estarem demonstrados.
 - Manter este ficheiro como documento-mestre único de continuidade.
 
+
+
+### Run 35 — análise aprofundada do artefacto e gates MERCUSYS (25-12-2026)
+- O artefacto foi novamente descarregado nesta sessão a partir do GitHub Actions: Run `51759420880`, artefacto `17837509168`, ZIP `mc210-run35-audit.zip`. SHA-256 recalculado: `ddd875364a701791425187cea7afcba704cd98b3aaf5504dc55fd1d13f84d607`, coincidente com o digest registado no GitHub.
+- Conteúdo do ZIP: `audit-summary.json`, `playback-transport-methods.txt`, `playback-transport-callsites.json`, `android-manifest-components.json`, `thingcloudrepository-C-field-accesses.json`. Foram confirmados 17 DEX, 446 classes seleccionadas, **3 197** callsites no inventário (corrige o número preliminar 3 106 registado na nota inicial da Run 35) e 56 918 linhas de métodos extraídas. Estes são números de cobertura da auditoria, não de comportamento runtime.
+
+#### Gates de configuração `pd1/a`
+- O corpo de `pd1/a.<clinit>()` lê o booleano estático `i` para decidir se acrescenta `MER_CAMERA` e `MER_DOORBELL` às listas de tipos de dispositivo usadas pelo SDK; quando `i` não está activo, o ramo constrói listas com famílias TAPO/KASA, sem esses tipos MER. O mesmo gate `i` é consultado por `TPIoTClientManager.S4()` e `R4()` para o caminho de preparação BLE.
+- O booleano estático `a` escolhe duas estratégias distintas: em `TPIoTClientManager.e4()`, quando activo, o refresh online usa `L1()` + preparação Wi-Fi/BLE; quando inactivo, acrescenta `G1(account)` (que chama `TCDeviceRepository.G()`) e combina esse resultado com `L1()` e Wi-Fi. `H1()`, usado por `Z1()`, também devolve lista vazia quando `a` está activo e chama `TCDeviceRepository.G()` quando está inactivo. Em `S2()`, `a` escolhe entre a combinação que processa directamente o mapa ThingDevice e o ramo alternativo que reconcilia TDP/TCDeviceBean.
+- **Limite importante:** a extracção de métodos não inclui a tabela DEX `static_values`/valores iniciais dos campos. Não foram encontradas instruções `sput-boolean`/`iput-boolean` para `pd1/a.a` ou `pd1/a.i` nos métodos seleccionados, mas isso não permite concluir qual o valor efectivo em runtime nem excluir inicialização por valores codificados, reflexão, JNI ou classes fora do âmbito. Os valores de `a` e `i` ficam **por determinar**; não os assumir como `false`.
+
+#### Refresh e callers confirmados
+- Foram confirmados exactamente nove callsites directos para `TPIoTClientManager.e4(...)`: `CameraHubDetailViewModel.p5`, `RelaySettingsViewModel.n6`, `HomebaseMigrateViewModel.Y6`, `HomebaseMirrorScreenViewModel.Z3`, `DeviceShareViewModel.m3`, `HomeMainViewModel$n.e`, `HomeRoomDeviceViewModel.R2`, e os wrappers internos `TPIoTClientManager.X3` e `c4`.
+- Os dois callsites directos de `x2(...)` são `TPHomeLoadingManager$c.a` e `TPIoTClientManager$j0.a`. `x2()` limpa o mapa auxiliar `R`, reinicializa estado e combina `Z1(account)` com preparação BLE; não é uma simples consulta de um dispositivo.
+- `Z1(account)` combina `H1()` e `M1()`. `H1()` usa `TCDeviceRepository.G()` conforme o gate `a`; `M1()` parte de `N1()`. `e4()` e `x2()` são fluxos de sincronização/refresh, não funções autónomas de exportação SD.
+- `v4(TCAccountBean, boolean)`, chamado por `TPHomeLoadingManager.K`, actualiza o bean de conta através de `F5()`, actualiza a subscrição de mensagens e chama `u4()`; não equivale por si só a uma sincronização completa da lista de dispositivos.
+
+#### Materialização do dispositivo e Media SDK
+- `TPIoTClientManager.W2(account, ...)` restaura primeiro a cache local com `w4()`, percorre os dispositivos que já estão no mapa interno e cria/obtém contextos via `T4()`. Não contém, por si, a obtenção remota da lista inicial.
+- `L3(TCDeviceBean)` cria `ALCameraDevice` quando `TCDeviceBean.isCameraObject()` é verdadeiro. `S2()` é um ponto de reconciliação que pode inserir dispositivos no mapa interno; a sua execução depende dos resultados cloud/TDP e do gate `a`.
+- `F4()` percorre o mapa existente, converte câmaras não-sub-lens em `MediaDevice` por `w1()` e chama o registo do Media SDK. Também consulta `CameraComponent.isSupportRemoteRecordDownload()` para a capacidade de download remoto. `l4()` apenas percorre o mapa já existente e chama `MediaDeviceAPI.loadDeviceIntoSDK()`; não materializa uma MC210 ausente.
+- `X4(ALCameraDevice)` insere explicitamente uma câmara no mapa e cria o respectivo contexto via `U4()`, mas não foi identificado nesta auditoria um caller headless que forneça a MC210 real a esse método.
+- Portanto, a sequência necessária mantém-se: obter a MC210 por uma fonte cloud compatível com a família MER, convertê-la em `ALCameraDevice`, reconciliar/inserir no mapa, obter `TPCameraDeviceContext` com contexto de conta válido, obter `CameraComponent` e confirmar `isSupportRemoteRecordDownload()`, registar no Media SDK e só depois invocar o motor SD.
+
+#### Conclusão Run 35
+- A auditoria fecha os callers directos de `e4()` e `x2()` e demonstra que a preparação do Media SDK trabalha sobre o mapa de dispositivos já materializado; `l4()` não resolve a ausência da MC210.
+- O gate `pd1/a.i` é agora uma pista prioritária: controla explicitamente a inclusão de tipos `MER_CAMERA` nas listas de tipos do SDK. O seu valor real e a origem de configuração ainda não estão demonstrados.
+- **Não encontrado no âmbito seleccionado:** caminho directo FCM/Hello IoT/startup que materialize a MC210 no mapa de `TPIoTClientManager` e no Media SDK sem passar pelos fluxos de refresh da aplicação. Isto não exclui reflexão/JNI/callbacks dinâmicos ou componentes não seleccionados.
+- Nenhuma alteração à APK, nenhuma PoC/runtime, nenhum teste do motor SD no Pixel e nenhum impacto no fallback Accessibility 0.11.11.
+
+#### Próxima etapa técnica
+- Criar uma auditoria dirigida (Run 36) que extraia do DEX os campos e valores iniciais `static_values` de `pd1/a`, todas as leituras/escritas/reflexões desses campos nos 17 DEX, e o caminho de configuração que determina `i` (suporte MER) e `a` (estratégia de sincronização).
+- Seguir os callbacks concretos de `e4()` até `S2()`, `F4()`, `w1()` e `CameraComponent`; identificar a fonte de dados que pode fornecer a MC210 MER à lista do SDK, sem presumir que o catálogo AccountV2 e `TCDeviceRepository.G()` são a mesma fonte.
+- Manter a arquitectura-alvo do motor SD e o fallback Accessibility 0.11.11. Não iniciar PoC/runtime/APK até os valores dos gates, a origem do dispositivo e os argumentos necessários ao contexto estarem provados.
