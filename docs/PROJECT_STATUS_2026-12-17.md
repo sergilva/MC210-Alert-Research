@@ -4551,3 +4551,23 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow actualizado por commit `d3faa0fe111b3b5cd2c8133193e97af6cb08daf5`, blob SHA `fde8671ca30f67f880f2cf831cd4261867f97d50`; Run 34 foi desencadeada e deve extrair componente/injector `m0`, contratos `Llv1`, fábrica `Lfm1`, classes internas `HelloIOTCloudService.e$a` e registo de tarefas Hello IoT.
 - Fechar: (1) se `Lgm1/f` integra realmente o Set injectado em `AppFirebaseMessagingService`; (2) que tarefas são produzidas por `HelloIOTCloudService.e$a.d`; (3) se alguma tarefa de startup chama sincronização cloud/IoT de câmaras.
 - Nenhuma PoC, APK ou alteração ao fallback Accessibility foi iniciada.
+
+
+## Adenda 13.46.31 — Run 34: conclusão da auditoria e estado da inspecção (25-12-2026)
+
+### Execução e integridade
+- Run `51697065869`, job `159809241602`, commit auditado `d3faa0fe111b3b5cd2c8133193e97af6cb08daf5`: `completed/success`; todos os passos do job concluídos.
+- Artefacto `17813461632`, `mc210-playback-request-transport-audit.zip`; SHA-256 `17951cbbc1756170777a1dba63dececa51f2e8b4035185d4a6401a17fd2558e5`. O digest coincide com o digest publicado pelo GitHub.
+- Artefacto com cinco ficheiros: `audit-summary.json`, `playback-transport-methods.txt`, `playback-transport-callsites.json`, `android-manifest-components.json`, `thingcloudrepository-C-field-accesses.json`.
+- Log confirma APKM SHA-256 esperado e verificado, 17 DEX extraídos, 400 classes seleccionadas, 3 106 callsites seleccionados, 26 acessos ao campo `ThingCloudRepository.C` e 54 881 linhas de métodos no dump.
+- A análise de conteúdo do ZIP ainda não foi concluída nesta etapa. Os contadores e a integridade do artefacto não constituem prova sobre a composição do Set FCM nem sobre as tarefas Hello IoT.
+
+### Estado técnico
+- A execução passou; os resultados substantivos de Run 34 permanecem por inspeccionar.
+- Questões ainda abertas: (1) se o handler `Lgm1/f` é efectivamente incluído no Set injectado em `AppFirebaseMessagingService`; (2) que tarefas são devolvidas por `HelloIOTCloudService.e$a.d(Context, HelloIotCloudResponse)`; (3) se alguma dessas tarefas prepara/sincroniza dispositivos de câmara ou chama `TPIoTClientManager`/repositórios IoT.
+- A tentativa de leitura do artefacto foi interrompida por indisponibilidade temporária da funcionalidade de análise de dados. Não foi feita interpretação parcial dos métodos, nem se declara qualquer das questões fechada.
+- Não houve alteração ao código da app, APK nova, PoC, execução do motor SD ou alteração ao fallback Accessibility 0.11.11.
+
+### Próxima acção
+- Quando a análise de dados voltar a estar disponível, inspeccionar o artefacto `17813461632` (já descarregado em `/mnt/data/mc210-run34-audit.zip`) e validar directamente os corpos de `m0`, `m0$i`, providers `Lfm1/*`, contrato `Llv1/*`, `HelloIOTCloudService.e$a.d` e classes concretas das tarefas.
+- Só depois actualizar as conclusões técnicas e decidir a próxima auditoria. Manter este ficheiro como único documento-mestre.
