@@ -48,6 +48,7 @@ jobs:
             "Lcom/tplink/libiotcloud/repository/b5;":"Thing list error mapper",
             "Lcom/tplink/libiotcloud/repository/c5;":"Thing list terminal callback",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"IoT device manager sync entrypoints",
+            "Lpd1/a;":"IoT device refresh feature flags and gates",
             "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
@@ -149,6 +150,7 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F4(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;-><init>(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
+            "Lpd1/a;->",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;-><init>(",
             "Lvq1/a$a;->d(",
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;->",
@@ -263,6 +265,8 @@ jobs:
                 label="Firebase handler provider binding contract"
               if label is None and owner.startswith("Lcom/tplink/iot/smartaction2/terminal/"):
                 label="boot-time smart-action/geofence dependency"
+              if label is None and owner.startswith("Lcom/tplink/iot/viewmodel/home/HomeMainViewModel$"):
+                label="home ViewModel refresh callback / trigger"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
                 label="home loading refresh callback"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$"):
@@ -361,6 +365,7 @@ jobs:
                 owner.startswith("Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver$") or
                 owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/") or
                 owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager") or
+                owner.startswith("Lcom/tplink/iot/viewmodel/home/HomeMainViewModel$") or
                 (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
                 (owner=="Lcb1/v1;") or
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
