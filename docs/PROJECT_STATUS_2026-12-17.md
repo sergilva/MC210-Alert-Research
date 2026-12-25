@@ -4571,3 +4571,40 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 ### Próxima acção
 - Quando a análise de dados voltar a estar disponível, inspeccionar o artefacto `17813461632` (já descarregado em `/mnt/data/mc210-run34-audit.zip`) e validar directamente os corpos de `m0`, `m0$i`, providers `Lfm1/*`, contrato `Llv1/*`, `HelloIOTCloudService.e$a.d` e classes concretas das tarefas.
 - Só depois actualizar as conclusões técnicas e decidir a próxima auditoria. Manter este ficheiro como único documento-mestre.
+
+
+## Adenda 13.46.32 — Run 34: composição FCM confirmada e tarefas Hello IoT extraídas (25-12-2026)
+
+### Inspecção local do artefacto
+- O ZIP `/mnt/data/mc210-run34-audit.zip` foi aberto e extraído localmente para `/mnt/data/mc210_run34/`; SHA-256 novamente calculado: `17951cbbc1756170777a1dba63dececa51f2e8b4035185d4a6401a17fd2558e5`.
+- O artefacto contém 17 DEX auditados, 400 classes seleccionadas, 3 106 callsites e 54 881 linhas no dump. A inspecção incidiu nos corpos DEX extraídos, não apenas no resumo JSON.
+
+### FCM — composição exacta do Set confirmada
+- `m0$i.d()` constrói um `ImmutableSet.of(...)` com cinco valores obtidos de providers guardados em `m0$j.c` a `m0$j.g`.
+- `m0$j$a.get()` faz o dispatch para providers `Lfm1/g`, `Lfm1/c`, `Lfm1/f`, `Lfm1/d` e `Lfm1/e`, respectivamente.
+- A fábrica `Lfm1/a` confirma os retornos: `c()`→singleton `Lgm1/b`; `d()`→`Lgm1/c`; `e()`→`Lgm1/d`; `f()`→`Lgm1/e`; `h()`→`Lgm1/f`.
+- Assim, o Set injectado em `AppFirebaseMessagingService` inclui efectivamente `Lgm1/f`, handler que declara `CAMERA_MOTION` e `CAMERA_PERSON_DETECTED`. A incerteza anterior sobre a inclusão runtime no multibinding está fechada ao nível da composição gerada pelo DEX.
+- O método `m0$i.b(AppFirebaseMessagingService)` obtém esse Set por `d()` e entrega-o a `Lfh/b.a(...)`, que o atribui ao serviço.
+- Esta prova fecha a injecção, mas não cria um caminho de sincronização: o processamento do handler de câmara previamente extraído não chama directamente `TPIoTClientManager`, `TPHomeLoadingManager`, `ThingCloudRepository` nem o motor SD.
+
+### Hello IoT — lista exacta de tarefas
+- `HelloIOTCloudService.e(response)` chama `HelloIOTCloudService.e$a.d(context,response)` e submete cada tarefa devolvida ao Executor.
+- `e$a.d(Context,HelloIotCloudResponse)` constrói exactamente duas tarefas:
+  1. `com.tplink.hellotp.service.c`, cujo `run/a()` chama `e$a.b(response,context)` e depois `e$a.e(...)`. A tarefa `e()` trata a configuração `onboardingDiscoveryTimeout`, converte-a para `OnboardingDiscoveryTimeoutPersistence` e persiste-a.
+  2. `com.tplink.hellotp.service.d`, cujo `run/a()` chama `e$a.a(response,context)` e depois `e$a.f(...)`. A tarefa `f()` trata a configuração `videoSummary`, converte-a para `nx/a` e actualiza a preferência através de `nx/b`.
+- Nenhuma das duas tarefas contém chamadas a `TPIoTClientManager`, `ThingCloudRepository`, repositórios de câmara, playback ou exportação SD. São tarefas de configuração Hello IoT (onboarding timeout e Video Summary).
+- A registry de startup genérica auditada nesta execução também contém apenas duas tarefas: inicialização/configuração de App Manager (`wu/a.g()`) e sincronização de Lighting Effects (`domain/lightingeffects/e`). Não são tarefas de sincronização de câmaras.
+- Portanto, a rota Hello IoT/PostLogin examinada não fornece o bootstrap headless do contexto de câmaras necessário ao motor SD.
+
+### Conclusão consolidada
+- **Fechado:** o handler de FCM de movimento/pessoa `Lgm1/f` está efectivamente no Set injectado em `AppFirebaseMessagingService`.
+- **Fechado:** `HelloIOTCloudService.e$a.d()` cria apenas tarefas de onboarding discovery timeout e Video Summary.
+- **Fechado:** as duas tarefas da `AppStartUpTaskRegistry` extraídas não fazem refresh de câmaras.
+- **Não demonstrado:** um caminho FCM, Hello IoT ou startup que, sem Activity, materialize/sincronize a MC210 no mapa de `TPIoTClientManager` e no registo Media SDK exigido pela factory SD.
+- A conclusão é limitada aos callsites e corpos incluídos no artefacto; não exclui reflexão, JNI, callbacks dinâmicos ou outro serviço ainda não seleccionado.
+- Nenhuma alteração à APK, PoC ou fallback Accessibility 0.11.11. Não foi executado o motor SD no Pixel.
+
+### Próxima etapa recomendada
+- Deixar de investir mais ciclos na registry Hello IoT/handlers FCM já resolvidos.
+- Focar a auditoria no ponto de materialização: que chamadas e dados concretos fazem `TPIoTClientManager.e4()/v4()/x2()/Z1()` e `S2()` quando a aplicação oficial actualiza o mapa de dispositivos, e se existe um caminho SDK reutilizável sem Activity que permita construir o contexto válido da MC210. Incluir os gates `h.M(deviceId)`, CameraComponent/remote-download capability, provider `h31.a` e o registo usado pela factory `Lpc1/g0`.
+- Manter este documento como fonte única de continuidade.
