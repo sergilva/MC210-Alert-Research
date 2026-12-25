@@ -4461,3 +4461,39 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run 29 `51695504725`, job `159804069877`: checkout e verificação do APKM concluídos; passo de extracção/análise DEX ainda `in_progress`. A execução usa o commit intermédio `dbc482a...` e não contém a correcção completa do selector.
 - Run 30 `51695537515`, job `159804180317`: checkout e verificação do APKM concluídos; passo de extracção/análise DEX em `in_progress`. Esta é a execução que contém o selector corrigido no commit `0244e47...`.
 - Não há ainda artefacto nem conclusão para Run 30; não declarar o resultado dos subclasses ou das tarefas post-login até o artefacto ser descarregado e inspeccionado.
+
+
+### 13.46.28 — Run 30: resultado do selector FCM e da registry pós-login (25-12-2026)
+
+**Execução e integridade**
+- Run 30 `51695537515`, job `159804180317`, commit `0244e47bf6e02c78472227de2191f1afe4aa06d1`; conclusão `success`.
+- Artefacto `17812727525`; SHA-256 `75d2b2674fca81f5867a6e8116eeaf7a0b8a3704c440d577ff3aec70fa6c3a7a`, verificado localmente em `/mnt/data/mc210-run30-audit.zip`.
+- 17 DEX, 347 classes seleccionadas, 2 898 callsites e 49 657 linhas de métodos.
+
+**FCM — resultado concreto**
+- O selector corrigido ainda não incluiu automaticamente os subclasses de `Lfh/c` no dump de métodos, apesar de as referências de construtor surgirem nos callsites. Foram encontrados `Lgm1/a` e `Lgm1/e` através dessas referências.
+- `Lgm1/a` confirma `SUPER Lfh/c;`. O método `b(RemoteMessage)` lê os campos FCM `msgId`, `msgType`, `time`, `content`, `title`, `networkname`, `deviceId` para criar `CloudMessageBean`.
+- `Lgm1/a.a(CloudMessageBean, online, foreground)` só entra quando o estado `online` é verdadeiro; obtém `MeshNetworkManager.P1()` e, se existir contexto de mesh, chama `MeshMessageRepository.G(true)`. Isto é actualização de mensagens Mesh, não sincronização da lista de câmaras nem exportação SD.
+- `Lgm1/a.d(...)` constrói Intent para `MessageCenterCombineActivity` quando online/contexto Mesh disponível; caso contrário abre WelcomeActivity.
+- `Lgm1/e` é outro handler referenciado por chamada de método herdado `e(CloudMessageBean)`, mas a sua classe e restante implementação não foram extraídas. Não inferir que seja handler de eventos de câmara.
+- `AppFirebaseMessagingService` continua a fazer dispatch genérico por Set injectado; não há prova de que o FCM de movimento/pessoa actualize o mapa de câmaras em background.
+
+**Pós-login — novos alvos concretos**
+- `PostLoginTasksRegistry$Companion.d(Context)` instancia exactamente duas tarefas Runnable:
+  - `com.tplink.hellotp.features.accountmanagement.login.postlogin.a`
+  - `com.tplink.hellotp.features.accountmanagement.login.postlogin.b`
+- Estas duas classes não foram incluídas no dump Run30: o filtro de métodos seleccionava o pacote, mas a fase de selecção de classes não lhes atribuía label. Corrigido no workflow seguinte.
+- `PostLoginTasksRegistry$Companion.f(Context)` chama `com.tplink.hellotp.service.HelloIOTCloudService.b(context, false)`. A classe de serviço é `com.tplink.hellotp.service.HelloIOTCloudService` (não está no pacote `features.accountmanagement.login.postlogin`); o alvo anterior tinha o package errado.
+- `PostLoginTasksRegistry$Companion.a(Context)` chama `f(Context)`; caller externo e condições de execução ainda por identificar.
+- `PostLoginTasksRegistry$Companion.e()` é o ramo de sincronização de lighting effects, não evidência de sync de câmaras.
+
+**Correcção de selecção e runs seguintes**
+- Run 31 `51696051290`, commit `0a3f9052525cce3cd8c2ba9e01c0b0f51b005969`: workflow corrige os alvos para `HelloIOTCloudService` e declara `Lgm1/a` e `Lgm1/e`; execução estava em curso na última consulta. Este commit ainda não corrige o label genérico para as classes `postlogin/a` e `postlogin/b`.
+- Run 32 `51696078931`, commit `afecda91bd73a434f4bd2edf0f28d037b88b8612`: acrescenta labels genéricos para todas as classes do pacote `postlogin/` e para `Lgm1/`; estado queued na última consulta. É a execução válida para extrair tarefas a/b, serviço IoT e ambos os handlers FCM.
+- A próxima expansão deverá incluir callsites de `PostLoginTasksRegistry$Companion.a/f`, `HelloIOTCloudService.b`, construtores e implementações Hilt/Dagger que povoam o Set de `Lfh/c`.
+- Sem alterações à APK nem ao fallback Accessibility 0.11.11; análise estática apenas.
+
+**Conclusão provisória**
+- A hipótese de que o handler Mesh `Lgm1/a` faz refresh de câmaras está excluída pelo corpo do método: só actualiza `MeshMessageRepository`.
+- A hipótese de que FCM de câmara dispara sincronização headless ainda não está resolvida porque `Lgm1/e` e a composição completa do Set não foram auditados.
+- A rota pós-login ainda pode ser relevante: `HelloIOTCloudService.b(context,false)` e as duas tarefas Runnable carecem de inspecção.
