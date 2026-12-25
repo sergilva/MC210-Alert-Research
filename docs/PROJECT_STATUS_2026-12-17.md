@@ -4497,3 +4497,31 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A hipótese de que o handler Mesh `Lgm1/a` faz refresh de câmaras está excluída pelo corpo do método: só actualiza `MeshMessageRepository`.
 - A hipótese de que FCM de câmara dispara sincronização headless ainda não está resolvida porque `Lgm1/e` e a composição completa do Set não foram auditados.
 - A rota pós-login ainda pode ser relevante: `HelloIOTCloudService.b(context,false)` e as duas tarefas Runnable carecem de inspecção.
+
+
+## Adenda 13.46.29 — Runs 31/32: handlers FCM de câmara e tarefas pós-login (25-12-2026)
+
+### Execuções e artefactos
+- Run 31: `51696051290`, job `159805860508`, commit `0a3f9052525cce3cd8c2ba9e01c0b0f51b005969`, sucesso. Artefacto `17813405646`; SHA-256 ZIP `0490522a48f1fde586473fa9005769412fcebc802bedb278674a8ad3d6f16575`. 17 DEX, 349 classes seleccionadas, 2.940 callsites, 26 acessos ao campo `ThingCloudRepository.C`, 49.864 linhas de métodos.
+- Run 32: `51696078931`, job `159805951223`, commit `afecda91bd73a434f4bd2edf0f28d037b88b8612`, sucesso. Artefacto `17812109633`; SHA-256 ZIP `a3dd796633dc7c84afe8240976adbfef9371331e7b38803f98e1efe5e31ff038`. 17 DEX, 355 classes seleccionadas, 2.940 callsites, 26 acessos a `ThingCloudRepository.C`, 50.330 linhas.
+
+### Handler FCM de câmara identificado
+- Run 32 incluiu as seis subclasses `Lgm1/a`…`Lgm1/f` de `Lfh/c`.
+- `Lgm1/f.f()` declara explicitamente os tipos `CAMERA_MOTION` e `CAMERA_PERSON_DETECTED`, além de outros tipos de eventos e estados de câmara. É o handler FCM de eventos de câmara relevante para movimento/pessoa.
+- `Lgm1/f.b(RemoteMessage)` lê o mapa FCM, verifica a combinação de `RemoteMessage.getMessageType()` com `deviceType` através de `com.tplink.mercusys.util.p.h`, chama `vq1/a$a.m(RemoteMessage)` no ramo de incompatibilidade e constrói `CloudMessageBean` com msgId, msgType, time, content, title, networkname e deviceId.
+- O processamento comum está em `Lfh/c.h(Context,RemoteMessage,online,foreground,notificationManager)`: parseia a mensagem, confirma que o msgType pertence à lista `f()`, chama `a(bean,online,foreground)`, obtém configuração de notificação, constrói Intent e publica a notificação. Não se trata de uma chamada directa ao motor SD.
+- `Lgm1/f` herda `Lgm1/a.a()`. Esta rotina só obtém `MeshNetworkManager.P1()` e chama `MeshMessageRepository.G(true)` no ramo em que o primeiro booleano recebido é falso e existe contexto Mesh. Não chama `TPIoTClientManager`, `TPHomeLoadingManager`, `ThingCloudRepository`, nem o motor de exportação. Não confundir o handler de eventos FCM com uma rotina de refresh/download.
+- `Lgm1/e` é um handler distinto, centrado em `NEW_FIRMWARE`, `DECO_NEW_FIRMWARE`, `NEW_FIRMWARE_DOWNLOAD` e `NEW_FIRMWARE_DOWNLOAD_FAILED`; não é o handler de movimento/pessoa.
+- `Lgm1/b` cobre alertas de segurança/IoT e outros tipos; `Lgm1/c` acrescenta metadados serviceType/reportType; `Lgm1/d` especializa o tratamento Mesh; `Lgm1/f` é o handler de câmara. A composição exacta do Set injectado em `AppFirebaseMessagingService` ainda não foi fechada: `Lfh/b` é apenas setter do Set, e o único provider `Lfm1/a.f()` extraído neste recorte devolve `Lgm1/e`. A ligação de DI e a inclusão efectiva de `Lgm1/f` no Set permanecem por provar.
+
+### Tarefas pós-login e serviço Hello IoT
+- `PostLoginTasksRegistry$Companion.d(Context)` cria exactamente duas tarefas Runnable: `postlogin.a` e `postlogin.b`.
+- `postlogin.a.run()` chama `PostLoginTasksRegistry$Companion.b()`, que executa sincronização de efeitos de iluminação, condicionada por flags/preferências. Não é refresh de câmaras.
+- `postlogin.b.run()` chama `PostLoginTasksRegistry$Companion.a(Context)`, que delega em `f(Context)`; esta agenda `HelloIOTCloudService.b(context,false)` via `JobIntentService.enqueueWork`.
+- `HelloIOTCloudService.onHandleWork()` obtém `HelloIOTCloudandAccountSettingInteractor` via DI, executa `D0(forceUpdate)`, aguarda o resultado `IOTResponse` e, em caso de resposta `HelloIotCloudResponse`, agenda tarefas devolvidas por `HelloIOTCloudService.e(response)` num Executor. O serviço pertence ao subsistema Hello IoT/conta; não é, pelo corpo extraído, o caminho `TPIoTClientManager.e4()` de sincronização da lista de câmaras.
+- A implementação de `HelloIOTCloudandAccountSettingInteractor.D0()`, as tarefas produzidas a partir de `HelloIotCloudResponse`, o caller/gate que agenda `PostLoginTasksService` e o grafo de DI de `Lgm1/f` ainda não foram extraídos. Não concluir que o serviço é irrelevante para toda a inicialização IoT até auditar o interactor e os seus efeitos concretos.
+
+### Próxima auditoria
+- Workflow actualizado por commit `49377dd0dff747c100a3868990a053974b0cd71b`, blob SHA `e989cb3e540789cd341160d72ca4a31a7539fba0`. Run subsequente deve extrair `HelloIOTCloudandAccountSettingInteractor`, o registry `com.tplink.hellotp.service.e`, todas as classes `Lfm1/*` (providers DI), todas as subclasses `Lgm1/*`, todos os métodos `com.tplink.hellotp.service/*`, e callsites de `PostLoginTasksRegistry$Companion.a/f`, `HelloIOTCloudService.b` e `HelloIOTCloudandAccountSettingInteractor.D0`.
+- Objectivo imediato: provar se o handler `Lgm1/f` está efectivamente injectado no Set de `AppFirebaseMessagingService`, e se o serviço Hello IoT executa alguma tarefa capaz de preparar contexto/dispositivos de câmara ou apenas tarefas de conta/serviços.
+- Nenhuma PoC, APK ou alteração ao fallback Accessibility foi iniciada nesta etapa.
