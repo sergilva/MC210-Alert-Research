@@ -70,8 +70,11 @@ jobs:
             "Lcom/tplink/iot/smartaction2/terminal/TPBootCompletedReceiver;":"boot-completed receiver",
             "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;":"post-login background task service",
             "Lcom/tplink/hellotp/service/HelloIOTCloudService;":"post-login IoT cloud service bootstrap",
+            "Lcom/tplink/hellotp/service/HelloIOTCloudandAccountSettingInteractor;":"Hello IoT cloud/account settings interactor",
+            "Lcom/tplink/hellotp/service/e;":"post-login Hello IoT task registry",
             "Lgm1/a;":"MERCUSYS FCM mesh-message handler",
             "Lgm1/e;":"MERCUSYS FCM notification handler",
+            "Lgm1/f;":"camera motion/person FCM handler",
             "Lqz0/xg;":"playback transport client base",
             "Lhz0/wh;":"transport selector and playback API wrapper",
             "Lcom/tplink/libtapocameranetwork/model/Request;":"camera request envelope",
@@ -195,6 +198,15 @@ jobs:
             "Lfh/b;->a(",
             "Lfh/c;->",
             "Lcom/tplink/hellotp/service/HelloIOTCloudService;->",
+            "Lcom/tplink/hellotp/service/HelloIOTCloudandAccountSettingInteractor;->",
+            "Lcom/tplink/hellotp/service/e;->",
+            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksRegistry$Companion;->a(",
+            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksRegistry$Companion;->f(",
+            "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;->",
+            "Lgm1/f;->",
+            "Lgm1/b;->",
+            "Lgm1/c;->",
+            "Lgm1/d;->",
             "Lgm1/a;->",
             "Lgm1/e;->",
           ]
@@ -226,6 +238,10 @@ jobs:
                 label="post-login task and registry implementation"
               if label is None and owner.startswith("Lgm1/"):
                 label="MERCUSYS Firebase notification handler implementation"
+              if label is None and owner.startswith("Lfm1/"):
+                label="Firebase notification handler dependency-injection provider"
+              if label is None and owner.startswith("Lcom/tplink/hellotp/service/"):
+                label="Hello IoT cloud service and post-login task implementation"
               if label is None and owner.startswith("Lcom/tplink/iot/smartaction2/terminal/"):
                 label="boot-time smart-action/geofence dependency"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
@@ -332,6 +348,8 @@ jobs:
                 (owner.startswith("Lfh/")) or
                 owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/") or
                 owner.startswith("Lgm1/") or
+                owner.startswith("Lfm1/") or
+                owner.startswith("Lcom/tplink/hellotp/service/") or
                 (str(c.get_superclassname())=="Lfh/c;") or
                 (owner.startswith("Lcom/tplink/iot/smartaction2/terminal/")) or
                 (owner.endswith("AppStartUpTaskExecutor;")) or
