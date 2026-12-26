@@ -4738,3 +4738,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Auditar o caminho completo de obtenção de `CameraComponent` para um `ALCameraDevice` baseado em Thing: origem de `thingName`, `thingUrl/appServerUrl`, chamada `ThingApi.getThingComponent`, conversão `ThingComponentResult`→`CameraComponent`, cache/contexto e gates para `isSupportRemoteRecordDownload()`.
 - Determinar se o ramo `S2) pode ser invocado a partir de um serviço/worker headless com `TCAccountContext` válido sem inicializar Activities; localizar construtores/providers mínimos e eventuais dependências de lifecycle.
 - Manter a distinção entre prova estática e teste real. Não iniciar PoC/APK até os parâmetros obrigatórios e o ciclo de vida do contexto estarem fundamentados.
+
+
+#### Run 40 — auditoria de CameraComponent e contexto headless (lançada, 26-12-2026)
+- Workflow expandido no commit `5666ecbf4e12373adc5deb031633bd66692f9122` (workflow blob SHA `d138f58a356482f6592aa3a9421214c25fa99059`); o commit também sucede a actualização documental Run 39 `3e61ab2859c9d0402d9b59d24790db7f258fd7eb`.
+- Run `51871233227`, número 40, evento push, head SHA `5666ecbf4e12373adc5deb031633bd66692f9122`; estado confirmado no GitHub Actions: `queued` no momento desta adenda. Não declarar resultado até obter conclusão.
+- Âmbito acrescentado: classe `CommonCameraRepository`, `TPCameraDeviceContext`, DTOs ThingComponent, callsites `ThingApi.getThingComponent`, capacidade `CameraComponent.isSupportRemoteRecordDownload()`, construtores e cadeia de contexto. O extractor mantém o APKM original e não modifica a APK.
