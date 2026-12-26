@@ -114,7 +114,7 @@ jobs:
             "Ll90/d$e;":"Tapo Media SDK startup task",
             "Ll90/d$e$b;":"Media SDK callback and device reload bridge",
             "Li81/a;":"home loading account refresh callback",
-            "Li81/b;":"home loading account refresh completion callback"
+            "Li81/b;":"home loading account refresh completion callback",
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;":"application foreground/background lifecycle delegate",
             "Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;":"shared Android application lifecycle receiver",
             "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;":"MERCUSYS lifecycle registration context",
