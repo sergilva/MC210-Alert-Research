@@ -245,6 +245,10 @@ jobs:
             "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;->a2(",
             "Lvq1/a$a;->m(",
             "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;->t(",
+            "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;->x(",
+            "Lgj/c;->j(",
+            "Lgj/c;->m(",
+            "Lcom/tplink/libtpnetwork_tapo/enumerate/EnumNotificationMsgType;->fromString("
             "Lcom/tplink/mercusys/util/p;->h(",
             "Lgm1/f;->b(",
             "Lfh/c;->h(",
