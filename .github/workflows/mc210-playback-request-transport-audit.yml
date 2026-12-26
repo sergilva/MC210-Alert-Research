@@ -66,6 +66,7 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/model/ComponentBean;":"camera component name/version representation",
             "Lxy0/c;":"device event to camera repository sync caller",
             "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository;":"camera API repository and device repository creation",
+            "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository$":"camera API repository inner callbacks and device materialization",
             "Lcom/tplink/libtpnetwork_tapo/iprovider/tapo/camera/iTapoCameraProvider;":"camera provider interface and method dispatch",
             "Lcom/tplink/libtpnetwork_tapo/iprovider/base/iDeviceProvider;":"generic device provider interface",
             "Lb91/a;":"camera/device provider singleton registry",
@@ -250,6 +251,8 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;->",            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F1(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->g2(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->h2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->H5(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->t1(",
             "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;->j(",
             "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;->b(",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T(",
@@ -350,6 +353,8 @@ jobs:
                 label="home ViewModel refresh callback / trigger"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager$"):
                 label="home loading refresh callback"
+              if label is None and owner.startswith("Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository$"):
+                label="Camera API repository inner callback / device materialization"
               if label is None and owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$"):
                 label="IoT manager sync callback / trigger"
               if label is None:
@@ -435,7 +440,7 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
-                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4","g2","h2")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4","g2","h2","H5","t1")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("d","f","k","j")) or
                 (owner=="Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;") or
@@ -444,6 +449,7 @@ jobs:
                 (owner in ("Lcom/tplink/mercusys/component/core/lifecycle/t;","Lcom/tplink/mercusys/component/core/lifecycle/y0;")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$")) or
+                (owner.startswith("Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository$")) or
                 (owner=="Ll90/d;") or
                 owner.startswith("Ll90/d$") or
                 owner.startswith("Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate$") or
