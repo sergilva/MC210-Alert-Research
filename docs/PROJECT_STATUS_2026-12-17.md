@@ -4744,3 +4744,24 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow expandido no commit `5666ecbf4e12373adc5deb031633bd66692f9122` (workflow blob SHA `d138f58a356482f6592aa3a9421214c25fa99059`); o commit também sucede a actualização documental Run 39 `3e61ab2859c9d0402d9b59d24790db7f258fd7eb`.
 - Run `51871233227`, número 40, evento push, head SHA `5666ecbf4e12373adc5deb031633bd66692f9122`; estado confirmado no GitHub Actions: `queued` no momento desta adenda. Não declarar resultado até obter conclusão.
 - Âmbito acrescentado: classe `CommonCameraRepository`, `TPCameraDeviceContext`, DTOs ThingComponent, callsites `ThingApi.getThingComponent`, capacidade `CameraComponent.isSupportRemoteRecordDownload()`, construtores e cadeia de contexto. O extractor mantém o APKM original e não modifica a APK.
+
+
+#### Run 40 — CameraComponent, RECORD_DOWNLOAD e contexto (26-12-2026)
+- Run `51871233227`, run number 40, commit `5666ecbf4e12373adc5deb031633bd66692f9122`, Job `160368669569`; completed `success`, todos os steps concluídos com sucesso.
+- Artefacto `17881777773`, `mc210-playback-request-transport-audit`, 611.707 bytes; ZIP local `/mnt/data/mc210-run40-audit.zip`, tamanho descompactado 8.209.478 bytes, SHA-256 `c9985c79a6772b37bd39a18f772eb58bf78f140c2d3b038b93cc3a82989386c6`.
+- Cobertura: 17 DEX, 459 classes seleccionadas, 7.575 callsites, 26 acessos a ThingCloudRepository.C, 14 campos estáticos pd1/a, 91 referências a esses campos, 65.848 linhas de métodos. Contagens medem cobertura do extractor, não runtime.
+- `CommonCameraRepository.H3()` obtém `ALCameraDevice` do `TPCameraDeviceContext`. Se a câmara já tiver `CameraComponent`, devolve Observable vazio (não faz novo pedido). Se não tiver, chama `ThingCloudRepository.C1(context.getThingUrl(), context.getThingName())`.
+- `ThingCloudRepository.C1(thingUrl,thingName)` chama directamente `ThingApi.getThingComponent(thingUrl,thingName)` e agenda no scheduler oficial. API Retrofit declara GET `{url}/v1/things/{thingName}/components` (rota já identificada em investigação anterior); a assinatura DEX confirma dois argumentos String.
+- `CommonCameraRepository.S1(ThingComponentResult)` percorre `component_list`; para cada ThingComponent copia `id` e `ver_code` para `ComponentBean`, construindo `CameraComponent`. Se resposta/lista for null devolve null.
+- `CommonCameraRepository.c3(CameraComponent)` atribui o componente à `ALCameraDevice` guardada no contexto.
+- **Gate exacto:** `CameraComponent.isSupportRemoteRecordDownload()` consulta `ComponentType.RECORD_DOWNLOAD` e devolve true apenas se a versão devolvida por `getComponent(RECORD_DOWNLOAD)` for >= 2. `getComponent` devolve -1 se o identificador não estiver na lista. Logo ausência do componente, versão 0/1 ou resposta nula não prova suporte; a versão real da MC210 ainda não foi consultada.
+- `TPIoTClientManager.F4()` verifica a capacidade na `CameraComponent` ao preparar MediaDevice; se suportada, marca a flag global c0=true e agenda uma Callable adicional. Isto é um consumidor da capacidade, não a origem dela.
+- `TPCameraDeviceContext(TCAccountContext,ALCameraDevice)` associa a conta e a câmara; `V4()` cria/actualiza e guarda contexto no mapa n; `G5()` cria/actualiza `CameraClient` no mapa r. Esta construção não depende sintacticamente de Activity, mas requer manager, TCAccountContext válido e ALCameraDevice materializado.
+- `CommonCameraRepository` requer `TPCameraDeviceContext`, resolve `TCDeviceRepository` e `FirmwareManager` a partir do container associado à conta. `H3()` é invocado dentro de `syncComponentInfoAndDeviceInfo()`; o caminho inspeccionado não demonstra ainda que esta sincronização seja automaticamente executada após bootstrap headless. Callsite adicional `xy0/c.v0(BaseALIoTDevice)` chama o mesmo método e fica para Run 41.
+- **Conclusão Run 40:** a obtenção e conversão de CameraComponent e o critério de elegibilidade RECORD_DOWNLOAD estão provados estaticamente. Falta obter o componente real da MC210, provar que a sincronização é invocável de forma headless sem lifecycle/UI e verificar os pré-requisitos de contexto/account provider. Não houve teste no Pixel nem pedido real à Thing API nesta Run.
+- APKM oficial não alterada; nenhuma PoC/APK produzida; fallback Accessibility validado permanece intacto.
+
+#### Próxima etapa — Run 41
+- Seguir o caller `xy0/c.v0(BaseALIoTDevice)`, a construção/injecção de `CommonCameraRepository` e o ciclo de vida de `syncComponentInfoAndDeviceInfo()`.
+- Auditar `ComponentType.RECORD_DOWNLOAD` e `ComponentBean` (nome exacto/correspondência e versão), `CameraThingBaseRepository` e a origem de `ThingCloudRepository`/contexto; procurar um caminho mínimo sem Activity para obter e guardar a CameraComponent.
+- Distinguir sincronização por evento de dispositivo, inicialização de SDK e acções dependentes de UI. Só depois escolher a integração headless mínima; sem criar APK até requisitos estarem fundamentados.
