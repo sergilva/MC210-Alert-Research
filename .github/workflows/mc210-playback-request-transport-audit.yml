@@ -242,11 +242,24 @@ jobs:
               if owner=="Lpd1/a;":
                 try:
                   for f in c.get_fields():
-                    try: init=str(f.get_init_value())
-                    except Exception as ie: init="<encoded-value-unavailable:"+type(ie).__name__+">"
+                    try:
+                      ev=f.get_init_value()
+                      if ev is None:
+                        init=None
+                        init_type=None
+                      else:
+                        init_type=ev.get_value_type() if hasattr(ev,"get_value_type") else type(ev).__name__
+                        init=ev.get_value() if hasattr(ev,"get_value") else str(ev)
+                        if isinstance(init,(bytes,bytearray)):
+                          init=list(init)
+                        elif not isinstance(init,(str,int,float,bool,list,dict,type(None))):
+                          init=str(init)
+                    except Exception as ie:
+                      init="<encoded-value-unavailable:"+type(ie).__name__+">"
+                      init_type=None
                     try: flags=f.get_access_flags_string()
                     except Exception: flags="<flags-unavailable>"
-                    pd1_static_fields.append({"dex":dexpath.name,"field":f.get_name(),"descriptor":f.get_descriptor(),"access_flags":flags,"initial_value":init})
+                    pd1_static_fields.append({"dex":dexpath.name,"field":f.get_name(),"descriptor":f.get_descriptor(),"access_flags":flags,"initial_value":init,"encoded_value_type":init_type})
                 except Exception as e:
                   pd1_static_fields.append({"dex":dexpath.name,"error":type(e).__name__+":"+str(e)})
               label=targets.get(owner)
