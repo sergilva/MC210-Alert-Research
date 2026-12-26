@@ -4798,3 +4798,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Objectivo: definir os campos obrigatórios, URLs/hosts, parâmetros e autenticação para uma consulta independente e controlada dos dados Thing da MC210, sem inventar valores nem reutilizar o token AccountV2 como se fosse JWT IoT. Identificar se a sessão IoT pode ser construída de forma headless a partir da TCAccountContext já validada.
 - Separar explicitamente o caminho AccountV2 já validado (login e catálogo REST) do caminho IoT JWT (service URL + appAuth) usado pela Thing API. Não efectuar pedidos reais nem criar PoC até estarem definidos contratos e pré-condições.
 - Run44 será lançada após a actualização do workflow; manter o fallback Accessibility 0.11.11 inalterado.
+
+
+#### Run 44 — auditoria da sessão IoT JWT e contratos Thing API (lançada, 26-12-2026)
+- Workflow expandido no commit 78f32b36cbd1ddb55b428d9a77e035a15f4b7c73; workflow blob SHA 6fbc8c89eaa6327d5f26d0381e47636852d18b1a.
+- Run 51979219346, número 44, branch feature/mercusys-native-cloud-auth-0.11.0, head SHA 78f32b36cbd1ddb55b428d9a77e035a15f4b7c73. Job 160711579344. Último estado observado: in_progress, checkout em curso; ainda sem artefacto. Não assumir conclusão.
+- Alvos adicionais: IoTJwtManager, AuthApi, WebServiceV2Api, AuthParams, AppServiceUrlParams, IoTWebServiceIdParams, AuthResult, ServerInfoResult, TCAccountBean e DTOs ThingComponent. Call sites explicitamente recolhidos para appAuth, getAppServiceUrl, getThingList e getThingComponent.
+- Perguntas a fechar: campos usados para appAuth; origem dos service IDs e URLs; host final e cache; campos/serialização dos DTOs; como obter ThingDevice/ThingComponent para a MC210 com conta existente; se a sessão JWT pode ser iniciada sem Activity; separação entre AccountV2 token e IoT JWT.
+- Próximo passo: aguardar a execução, descarregar o artefacto, validar SHA-256, analisar métodos/callsites e actualizar esta secção. Nenhum pedido cloud real, PoC ou APK nesta fase.
