@@ -76,6 +76,12 @@ jobs:
             "Lcom/tplink/iot/cloud/bean/auth/result/AuthResult;":"IoT JWT response fields",
             "Lh90/a;":"IoT SDK cloud account and app identity context",
             "Lqt/e;":"IoT cloud repository account/container base",
+            "Lfx0/a;":"IoT account-context provider and h90/a construction",
+            "Lh90/b;":"IoT appAuth token derivation and account-token bridge",
+            "Llt/a;":"official cloud environment parameters and app identity",
+            "Llt/b;":"TCAccountContext container and account lifecycle",
+            "Lyw0/a;":"IoT cloud environment defaults, service IDs and routing",
+            "Lcom/tplink/libbaseui/base/core/AppContext;":"base AppContext initialization and startup task ordering",
             "Lj90/a;":"IoT JWT service URL and auth refresh callable",
             "Lj90/e;":"IoT JWT token refresh callable",
             "Lj90/h;":"IoT appAuth result callback",
@@ -220,6 +226,12 @@ jobs:
             "Lcom/tplink/iot/cloud/mqtt/IoTJwtManager;->D(",
             "Lcom/tplink/iot/cloud/bean/common/IoTWebServiceIdParams;-><init>(",
             "Lh90/a;-><init>(",
+            "Lfx0/a;->",
+            "Lh90/b;->",
+            "Llt/a;->",
+            "Llt/b;->",
+            "Lyw0/a;->",
+            "Lcom/tplink/libbaseui/base/core/AppContext;->",
             "Lcom/tplink/libtapocameranetwork/model/CameraComponent;->isSupportRemoteRecordDownload(",
             "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;-><init>(",
             "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;->syncComponentInfoAndDeviceInfo(",
@@ -506,6 +518,7 @@ jobs:
                 owner.startswith("Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager") or
                 owner.startswith("Lcom/tplink/iot/viewmodel/home/HomeMainViewModel$") or
                 (owner=="Lcom/tplink/libbaseui/base/core/AppContext$CloudEnvironmentInitTask;") or
+                owner.startswith("Lcom/tplink/libbaseui/base/core/AppContext") or
                 (owner=="Lcb1/v1;") or
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
                 (owner.startswith("Lfh/")) or
