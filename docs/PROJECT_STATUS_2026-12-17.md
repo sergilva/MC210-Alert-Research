@@ -4850,3 +4850,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Fechar a semântica de `h90/b.f()` (token appAuth), a origem e o formato dos campos appType/terminalUUID, o mapeamento do TCAccountBean para o contexto IoT e a sequência de inicialização/execução de CloudEnvironmentInitTask.
 - Determinar se o contexto oficial pode ser criado num processo sem Activity sem invocar código por classloader ou contornar isolamento; identificar dependências e limites de redistribuição.
 - Só depois definir uma PoC mínima de construção de sessão e consulta Thing API. Não enviar pedidos cloud nem iniciar runtime/APK antes de confirmar os campos e a inicialização. Manter o fallback 0.11.11 intacto.
+
+- Lançamento da Run 47: o workflow foi ampliado no commit `87e54aeb6594518dbe8be5449f3c7f37c624b00f` (workflow blob SHA `b09efb819fcea6ad28c3ea73f2887130649c180e`). A consulta de runs por commit confirmou Run `51981571450`, número 47, evento push, estado `in_progress`. Job/artefacto ainda por confirmar.
