@@ -4765,3 +4765,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Seguir o caller `xy0/c.v0(BaseALIoTDevice)`, a construção/injecção de `CommonCameraRepository` e o ciclo de vida de `syncComponentInfoAndDeviceInfo()`.
 - Auditar `ComponentType.RECORD_DOWNLOAD` e `ComponentBean` (nome exacto/correspondência e versão), `CameraThingBaseRepository` e a origem de `ThingCloudRepository`/contexto; procurar um caminho mínimo sem Activity para obter e guardar a CameraComponent.
 - Distinguir sincronização por evento de dispositivo, inicialização de SDK e acções dependentes de UI. Só depois escolher a integração headless mínima; sem criar APK até requisitos estarem fundamentados.
+
+
+#### Run 41 — rastreio do disparo da sincronização de componentes (lançada, 26-12-2026)
+- Workflow expandido no commit `0b370faf8dd42af0fce2995e9f4a2859003f8d85`, workflow content SHA `737380bd92f6ce38025dd4744fe63e5137738009`.
+- Run `51871829862`, número 41, evento push, head SHA `0b370faf8dd42af0fce2995e9f4a2859003f8d85`; estado GitHub Actions `queued` no momento desta adenda.
+- Âmbito: `xy0/c` caller; `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`; `CameraThingBaseRepository`, `CameraBaseRepository`, `CameraAPIRepository`; `ComponentType` e `ComponentBean`; callsites de construção de repositórios e gates cloud. A Run 41 não altera APKM nem app.
