@@ -4825,3 +4825,8 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Alvos: Lcom/tplink/iot/cloud/api/AuthApi;, AuthParams, IoTWebServiceIdParams, h90/a, qt/e, lambdas Lj90/*, callbacks IoTJwtManager$*, construtores e callsites para identificar valores concretos e origem do contexto.
 - Run45 ainda não foi confirmada; procurar o push/run, verificar conclusão e artefacto antes de usar os resultados.
 - Objectivo: mapear os três parâmetros appAuth, base URL e IDs de serviço, relação entre TCAccountContext/TCAccountBean e h90/a, e se a inicialização do contexto é possível sem Activity. Não expor credenciais, tokens ou segredos.
+
+#### Run 45/46 — correcção de descriptors e execução de auditoria IoT (26-12-2026)
+- A primeira alteração de workflow no commit 0ec27046a62fa8f1a92d1c0066db9aab86617067 disparou Run45 `51980877962` (Job `160716808865`). Foi detectado um erro na lista de alvos; o workflow foi corrigido no commit `22ffba844ded040a188c4c4db47282fc8a0fcd36` (blob SHA `43dd38c2067bdfaaaf64485d848220abf4fa6773`), que disparou Run46 `51980892877` (Job `160716857066`).
+- Run45 e Run46 tinham checkout e verificação do APKM concluídos; na última consulta, ambas estavam em `Extract playback request contracts and transport internals` (`in_progress`), ainda sem artefacto. Run46 é a execução com a lista de alvos corrigida; não usar Run45 como evidência se falhar.
+- Próximo passo: aguardar Run46; confirmar conclusão, descarregar artefacto e validar checksum. Se falhar, obter logs, corrigir o extractor e repetir. Não fazer pedidos cloud nem iniciar PoC até os campos e a origem do contexto estarem estabelecidos.
