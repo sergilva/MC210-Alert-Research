@@ -58,6 +58,8 @@ jobs:
             "Lcom/tplink/libcloud/bean/TCDeviceBean;":"Account cloud device model and MER conversion fields",
             "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;":"camera device model and camera capability fields",
             "Lcom/tplink/libtapocameranetwork/model/CameraComponent;":"camera component and remote record-download capability",
+            "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;":"camera device context construction and account binding",
+            "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;":"Thing camera component acquisition and capability gate",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$f0;":"combined Thing/TC/TDP refresh response callback",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$e0;":"device-list refresh terminal callback",
             "Lcom/tplink/libiotcloud/repository/CloudVideoRepository;":"Cloud video device filtering and MER eligibility",
@@ -125,6 +127,8 @@ jobs:
             "AppStartUpTaskRegistry;":"application startup task registry",
             "TapoAppContext;":"Tapo application context",
             "ThingInfo;":"Thing cloud routing metadata",
+            "ThingComponentResult;":"Thing component cloud response DTO",
+            "ThingComponent;":"Thing component metadata DTO",
             "IoTEdgeRegionTransfer$a;":"edge transfer request callback",
             "IoTEdgeRegionTransfer$g3;":"edge transfer callable",
             "IoTEdgeRegionTransfer$g;":"edge transfer fallback handler",
@@ -164,6 +168,10 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->L3(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->w1(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F4(",
+            "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;->",
+            "Lcom/tplink/iot/cloud/api/ThingApi;->getThingComponent(",
+            "Lcom/tplink/libtapocameranetwork/model/CameraComponent;->isSupportRemoteRecordDownload(",
+            "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;-><init>(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;-><init>(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
             "Lpd1/a;->",
@@ -437,7 +445,7 @@ jobs:
                 (owner.endswith("TapoAppContext;")) or
                 (owner.endswith("ThingCloudRepository;") and name in ("L0","K0","<init>")) or
                 (owner.endswith("AbstractIoTCloudRepository;") and name in ("<init>","getAccountContext")) or
-                (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "passthrough" in name.lower())) or
+                (owner.endswith("ThingApi;") and (name=="<init>" or "service" in name.lower() or "component" in name.lower() or "passthrough" in name.lower())) or
                 (owner.endswith("IoTEdgeRegionTransfer;") and (name=="<init>" or name in ("q","t","D","u","v","w","x","y","z","F","G","B","C"))) or
                 (owner.endswith("IoTEdgeRegionTransfer$a;") or owner.endswith("IoTEdgeRegionTransfer$g3;") or owner.endswith("IoTEdgeRegionTransfer$g;") or owner.endswith("IoTEdgeRegionTransfer$h;")) or
                 (owner.endswith("IoTJwtManager;") and name not in ("<clinit>",)) or
