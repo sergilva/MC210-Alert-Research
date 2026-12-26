@@ -66,6 +66,10 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/model/ComponentBean;":"camera component name/version representation",
             "Lxy0/c;":"device event to camera repository sync caller",
             "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository;":"camera API repository and device repository creation",
+            "Lcom/tplink/libtpnetwork_tapo/iprovider/tapo/camera/iTapoCameraProvider;":"camera provider interface and method dispatch",
+            "Lcom/tplink/libtpnetwork_tapo/iprovider/base/iDeviceProvider;":"generic device provider interface",
+            "Lb91/a;":"camera/device provider singleton registry",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/repository/base/e;":"device repository provider factory",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$f0;":"combined Thing/TC/TDP refresh response callback",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager$e0;":"device-list refresh terminal callback",
             "Lcom/tplink/libiotcloud/repository/CloudVideoRepository;":"Cloud video device filtering and MER eligibility",
@@ -185,6 +189,10 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/model/ComponentBean;->",
             "Lxy0/c;->v0(",
             "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository;->",
+            "Lcom/tplink/libtpnetwork_tapo/iprovider/tapo/camera/iTapoCameraProvider;->",
+            "Lcom/tplink/libtpnetwork_tapo/iprovider/base/iDeviceProvider;->",
+            "Lb91/a;->",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/repository/base/e;->",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;-><init>(",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->x2(",
             "Lpd1/a;->",
@@ -240,6 +248,8 @@ jobs:
             "Lcom/tplink/libiotcloud/repository/a5;->",
             "Lcom/tplink/libtapocameranetwork/model/CameraComponent;->",
             "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;->",            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F1(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->g2(",
+            "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->h2(",
             "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskExecutor;->j(",
             "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry;->b(",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;->T(",
@@ -425,7 +435,7 @@ jobs:
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
-                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4")) or
+                (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4","g2","h2")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
                 (owner=="Lvq1/a$a;" and name in ("d","f","k","j")) or
                 (owner=="Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;") or
