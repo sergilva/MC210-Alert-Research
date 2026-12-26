@@ -4872,3 +4872,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Verificar se `b81/a.i()` e os contentores têm dependência de Activity ou se podem ser construídos por Application/Service legítimo; sem classloader de código oficial, sem bypass de isolamento e sem invocar componentes não exportados de outra UID.
 - Seguir as condições do `k0` e o estado de conta em cache; separar inicialização cloud genérica de inicialização MERCUSYS específica.
 - Só depois avaliar uma PoC mínima de construção de sessão e consulta Thing API. Não enviar pedidos cloud nem iniciar runtime/APK antes de confirmar o grafo e as dependências.
+
+- Lançamento Run48 confirmado: commit do workflow `a4be090678ef0d8bcc3cb64b18383f99dd8181db` (workflow blob SHA `032ef5878e23a104f2208e491b164c390e4571a4`) disparou Run `51982282164`, número 48, push; estado `in_progress`. Job e artefacto ainda por confirmar.
