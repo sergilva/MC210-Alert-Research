@@ -66,6 +66,17 @@ jobs:
             "Lcom/tplink/libtapocameranetwork/model/ComponentBean;":"camera component name/version representation",
             "Lxy0/c;":"device event to camera repository sync caller",
             "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository;":"camera API repository and device repository creation",
+            "Lcom/tplink/iot/cloud/mqtt/IoTJwtManager;":"IoT JWT acquisition, service URL resolution and session cache",
+            "Lcom/tplink/cloud/api/AuthApi;":"IoT appAuth API contract",
+            "Lcom/tplink/cloud/api/WebServiceV2Api;":"IoT service URL API contract",
+            "Lcom/tplink/cloud/bean/auth/params/AuthParams;":"IoT appAuth request fields",
+            "Lcom/tplink/cloud/bean/webservice/params/AppServiceUrlParams;":"IoT service URL request fields",
+            "Lcom/tplink/iot/cloud/bean/common/IoTWebServiceIdParams;":"IoT service identifier configuration",
+            "Lcom/tplink/iot/cloud/bean/auth/result/AuthResult;":"IoT appAuth response fields",
+            "Lcom/tplink/iot/cloud/bean/auth/result/ServerInfoResult;":"IoT service endpoint response fields",
+            "Lcom/tplink/cloud/context/TCAccountBean;":"official account context fields used by IoT auth",
+            "Lcom/tplink/iot/cloud/bean/thing/result/ThingComponentResult;":"Thing component result payload",
+            "Lcom/tplink/iot/cloud/bean/thing/common/ThingComponent;":"Thing component id/version payload",
             "Lcom/tplink/libtapocameraapi/repo/CameraAPIRepository$":"camera API repository inner callbacks and device materialization",
             "Lcom/tplink/libtpnetwork_tapo/iprovider/tapo/camera/iTapoCameraProvider;":"camera provider interface and method dispatch",
             "Lcom/tplink/libtpnetwork_tapo/iprovider/base/iDeviceProvider;":"generic device provider interface",
@@ -132,6 +143,13 @@ jobs:
             "ThingCloudRepository;":"Thing cloud service repository",
             "AbstractIoTCloudRepository;":"base IoT cloud repository",
             "ThingApi;":"Thing service Retrofit API",
+            "AuthApi;":"IoT authentication Retrofit API",
+            "WebServiceV2Api;":"IoT service URL Retrofit API",
+            "IoTWebServiceIdParams;":"IoT service identifier configuration",
+            "AuthParams;":"IoT appAuth request fields",
+            "AppServiceUrlParams;":"IoT service URL request fields",
+            "AuthResult;":"IoT appAuth response fields",
+            "ServerInfoResult;":"IoT service endpoint response fields",
             "IoTEdgeRegionTransfer;":"IoT edge-region routing and transfer",
             "IoTJwtManager;":"IoT JWT/session manager",
             "AppStartUpTaskExecutor;":"application startup task executor",
@@ -181,6 +199,9 @@ jobs:
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;->F4(",
             "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;->",
             "Lcom/tplink/iot/cloud/api/ThingApi;->getThingComponent(",
+            "Lcom/tplink/iot/cloud/api/ThingApi;->getThingList(",
+            "Lcom/tplink/cloud/api/AuthApi;->appAuth(",
+            "Lcom/tplink/cloud/api/WebServiceV2Api;->getAppServiceUrl(",
             "Lcom/tplink/libtapocameranetwork/model/CameraComponent;->isSupportRemoteRecordDownload(",
             "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;-><init>(",
             "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;->syncComponentInfoAndDeviceInfo(",
@@ -439,6 +460,9 @@ jobs:
                 (owner=="Lqz0/a;" and name in ("<init>","td","fd","fe")) or
                 (owner=="Lcom/tplink/libiotcloud/repository/ThingCloudRepository;") or
                 (owner=="Lcom/tplink/iot/cloud/api/ThingApi;") or
+                (owner in ("Lcom/tplink/cloud/api/AuthApi;","Lcom/tplink/cloud/api/WebServiceV2Api;")) or
+                (owner=="Lcom/tplink/iot/cloud/mqtt/IoTJwtManager;") or
+                (owner in ("Lcom/tplink/cloud/bean/auth/params/AuthParams;","Lcom/tplink/cloud/bean/webservice/params/AppServiceUrlParams;","Lcom/tplink/iot/cloud/bean/common/IoTWebServiceIdParams;","Lcom/tplink/iot/cloud/bean/auth/result/AuthResult;","Lcom/tplink/iot/cloud/bean/auth/result/ServerInfoResult;","Lcom/tplink/cloud/context/TCAccountBean;","Lcom/tplink/iot/cloud/bean/thing/result/ThingComponentResult;","Lcom/tplink/iot/cloud/bean/thing/common/ThingComponent;")) or
                 (owner in ("Lcom/tplink/libiotcloud/repository/g3;","Lcom/tplink/libiotcloud/repository/a5;","Lcom/tplink/libiotcloud/repository/b5;","Lcom/tplink/libiotcloud/repository/c5;")) or
                 (owner=="Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;" and name in ("N1","w4","L1","M1","E0","F0","e4","d4","q1","J3","Z1","T4","L3","w1","E4","F4","x2","X3","c4","c3","E3","l4","S2","I5","R5","m3","r5","F1","M3","U4","g2","h2","H5","t1")) or
                 (owner=="Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;" and name in ("T","U","<init>")) or
