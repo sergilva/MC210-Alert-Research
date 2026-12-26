@@ -397,8 +397,7 @@
 **Estado**
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
-- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.- Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.
-- O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.
+- Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.- Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.- O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.
 - A análise pública da secção 13.45.20 sugere que o caminho de download SD é local à rede Wi-Fi e distinto de RTSP/ONVIF Profile S. O novo workflow pretende confirmar no código se o motor SD pode ser separado do bootstrap cloud, sem fabricar contexto nem contornar autenticação.
 - Foram também desencadeadas execuções automáticas do workflow de auditoria do menu Download devido a commits documentais: Run `51159104527` estava em progresso na descodificação de recursos; Run `51159199866` estava queued. Estes runs são auxiliares e não alteram a conclusão funcional.
 - Próxima acção: consultar Run `51159237754`, analisar o artefacto, mapear dependências locais e decidir se existe uma PoC independente legítima. Manter fallback 0.11.11 inalterado.
@@ -797,8 +796,7 @@
 - Run `51314413958`: concluído com sucesso; artefacto inspeccionado.- Inicializador `l90.d$e` → `TPMediaKit.initSDK(..., MERCUSYS, ...)`: CONFIRMADO.
 - Callback concreto `l90.d$e$b`: extraído; contrato extenso e dependente do runtime oficial.- Restauro de inventário: tarefa separada, dependente de ambiente cloud e cache.
 - Mapeamento `ALCameraDevice → MediaDevice`: campos comuns e capacidades da câmara identificados.- SDK distribuível/licença e suporte MC210: NÃO CONFIRMADOS.
-- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.
-- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
+- Integração directa SD: NÃO IMPLEMENTADA / NÃO TESTADA.- Fallback Accessibility 0.11.11: preservado; dois testes end-to-end anteriormente confirmados pelo utilizador.
 
 
 ### 13.45.33 — conclusão da auditoria do transporte de download SD (23-12-2026)
@@ -1198,7 +1196,6 @@
 - Artefacto `17689237223`, `mc210-loginv2-tcaccountbean-mapping-audit-v2`; SHA-256 `202924fece5bec182442ca371472adbac3c9bc9681abc497ef95f6d523526fdb`.- O relatório v2 confirmou 15 chamadas setter dentro de `TCAccountRepository.b1(String,String,LoginV2Result)`: AccountId, Email, Token, UserName, NickName, RegTime, RefreshToken, AvatarUrl, CountryCode, AppServerUrl, AppServerUrlV2, CloudUserName (duas chamadas), Password e AccountStatus.
 - **O mapeamento campo-a-campo continua inconclusivo:** o extractor v2 encontrou as chamadas setter, mas não resolveu os argumentos locais para getters; todos aparecem como `getters=none` e `symbols=none`. Isto não é prova de ausência de dados; é limitação do extractor/JADX. A listagem global de `b1(...)` também contém falsos positivos por colisão com nomes de métodos obfuscados e não deve ser interpretada como call graph.
 - Consequência: não construir manualmente o `TCAccountBean`, nem invocar `b1` isoladamente. Próxima auditoria deve preservar o corpo completo sanitizado de `b1`, resolver atribuições locais e identificar a classe/tipo do receiver nos callsites reais.
-
 **Auditoria MediaCallBack — resultado**
 - Run `51395077100`, job `158799437599`: completed/success.
 - Artefacto `17687798990`, `mc210-media-callback-registration-audit`; SHA-256 `32f0d8f0cc3b9916623af92267a30e4aaa6b40268329e72ed941e6460a764c21`.
@@ -1596,7 +1593,6 @@
 - Nenhuma alteração à MC210 Alert, nenhuma APK nova e nenhum teste no Pixel.
 - Fallback Accessibility 0.11.11 permanece intacto e comprovado end-to-end.- A exportação remota SD da MC210 continua confirmada pelo utilizador; a incógnita é a integração autónoma do motor SD na nossa app, incluindo runtime de conta, contexto, sessão e transporte.
 - Esta secção integra o único documento-mestre `docs/PROJECT_STATUS_2026-12-17.md`.
-
 
 ### 13.45.55 — run 51451372229: grafo SD fechado após normalização de descritores (23-12-2026)
 
@@ -1997,8 +1993,7 @@
 ### 13.45.67 — fontes integrais: bootstrap Media SDK e sincronização cloud de câmaras (24-12-2026)
 
 **Execução e integridade**
-- Workflow `.github/workflows/mc210-media-task-device-sync-audit.yml`.
-- Correcção do workflow: commit `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
+- Workflow `.github/workflows/mc210-media-task-device-sync-audit.yml`.- Correcção do workflow: commit `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
 - Run `51487918698`, job `159116219484`: `completed/success`; verificação do APKM, descompilação e extracção por nome Java, e upload concluídos.
 - Commit analisado: `f83dc4f9050ea96c76057568f43bba8f769c80cd`.
 - Artefacto `mc210-media-task-device-sync-audit`, ID `17728066736`, 1 206 822 bytes; SHA-256 ZIP `99649429d55d143a6b063cd4664609415cded15f58faa2f50d8adee8f7cafff3`. Checksum local coincide com o digest GitHub.
@@ -2397,8 +2392,7 @@
 - `gc.f` é o `TaskDispatcher`; `gc.c` é a classe-base `Task`; `gc.g` é o `TaskRunnable`; `gc.a` fornece os executores.
 - `gc.f.m()` exige a main thread, ordena a lista de tarefas através de `hc.b.c(...)`, cria um `CountDownLatch` para as tarefas que declaram `c() == true`, submete as tarefas assíncronas e executa depois, sequencialmente na main thread, as tarefas que declaram `h() == true`.
 - A submissão assíncrona não é uma execução serial. Para cada tarefa com `h() == false`, `gc.f.l()` chama `task.g().submit(new TaskRunnable(...))`. O executor predefinido de `gc.c.g()` é o cached thread pool `gc.a.c()`; algumas tarefas substituem-no explicitamente.
-- `gc.g.run()` aplica a prioridade de thread `task.f()`, marca a tarefa como iniciada, espera no latch das dependências com `task.o()`, executa `run()` e, no fim, assinala a conclusão e liberta as tarefas dependentes através de `TaskDispatcher.j()`.
-- `gc.c.a()` declara as classes de que a tarefa depende. O construtor de `gc.c` cria um `CountDownLatch` com o número dessas dependências. O dispatcher regista os dependentes; quando uma tarefa predecessora termina, chama `i()` em cada dependente, decrementando o respectivo latch. A tarefa dependente só prossegue quando o latch chega a zero.
+- `gc.g.run()` aplica a prioridade de thread `task.f()`, marca a tarefa como iniciada, espera no latch das dependências com `task.o()`, executa `run()` e, no fim, assinala a conclusão e liberta as tarefas dependentes através de `TaskDispatcher.j()`.- `gc.c.a()` declara as classes de que a tarefa depende. O construtor de `gc.c` cria um `CountDownLatch` com o número dessas dependências. O dispatcher regista os dependentes; quando uma tarefa predecessora termina, chama `i()` em cada dependente, decrementando o respectivo latch. A tarefa dependente só prossegue quando o latch chega a zero.
 - `gc.c.c()` não é a flag de execução em main thread: determina se a tarefa conta para o latch de espera global de arranque. `gc.c.h()` determina execução na main thread. `gc.c.f()` é a prioridade de processo; `gc.c.g()` escolhe o executor.
 - `gc.f.b()` espera apenas as tarefas contabilizadas por `c() == true`, com timeout `WorkRequest.MIN_BACKOFF_MILLIS` (10 000 ms). Em caso de timeout, regista o timeout e define a flag global de arranque; não cancela nem aguarda indefinidamente as tarefas restantes.
 - `gc.g.run()` apanha `Exception` lançada por `task.run()`, regista-a, mas continua para marcar a tarefa como concluída e libertar dependentes. Não existe retry neste dispatcher. Assim, uma dependência pode ser considerada satisfeita mesmo que o seu método `run()` tenha terminado com uma `Exception`; não confundir satisfação do latch com sucesso funcional. A captura não abrange `Error`.
@@ -2798,7 +2792,6 @@
 
 
 ### 13.45.93 — diagnóstico das falhas do cross-check Smali e repetição corrigida ainda em curso (24-12-2026)
-
 **Falhas confirmadas**
 - Run 51660722462, job 159689008443: completed/failure.
 - Run 51660743629, job 159689079094: completed/failure.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - quando `SnapshotBean.q()) não é null, copia esse valor para `Liy0/a.T()) e copia `PlayBackControlViewModel.v5) para WifiCameraParam;
   - `v5) pode ser null no fluxo normal já investigado.
 - `PlayBackClipViewModel.h2(SnapshotBean)` usa `SnapshotBean.q()) se não nulo, passando-o por `jc1/a.h()); se q for null, usa o ID do contexto de Playback.
-- `PlaybackClipPlayViewModel.z2(SnapshotBean)` (caminho alternativo):
-  - cria também `Liy0/a(SnapshotBean));
+- `PlaybackClipPlayViewModel.z2(SnapshotBean)` (caminho alternativo):  - cria também `Liy0/a(SnapshotBean));
   - gera WifiCameraParam quando `SnapshotBean.q()) existe, usando o ID de dispositivo do contexto, MAC e enum `TAPO_CAMERA`;
   - não é o fluxo principal do menu Download auditado.
 - Assim, o deviceIdMD5 persistido é a identidade-base da tarefa; o campo auxiliar `q()) pode fornecer identidade de dispositivo não-MD5/contextual para normalização e gate, mas a semântica e a sua origem ainda não estão demonstradas. Não confundir o campo auxiliar com deviceIdMD5.
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 ### 1. Contrato exacto da pesquisa de clips
 - `qz0/gh.q1(CameraComponent,int,long,long,int,int,String)` constrói um `DailyPlaybackUtcFilter`.
-- Quando `CameraComponent.isSupportPlaybackV6()==true`, usa o construtor de `DailyPlaybackUtcFilter` com start/end, paginação/filtros e o client ID String.
-- No ramo sem Playback V6, usa o construtor alternativo, que inclui também o inteiro inicial (tipo/filtro) e não recebe a String adicional.
+- Quando `CameraComponent.isSupportPlaybackV6()==true`, usa o construtor de `DailyPlaybackUtcFilter` com start/end, paginação/filtros e o client ID String.- No ramo sem Playback V6, usa o construtor alternativo, que inclui também o inteiro inicial (tipo/filtro) e não recebe a String adicional.
 - O filtro é encapsulado em `Wrapper(Module.PLAYBACK, Section.PLAYBACK_TIME_FILTER_UTC, filter)`.
 - O pedido é `Request(Method.SEARCH_VIDEO_WITH_UTC, wrapper)`, passado por `qz0/xg.td(Request)`; a resposta passa pelo mapper `qz0/df`.
 - Isto identifica inequivocamente uma operação de **pesquisa/listagem** de gravações. Não é o comando `GetDownloadRequest`, não abre uma sessão de exportação SD e não recebe bytes de vídeo.
@@ -3998,7 +3989,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 3. Auditar TPIoTClientManager.N1() e os seus callers; determinar se chama X0() e em que condições.
 4. Auditar vq1/a$a.f(String) e callers, e ThingCloudRepository.T0() para localizar entradas concretas de sincronização.
 5. Só depois determinar se a listagem Thing pode ser executada em serviço headless e se inclui a MC210. Não iniciar PoC nem alterar APK antes disso.
-
 - Artefacto local: /mnt/data/mc210-playback-request-transport-audit.zip; extraído em /mnt/data/mc210_run516820/.
 
 
@@ -4397,7 +4387,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Objectivo: confirmar se FCM/boot/post-login reconstrói contexto IoT e dispara refresh cloud sem Activity, ou se apenas apresenta notificações/agenda tarefas não relacionadas.
 - Aguardar Run gerada por este commit; não iniciar PoC até existir uma cadeia concreta de inicialização + registo da MC210 + contexto de download.
 
-
 ### 13.46.26 — Run 27: FCM/boot/post-login entrypoints (25-12-2026)
 
 **Execução e integridade**
@@ -4771,3 +4760,21 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow expandido no commit `0b370faf8dd42af0fce2995e9f4a2859003f8d85`, workflow content SHA `737380bd92f6ce38025dd4744fe63e5137738009`.
 - Run `51871829862`, número 41, evento push, head SHA `0b370faf8dd42af0fce2995e9f4a2859003f8d85`; estado GitHub Actions `queued` no momento desta adenda.
 - Âmbito: `xy0/c` caller; `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`; `CameraThingBaseRepository`, `CameraBaseRepository`, `CameraAPIRepository`; `ComponentType` e `ComponentBean`; callsites de construção de repositórios e gates cloud. A Run 41 não altera APKM nem app.
+
+#### Run 41 — sincronização de CameraComponent e bridge do provider (26-12-2026)
+- Run 51871829862, run number 41, commit 0b370faf8dd42af0fce2995e9f4a2859003f8d85, Job 160370613446: completed/success; checkout, verificação/extracção do APKM, extracção DEX e upload concluídos.
+- Artefacto 17882536076, mc210-playback-request-transport-audit, ZIP SHA-256 verificado localmente: c53d47402d16599558ce3307f58a8f95a2cb46eb000c02b22ccac0a215dfe523. Ficheiro local /mnt/data/mc210-run41-audit.zip; oito ficheiros no ZIP. Cobertura: 17 DEX e 465 classes seleccionadas; não usar contagens de runs anteriores como contagens desta execução. Análise estática, sem execução no Pixel ou pedidos cloud.
+- xy0/c implementa iTapoCameraProvider. O método v0(BaseALIoTDevice) obtém CommonCameraRepository pelo provider/repository factory usando o MD5 do dispositivo e chama syncComponentInfoAndDeviceInfo(). O helper x1(BaseALIoTDevice) faz a mesma resolução do repositório. Isto fecha a ponte de provider para a sincronização, mas não identifica por si só o chamador externo de iTapoCameraProvider.v0.
+- TPIoTClientManager.g2(BaseALIoTDevice) detecta ALCameraDevice, chama U4(camera) para obter/construir o TPCameraDeviceContext e devolve o provider singleton b91/a.g(). h2(deviceIdMD5) também devolve o provider de acordo com o tipo de dispositivo. O caminho observado é: dispositivo já presente no mapa → contexto oficial → provider de câmara → método de sync. Não é um mecanismo de descoberta/materialização da câmara.
+- CommonCameraRepository.syncComponentInfoAndDeviceInfo() exige TPCameraDeviceContext.getCameraDevice() não nulo e um ALCameraDevice. Valida ainda condições de canal/estado. Para dispositivos elegíveis, verifica CameraThingBaseRepository.isThingCloudSupported(); quando o ramo Thing é suportado, subscreve o tópico e prossegue com obtenção/actualização de informação. O método chama H3(), que obtém ThingComponentResult e constrói/atribui CameraComponent através da conversão já documentada na Run 40.
+- O construtor de CameraThingBaseRepository obtém ThingCloudRepository e MqttRepository a partir do container do TPCameraDeviceContext.getAccountContext(). Logo, a sincronização depende de um contexto de conta SDK válido e de um contexto de câmara real; não basta conhecer o token AccountV2 ou o thingName isoladamente.
+- O DEX confirma a string RECORD_DOWNLOAD e o enum ComponentType.RECORD_DOWNLOAD; o gate de suporte continua a ser versão >= 2. A Run 41 não recuperou o valor real do componente da MC210, nem executou ThingApi.getThingComponent.
+- A pesquisa dos invokes/callsites do conjunto seleccionado não revelou chamador directo de xy0/c.v0 fora do próprio provider. O provider é seleccionado por TPIoTClientManager.g2/h2, mas a chamada do método da interface pode ser dispatch através de outra camada. Portanto, a Run 41 não prova que o sync seja automaticamente invocado em background, nem que seja desencadeado por FCM.
+- Conclusão Run 41: está fechada a camada final de sincronização do componente, mas não o trigger que a invoca nem a origem do ALCameraDevice headless. A dependência estrutural é agora clara: é necessário primeiro materializar/reconciliar a MC210 no mapa IoT, construir o contexto com TCAccountContext e obter o provider; só então v0() consegue sincronizar o componente. Não foi demonstrado um caminho headless desde a notificação até esta cadeia.
+- Nenhuma APK alterada, nenhuma PoC iniciada, nenhum pedido cloud e nenhum teste Pixel. O fallback Accessibility 0.11.11 e os dois testes end-to-end confirmados permanecem intactos.
+
+#### Próxima etapa — Run 42
+- Rastrear o dispatch da interface iTapoCameraProvider/iDeviceProvider e o uso de TPIoTClientManager.g2/h2, incluindo CameraAPIRepository, factories e todos os callsites exactos de v0(BaseALIoTDevice)/provider methods.
+- Determinar se o provider é invocado por um mecanismo de lifecycle/refresh de dispositivos ou apenas por fluxos de UI; ampliar a cobertura a todos os DEX/classes relevantes, sem usar regex lexical como prova negativa.
+- Em paralelo, identificar a API/fluxo mínimo que pode materializar ThingDevice → ALCameraDevice → TPCameraDeviceContext headless com a conta real, sem fabricar modelos nem executar classes oficiais por classloader.
+- Não iniciar PoC ou APK até existir sequência concreta, com campos obrigatórios e ciclo de vida fundamentados. Manter o fallback 0.11.11 sem alterações.
