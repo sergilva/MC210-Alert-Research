@@ -111,6 +111,12 @@ jobs:
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;":"application foreground/background lifecycle delegate",
             "Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;":"shared Android application lifecycle receiver",
             "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;":"MERCUSYS lifecycle registration context",
+            "Lcom/tplink/mercusys/component/core/lifecycle/k0;":"MERCUSYS cloud environment bootstrap and account context provider",
+            "Lcom/tplink/mercusys/component/core/lifecycle/o0;":"MERCUSYS Application base lifecycle and startup ordering",
+            "Lb81/a;":"MERCUSYS TCAccountContext registry and account lifecycle",
+            "Lvq1/a;":"MERCUSYS account/cloud initialization provider",
+            "Lcom/tplink/libcloud/repository/TCAccountRepository;":"official cloud account repository and token lifecycle",
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;":"MERCUSYS cloud account repository and login state",
             "Lcom/tplink/mercusys/component/core/lifecycle/t;":"auto-connect lifecycle observer",
             "Lcom/tplink/mercusys/component/core/lifecycle/y0;":"mesh connection lifecycle observer",
             "Lb81/a;":"account context registry and provider lifecycle",
@@ -253,6 +259,11 @@ jobs:
             "Lcom/tplink/mercusys/base/lifecycle/ApplicationStateReceiverDelegate;->",
             "Lcom/tplink/apps/architecture/lifecycle/ApplicationStateReceiver;->",
             "Lcom/tplink/mercusys/component/core/lifecycle/AppContext;->",
+            "Lcom/tplink/mercusys/component/core/lifecycle/k0;->",
+            "Lb81/a;->",
+            "Lvq1/a;->",
+            "Lcom/tplink/libcloud/repository/TCAccountRepository;->",
+            "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCAccountRepository;->",
             "Lcom/tplink/mercusys/component/core/lifecycle/t;->",
             "Lcom/tplink/mercusys/component/core/lifecycle/y0;->",
             "Lru/a;->",
@@ -527,6 +538,13 @@ jobs:
                 owner.startswith("Lfm1/") or
                 owner.startswith("Lcom/tplink/hellotp/service/") or
                 owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/m0") or
+                owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/k0") or
+                owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/o0") or
+                owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/u") or
+                owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/v") or
+                owner.startswith("Lcom/tplink/mercusys/component/core/lifecycle/x") or
+                owner.startswith("Lb81/") or
+                owner.startswith("Lvq1/a") or
                 owner.startswith("Llv1/") or
                 (str(c.get_superclassname())=="Lfh/c;") or
                 (owner.startswith("Lcom/tplink/iot/smartaction2/terminal/")) or
