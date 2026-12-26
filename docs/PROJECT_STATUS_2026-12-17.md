@@ -4974,3 +4974,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Extrair `EnumNotificationMsgType`/mapeamentos relevantes e os métodos de `Lgm1/f`/base `Lfh/c` que decidem notificação, para confirmar se motion/person resulta em notificação local, deep link ou outro serviço.
 - Procurar se o dispatch chama algum repositório de playback/CloudVideo, mas manter separados os eventos CloudVideo e SD. Só associar um campo a uma gravação SD se houver consumidor concreto ou teste real.
 - Não mexer no fallback de Accessibility nem no motor SD até a correlação estar sustentada por dados.
+
+- Lançamento Run53: commit do workflow `c42fcb6bdbcf546c6714543e4f59cd4ea409de08` (workflow blob SHA `cd7b1690bc41f828e50d5f3cd8545e57621ef357`) originou Run `51984782513`, número 53, push, estado queued. Job e artefacto por confirmar. Alvos: `gj/c`, `TapoFirebaseMessagingService.x/y`, dispatch de notificações e enum de tipos; objectivo: identificar consumidores de `uuid`, `relatedEventId`, `recordIndex` e `hasCloudVideo` e excluir/investigar caminhos indirectos para playback.
