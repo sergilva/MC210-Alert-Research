@@ -49,6 +49,10 @@ jobs:
             "Lcom/tplink/libiotcloud/repository/c5;":"Thing list terminal callback",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;":"IoT device manager sync entrypoints",
             "Lpd1/a;":"IoT device refresh feature flags and gates",
+            "Lcom/tplink/libcloud/repository/TCDeviceRepository;":"AccountV2 device-list filtering and type selectors",
+            "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;":"Thing list type filtering, flags and map materialization",
+            "Lcom/tplink/libiotcloud/repository/CloudVideoRepository;":"Cloud video device filtering and MER eligibility",
+            "Lcom/tplink/libutility/enumerate/EnumDeviceType;":"Device type enum constants",
             "Lvq1/a$a;":"MERCUSYS application repository provider",
             "Lcom/tplink/libtpnetwork/TPCloudNetwork/repository/TCDeviceRepository;":"cloud device repository and MER list caller",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;":"home loading and device refresh coordinator",
@@ -237,10 +241,12 @@ jobs:
               methods=list(c.get_methods())
               if owner=="Lpd1/a;":
                 try:
-                  for f in c.get_static_fields():
+                  for f in c.get_fields():
                     try: init=str(f.get_init_value())
-                    except Exception: init="<encoded-value-unavailable>"
-                    pd1_static_fields.append({"dex":dexpath.name,"field":f.get_name(),"descriptor":f.get_descriptor(),"initial_value":init})
+                    except Exception as ie: init="<encoded-value-unavailable:"+type(ie).__name__+">"
+                    try: flags=f.get_access_flags_string()
+                    except Exception: flags="<flags-unavailable>"
+                    pd1_static_fields.append({"dex":dexpath.name,"field":f.get_name(),"descriptor":f.get_descriptor(),"access_flags":flags,"initial_value":init})
                 except Exception as e:
                   pd1_static_fields.append({"dex":dexpath.name,"error":type(e).__name__+":"+str(e)})
               label=targets.get(owner)
