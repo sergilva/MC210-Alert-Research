@@ -5124,3 +5124,45 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A execução automática deve ser confirmada pela API GitHub; não assumir que começou ou terminou sem consultar run/job/artifact.
 - Objectivo: obter, num só grafo, a sequência de inicialização e materialização headless, a ligação do evento ao dispositivo/contexto, e eventuais dependências de Activity/UI. Distinguir callers reais de simples referências e preservar a prova negativa de ausência de chamada SD no dispatch de clique.
 - Nenhuma alteração ao código da app, nenhuma APK nova, nenhuma execução do motor SD e nenhum teste Pixel nesta etapa.
+
+
+### 13.46.2 — Run 62: sequência mínima de runtime IoT e cache de câmaras (27-12-2026)
+
+**Execução e artefacto**
+- Workflow `.github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml`; commit `24ae3d4e2de9d4f1a1971ade5fe457d276e7910f`.
+- Run `52136221678`, Job `161214332492`: completed/success; todos os passos, incluindo extracção do APKM, análise do grafo e upload, concluídos.
+- Artefacto `mc210-sd-minimal-runtime-sequence-audit`, ID `17986862782`, 1 898 266 bytes; digest GitHub e SHA-256 local `4595b61513c31cabb50555f25a125b6b4e7a2e117b238ed4ec3a6608ccdc20db`.
+- Descarregado para `/mnt/data/mc210-run62-audit.zip`, extraído em `/mnt/data/mc210-run62-audit/`. Conteúdo: classes alvo (19), métodos alvo (1 073), callers (1 500), referências de startup e relatório completo. Análise estática DEX, sem execução do SDK.
+
+**FCM e encaminhamento**
+- `AppFirebaseMessagingService.onMessageReceived(RemoteMessage)` é a entrada de serviço MERCUSYS.
+- O parser Tapo `TapoFirebaseMessagingService.t(RemoteMessage)` lê explicitamente campos de dados FCM como `deviceId`, `uuid`, `summaryDate`, `localTime`, `relatedEventId`, `record_id` e `hasCloudVideo`, entre outros. Estes campos alimentam o modelo da notificação; não são, por si, prova de que `record_id`/UUID sejam o selector SD.
+- A actividade `NotificationClickActivity.la()` lê o Intent, converte para `NotificationMessageBean` e chama `S9()`. Para eventos fora do predicado nativo MERCUSYS, `S9()` converte para `CloudMessageBean` e chama `a2.b()`, conforme a descodificação Run61.
+- O percurso FCM/parsing e o percurso de clique estão separados do bootstrap do runtime IoT. Não foi demonstrado um call directo do serviço FCM para `W2()`, `PlaybackClipPlayViewModel.z2()` ou `Lwn/s.h()`.
+
+**Materialização da câmara a partir da cache**
+- `TPIoTClientManager.W2(connectivity, boolean)` chama `w4()`, percorre o mapa de dispositivos restaurados e chama `T4()` para materializar contextos.
+- `w4()` usa o username cloud corrente para obter o namespace de cache; lê, entre outros, `only_camera_device_list` como `CameraDeviceCache`; reconstrói `ALCameraDevice`, indexa por deviceId MD5 e chama `U4()`.
+- `U4()` delega em `V4(ALCameraDevice, TCAccountContext)`. `V4()` reutiliza um contexto existente quando aplicável ou instancia `TPCameraDeviceContext(TCAccountContext, ALCameraDevice)`, guarda-o no mapa de contextos e chama `G5()`.
+- `G5()` cria/actualiza `hz0/wh` (camera client) associado ao contexto.
+- `W2()` só prossegue se o username cloud não estiver vazio. A cache local, o `TCAccountContext` e o contentor IoT inicializado são pré-condições; não basta possuir o token AccountV2 na app MC210 Alert.
+- O caller encontrado para `W2()` é `Ll90/d$f.run()`, tarefa de restauração da cache. O método obtém `h90/a` (account context), o `TPIoTClientManager` do contentor e chama `W2()` com o contexto de connectivity e estado da app.
+- A execução desta tarefa como parte do ciclo de startup da MERCUSYS está indicada pelo nome/estrutura de tarefa, mas a ligação completa desde o registo de tarefas até à sua execução em cold start/FCM ainda precisa de ser fechada; não assumir que o FCM a executa.
+
+**Refresh cloud vs restauração de cache**
+- `v4(TCAccountBean, boolean)` chama `F5(TCAccountBean)`, inicia `TCMessagePushRepository.S()` e `u4(boolean)`; não chama directamente `W2()`.
+- `d4/e4` são caminhos de refresh de lista online/offline e incluem operações de cloud/estado de conectividade. `e4` agrega várias operações Rx e callbacks; não é uma inicialização trivial que possa ser chamada sem os pré-requisitos do SDK.
+- O método `TPIoTClientManager` constrói o MediaDevice a partir de `ALCameraDevice` através de `w1()`; o caminho de capacidade `RECORD_DOWNLOAD` continua dependente de `CameraComponent` com versão >=2 e da respectiva sincronização Thing. A existência de contexto por si só não garante capacidade remota nem motor pronto.
+- A análise anterior identifica que o motor SD requer também um contexto IoT válido, cliente/canal, componente/capacidade, broker e sessão; o evento FCM deve ser correlacionado com o SnapshotBean SD real antes de invocar `Lwn/s.h()`.
+
+**Conclusão Run62**
+- Existe uma sequência oficial concreta de restauração local: account context → manager → cache por username → ALCameraDevice → TPCameraDeviceContext → CameraClient.
+- Esta sequência pode reduzir a dependência de UI, mas está embebida no contentor e ciclo de vida da MERCUSYS. Ainda não há prova de que seja seguro/viável instanciar esse contentor numa app independente sem inicializadores e dependências globais.
+- Não se deve copiar apenas `w4()`/ `V4()`: dependem de `h90/a`, `lt/b`, container DI, repos, cache serializada e estado global. A PoC anterior de executar código oficial via classloader falhou com `SecurityException`; não repetir esse método nem contornar isolamento.
+- Não foi criado APK, não foi chamado motor SD e não houve teste Pixel nesta etapa.
+
+**Run 63 — fecho do ciclo de vida e do gatilho de restauração**
+- Workflow ampliado em `.github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml` para incluir classes `Ll90/d`, tarefas de startup, registos de tarefa, serviços post-login, lifecycle MERCUSYS, receivers, FCM handlers `Lgm1/f/e`, factories `Lfm1/*` e callsites de `W2/w4/v4/u4/F5`, refresh, camera context e motor.
+- Commit que dispara a próxima execução: `d88868220bd97d25656c1029d6a0a5c2d4a3211a`.
+- Confirmar a Run pela API GitHub; não assumir que começou ou terminou sem verificar run/job/artifact.
+- Objectivo: provar a cadeia real de registo/disparo de `Ll90/d$f`, saber se ocorre no processo iniciado por FCM e determinar os inicializadores mínimos/ordem de lifecycle necessários para construir o contexto headless. Identificar ainda se a app oficial cria contextos a partir de cache no processo secundário.
