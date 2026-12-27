@@ -5013,3 +5013,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Extrair todas as classes em `com.tplink.iot.view.notification`, `com.tplink.mercusys.component.notification` e listeners associados; em particular `NotificationClickActivity`, `NotificationClickHandleEventActivity`, MERCUSYS NotificationClickActivity e callbacks referidos nas lambdas.
 - Seguir os extras `uuid`, `hasCloudVideo`, `msgId/messageId`, `time/timestamp`, `deviceId`, `relatedEventId`, `recordIndex` até aos pontos de consumo e identificar chamadas a CloudVideoRepository, PlaybackClipPlayViewModel, SnapshotBean, `Lwn/s.h` e GetDownload.
 - Distinguir explicitamente fluxo CloudVideo/HLS de exportação SD. Não alterar APK/fallback antes de existir uma sequência concreta de chamadas e parâmetros obrigatórios.
+
+- Lançamento Run55: workflow ampliado pelo commit `9b05e3f982c646a817ce8b89097dfbea9b75f7b0`, workflow blob SHA `42c208d7ae2a1afda6fdcbbe10385430e264bba3`. Run `52104640863`, número 55, push, queued na primeira confirmação. Alvos: extracção integral das actividades Tapo/MERCUSYS de clique em notificações, respectivos callbacks/listeners e ramos CloudVideo/playback.
