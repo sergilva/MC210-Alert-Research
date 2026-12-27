@@ -5381,3 +5381,32 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run `52140502208`, job `161228089951`, run number 1, head commit `79e1576052572fb8afe530823b72e3e96c84627d`.
 - Estado observado: `in_progress`; setup concluído, checkout ainda em execução; extracção DEX e auditoria por iniciar. A consulta de logs devolveu 404 transitório antes de o job publicar logs.
 - Não há artefacto nem resultado técnico nesta fase. Próximo passo: voltar a consultar jobs e logs; só analisar quando o passo de auditoria e upload terminarem.
+
+
+
+### Run 68 — auditoria de handlers FCM e readiness (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-fcm-handler-binding-readiness-audit.yml`; commit `79e1576052572fb8afe530823b72e3e96c84627d`.
+- Run `52140502208`, job `161228089951`: completed/success; todos os passos, incluindo auditoria e upload, concluídos.
+- Artefacto `mc210-sd-fcm-handler-binding-readiness-audit`, ID `17989040437`, 9.191.975 bytes; digest GitHub e SHA-256 local `c77de2a7e8f8c8ac8db635c54da03cb3ceb1185848ad57239b6ebecdedcf683c`.
+- ZIP local `/mnt/data/mc210-run68-audit.zip`, extraído em `/mnt/data/mc210-run68-audit/`. Quatro ficheiros: `handler-readiness-audit.txt` (31.188.985 bytes), `handler-readiness-classes.json` (13.887), `handler-readiness-methods.json` (53.371.376), `handler-readiness-references.json` (52.977.274).
+- 46 classes, 11.872 métodos, 11.698 referências exportadas. Análise estática DEX, sem execução do SDK, alteração APK ou teste Pixel.
+
+**Resultados confirmados**
+- `AppFirebaseMessagingService.onMessageReceived()` percorre `Set<Lfh/c>`, chama `Lfh/c.h(context, remoteMessage, appOnline, appForeground, notificationManager)` e termina quando um handler devolve true.
+- O método base `Lfh/c.h()` chama, por ordem, parser `b(RemoteMessage)`, valida se `messageType` pertence à lista do handler, chama `a(bean, online, foreground)`, verifica `g(foreground)`, cria metadados/Intent através de `c(bean)` e `d(context,bean,foreground)`, e publica a notificação. A classe base não identifica o handler concreto que aceita motion/person.
+- O fornecedor gerado `m0$j$a.get()` no DEX `split-0-classes4.dex` devolve cinco handlers através de `Lfm1/g;->a()`, `Lfm1/c;->a()`, `Lfm1/f;->a()`, `Lfm1/d;->a()` e `Lfm1/e;->a()`. Este é o binding concreto do conjunto, não apenas uma hipótese baseada nos nomes dos providers.
+- Os providers `Lfm1/c`…`Lfm1/g` delegam em singletons `Lgm1/*`. A extracção Run68 incluiu os providers e apenas parte dos corpos `Lgm1/*); por exemplo, encontrou `Lgm1/e.e(bean)` (classificação firmware) e `Lgm1/f.b(RemoteMessage)` (parser), mas não exportou todos os métodos/classes de `Lgm1/b`…`Lgm1/f`.
+- `Lvq1/a$a.m(RemoteMessage)` chama explicitamente `TapoFirebaseMessagingService.t(RemoteMessage)`. O parser conserva campos MERCUSYS como `deviceId`, `uuid`, `relatedEventId`, `record_id`, `localTime` e `hasCloudVideo` (conclusões anteriores Runs 52/67).
+- A associação exacta entre os eventos `CAMERA_MOTION`/ `CAMERA_PERSON_DETECTED` e o handler que os consome ainda não está fechada. Não inferir que `Lgm1/f` é o handler principal: o método observado é parser e o seu papel de routing não foi provado.
+- Run68 não encontrou sinal conclusivo novo de conclusão de `W2()`/restauro ou readiness; a corrida documentada na Run67 permanece válida.
+
+**Limitação da extracção e correcção**
+- O filtro de classes incluiu `Lfh/`, `Lfm1/`, `Llv1/`, Hilt e classes de notificação, mas omitiu o prefixo `Lgm1/`; por isso não exportou os corpos integrais de todos os handlers singleton.
+- Não se deve tratar a ausência de métodos `Lgm1/b`…`Lgm1/d` no relatório como ausência no APK. É uma lacuna do filtro da auditoria, não do binário.
+- A confirmação do binding gerado `m0$j$a.get()` permite uma auditoria seguinte dirigida aos cinco singletons e aos respectivos métodos herdados/overrides.
+
+**Estado**
+- Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel.
+- Próxima etapa: Run69 amplia o filtro para `Lgm1/` e volta a exportar os corpos dos handlers concretos. Só depois classificar motion/person e ligar ao adaptador Tapo. Manter a investigação do readiness como trilho separado.
