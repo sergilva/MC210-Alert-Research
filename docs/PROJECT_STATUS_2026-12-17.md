@@ -5283,3 +5283,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Auditar em detalhe `gc/f.m()`, `gc/f.b()`, dependências e conclusão das tarefas de arranque; verificar se `onMessageReceived()` pode executar antes de `RestoreCachedDeviceListTask.run()) concluir.
 - Seguir o acesso a `Lfx0/a.h()`, account context, container e singleton `TPIoTClientManager` no cold start FCM; identificar guardas/condições de readiness sem invocar o runtime.
 - Não alterar APK, motor SD ou fallback Accessibility até ficar provada uma sequência mínima e segura.
+
+
+**Run 66 — auditoria de handlers FCM e prontidão do runtime (27-12-2026):**
+- Workflow `.github/workflows/mc210-sd-fcm-handler-readiness-audit.yml`, commit `ccb11b786bac74184ba9f577e75937e2976e7d4a`.
+- Run `52139178730`, job `161223835748`, workflow “MC210 SD FCM handler and readiness audit”.
+- Estado confirmado nos polls disponíveis: `queued`; ainda sem execução, logs ou artefacto. Não assumir conclusão.
+- Objectivo: incluir `vq1/a$a` e implementações de `fh/c` omitidas na Run65, fechar o encaminhamento FCM até `TapoFirebaseMessagingService.t()` e verificar ordenação/conclusão das tarefas de startup relativamente ao callback FCM.
+- Próximo passo imediato: consultar `fetch_workflow_run_jobs` para a Run `52139178730`; quando concluir, obter artefacto, verificar SHA-256 e analisar os resultados antes de qualquer alteração ao APK.
