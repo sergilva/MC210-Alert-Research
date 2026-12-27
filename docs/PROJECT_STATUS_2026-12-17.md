@@ -5535,3 +5535,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Próximo passo: acompanhar a Run72, validar digest do artefacto e fechar a origem/semântica da sincronização. Sem APK nova, sem alteração ao motor SD ou fallback, sem teste Pixel nesta fase.
 
 - Actualização de estado: a Run72 passou a `in_progress`; job `161236549078`. Checkout e verificação/extracção do APKM concluídos; o passo de auditoria DEX está em execução. Ainda sem artefacto. Não interpretar como resultado técnico.
+
+- Actualização de execução: Run72 terminou em `completed/success`; job `161236549078`. Artefacto ID `17988648834`, tamanho 449.039 bytes, SHA-256 GitHub e local confirmado `f53b2bb11bcdd29963152420d0928893266c8fd1b674b4fb3ef654e2aeafc67f`. ZIP local `/mnt/data/mc210-run72-audit.zip`, extraído em `/mnt/data/mc210-run72-audit/`; contém os quatro ficheiros JSON/TXT esperados.
+- A análise semântica do conteúdo do artefacto ainda não foi concluída nesta etapa; não retirar conclusões técnicas apenas do sucesso do workflow. Próximo passo mantém-se: examinar os callers/métodos exportados e determinar se o refresh é headless e se o contrato assíncrono garante conclusão do CameraComponent antes do motor SD.
