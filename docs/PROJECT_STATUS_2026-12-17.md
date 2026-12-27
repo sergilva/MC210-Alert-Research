@@ -5462,7 +5462,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Workflow `.github/workflows/mc210-sd-runtime-readiness-completion-audit.yml`; commit `71959e413674aeddc371386358b9da2944d37c72`.
 - Run `52141650610`, job `161231807958`: completed/success; extracção DEX, auditoria e upload concluídos.
 - Artefacto `mc210-sd-runtime-readiness-completion-audit`, ID `17989480941`, 9.910.934 bytes; digest GitHub e SHA-256 local `cd9d493a8a76c50686a6244faa30ef70ef6c212d2ba46ff34f2107028825e9a8`.
-- ZIP local `/mnt/data/mc210-run70-audit.zip`, extraído em `/mnt/data/mc210-run70-audit/`. Ficheiros: `readiness-classes.json`, `readiness-methods.json`, `readiness-callers.json`, `readiness-audit.txt`. 196 classes, 1.*** selected methods and caller set; JSONs incluem corpos completos dos métodos seleccionados. Análise estática DEX, sem execução do SDK ou teste Pixel.
+- ZIP local `/mnt/data/mc210-run70-audit.zip`, extraído em `/mnt/data/mc210-run70-audit/`. Ficheiros: `readiness-classes.json`, `readiness-methods.json`, `readiness-callers.json`, `readiness-audit.txt`. 196 classes, 13.820 métodos seleccionados e 11.938 caller records; JSONs incluem corpos completos dos métodos seleccionados. Análise estática DEX, sem execução do SDK ou teste Pixel.
 
 **Estado de restauração — distinção importante**
 - `TPIoTClientManager.W2(connectivity,boolean)` chama `w4()`, lê a cache local `only_camera_device_list`, reconstrói `ALCameraDevice(CameraDeviceCache)`, coloca os dispositivos no mapa `o`, chama `U4()` para materializar `TPCameraDeviceContext` e, no fim, define o campo booleano `n0=true`, registando `isDeviceListPrepared = true`.
