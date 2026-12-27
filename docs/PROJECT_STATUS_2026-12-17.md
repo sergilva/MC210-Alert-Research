@@ -5375,3 +5375,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O workflow exporta classes, métodos e callsites completos em JSON/TXT, com verificação SHA-256 do APKM oficial antes da análise.
 - Esta auditoria é estática. Não invoca APIs privadas, não altera a aplicação nem executa o SDK. Não altera APK nem fallback Accessibility.
 - Próximo passo: localizar a run pelo branch/workflow, acompanhar job e logs, descarregar o artefacto e verificar o digest; analisar separadamente handlers concretos e sinais de readiness. Se o scan amplo não fechar a associação, fazer uma auditoria JADX/bindings gerados específica em vez de inferir pelo nome dos fornecedores.
+
+
+**Identificação da execução Run 68 (27-12-2026 16:51 UTC)**
+- Run `52140502208`, job `161228089951`, run number 1, head commit `79e1576052572fb8afe530823b72e3e96c84627d`.
+- Estado observado: `in_progress`; setup concluído, checkout ainda em execução; extracção DEX e auditoria por iniciar. A consulta de logs devolveu 404 transitório antes de o job publicar logs.
+- Não há artefacto nem resultado técnico nesta fase. Próximo passo: voltar a consultar jobs e logs; só analisar quando o passo de auditoria e upload terminarem.
