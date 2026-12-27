@@ -4997,3 +4997,19 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 
 - Lançamento Run54: workflow expandido no commit `08a89fc6b242fb47e8e5693ea1a4ac5e7c8d9f61` (workflow blob SHA `07d0c70e77c1cbfe8d4d30a919950d2f060eb947`); Run `52103980134`, número 54, push, queued na primeira confirmação. Alvos adicionados: classe `gj/c` e classes internas; destinos de PendingIntent/NotificationClick; consumidores de `uuid`, `hasCloudVideo`, `relatedEventId` e `recordIndex`; referências a CloudVideo e playback SD.
+
+
+#### Run 54 — análise do dispatch legado e descoberta das actividades de clique (27-12-2026)
+- Run `52103980134`, número 54, head SHA `08a89fc6b242fb47e8e5693ea1a4ac5e7c8d9f61`; Job `161111248092`: completed/success.
+- Artefacto `17974380962`, `mc210-run54-audit.zip`, 813.468 bytes; SHA-256 `890cd2cd0e07ea77248f6169f90f533f664d882da61c345d78169ba40dcd8a9f`, confirmado localmente. ZIP com 8 ficheiros; 17 DEX, 525 classes seleccionadas, 15.754 callsites, 84.594 linhas de métodos.
+- Correcção: `Lgj/c;` é um helper de notificações críticas, não o dispatcher geral. `j(CloudMessageBean)` lê `extData` através de `z81/f` e devolve `isCritical`; `m(RemoteMessage)` apenas regista metadados (messageId, collapseKey, priority, ttl, messageType, senderId, sentTime, from/to, notification e data). Não chama CloudVideo, playback ou motor SD.
+- Os callsites de `TapoFirebaseMessagingService` revelam duas actividades de clique: `com.tplink.iot.view.notification.NotificationClickActivity` e `NotificationClickHandleEventActivity`. A primeira contém método `X9(Context,CloudMessageBean)` e obtém provider MERCUSYS `vq1/a$a`; ambas aparecem no DEX classes2. A classe MERCUSYS separada `com.tplink.mercusys.component.notification.view.NotificationClickActivity` surge em classes6 e também usa `vq1/a$a`.
+- `NotificationClickHandleEventActivity` tem callsites para `CloudVideoDevicesResultV2`, `ALCameraDevice.setCloudIoTDevice`, `CommonCameraRepository.o3()`, `CameraComponent.isSupportPlaybackV6()`, `CloudVideo`/Activity e contexto IoT. É uma pista de encaminhamento para conteúdo de vídeo/eventos, mas não prova que o evento FCM MC210 passe por esse fluxo, nem que seja SD em vez de CloudVideo.
+- O dump Run54 não incluiu os métodos completos das actividades acima, apesar de as referências surgirem nos callsites. A selecção de classes ficou incompleta para o objectivo desta auditoria. Não é legítimo inferir a semântica de `uuid`, `relatedEventId` ou `recordIndex` a partir destes callsites isolados.
+- **Conclusão:** a classe `gj/c` fica excluída como ponte para playback; a próxima auditoria deve extrair integralmente as duas actividades Tapo, a actividade MERCUSYS, os seus callbacks/listeners e os métodos que constroem CloudVideo/Playback. A possibilidade de caminho CloudVideo não substitui nem prova o motor SD.
+- Sem pedido cloud real, sem valor `RECORD_DOWNLOAD` da MC210, sem PoC/APK ou teste Pixel. Fallback Accessibility 0.11.11 e os dois testes end-to-end confirmados mantêm-se.
+
+#### Próxima etapa — Run 55
+- Extrair todas as classes em `com.tplink.iot.view.notification`, `com.tplink.mercusys.component.notification` e listeners associados; em particular `NotificationClickActivity`, `NotificationClickHandleEventActivity`, MERCUSYS NotificationClickActivity e callbacks referidos nas lambdas.
+- Seguir os extras `uuid`, `hasCloudVideo`, `msgId/messageId`, `time/timestamp`, `deviceId`, `relatedEventId`, `recordIndex` até aos pontos de consumo e identificar chamadas a CloudVideoRepository, PlaybackClipPlayViewModel, SnapshotBean, `Lwn/s.h` e GetDownload.
+- Distinguir explicitamente fluxo CloudVideo/HLS de exportação SD. Não alterar APK/fallback antes de existir uma sequência concreta de chamadas e parâmetros obrigatórios.
