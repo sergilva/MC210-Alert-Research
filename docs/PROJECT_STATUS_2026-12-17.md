@@ -5321,3 +5321,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Confirmar o caminho de injecção desde o componente Hilt do serviço e eventuais condições/ordem no conjunto de handlers.
 - Determinar se existe callback/LiveData ou outro sinal de conclusão da restauração que possa ser observado sem chamar directamente APIs privadas nem bloquear a thread FCM.
 - Só depois desenhar uma estratégia de readiness/retry headless para a MC210 Alert; não alterar o APK/fallback antes de existir um ponto de sincronização fundamentado.
+
+
+**Run 67 — injecção DI dos handlers FCM e prontidão (27-12-2026):**
+- Workflow `.github/workflows/mc210-sd-fcm-di-readiness-race-audit.yml`, commit `eaa746ca57884634e290af1dcf92dcf6fe3e35bf`.
+- Run `52139925916`, job `161226234374`, “MC210 SD FCM dependency injection and readiness race audit”.
+- Último estado observado: `in_progress`; extracção do APKM concluída e auditoria focada em execução. Ainda sem artefacto. Não assumir resultado.
+- Objectivo: identificar implementações concretas de `Lfh/c;`, o binding Hilt/Dagger que injeta `handlerList`, o encaminhamento MERCUSYS→Tapo e eventuais sinais de readiness para a restauração.
+- Próximo passo: poll do job; quando concluir, descarregar o artefacto e verificar digest. Se falhar, analisar o erro antes de corrigir/repetir.
