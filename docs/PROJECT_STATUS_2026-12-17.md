@@ -5172,3 +5172,34 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run criada pela API GitHub: `52137177900`, workflow run_number 4, commit `d88868220bd97d25656c1029d6a0a5c2d4a3211a`.
 - Job `161217413397`, estado confirmado `in_progress`; checkout concluído, extracção ainda pendente no momento da consulta.
 - Ainda sem artefacto. Não assumir resultado até a execução terminar.
+
+
+
+### 13.46.3 — Run 63: origem e registo da restauração da cache IoT (27-12-2026)
+
+**Execução e artefacto**
+- Workflow `.github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml`; commit auditado `d88868220bd97d25656c1029d6a0a5c2d4a3211a`.
+- Run `52137177900`, job `161217413397`: completed/success; extracção DEX, auditoria e upload concluídos.
+- Artefacto `mc210-sd-minimal-runtime-sequence-audit`, ID `17986453446`, 1 985 694 bytes; digest GitHub e SHA-256 local `2915528085285bff791f209b02782b82d35cf8c01edff603e6e0d98bef4daae5`.
+- ZIP descarregado para `/mnt/data/mc210-run63-audit.zip`, SHA-256 verificado localmente; extraído em `/mnt/data/mc210-run63-audit/`. Conteúdo: relatório DEX, 1 234 métodos alvo, 1 664 callers/callsites, classes alvo e referências do registry.
+- Análise exclusivamente estática DEX. Não houve execução do SDK, pedidos cloud, APK nova ou teste no Pixel.
+
+**Descoberta principal — registo real de RestoreCachedDeviceListTask**
+- `Ll90/d.l(Application, lt/b)` é o inicializador `TapoAppContext.onCreate`. Chama `AppContext.l(...)`, inicializa `KasaUIModuleUtils.d(Application, container)`, cria e regista cinco tarefas no executor `gc/f`: `Ll90/d$e`, `Ll90/d$c`, `Ll90/d$g`, `Ll90/d$f` e `Ll90/d$d`; depois invoca `gc/f.m()` e `gc/f.b()`.
+- `Ll90/d$f` é a tarefa identificada como `RestoreCachedDeviceListTask`. O seu método `run()` obtém o account context através de `Lfx0/a.h()`, resolve `TPIoTClientManager` a partir do contentor associado ao contexto via `Lqt/f.a(...)`, obtém o estado de connectivity via `Lcom/tplink/libbaseui/base/core/j.c()`, chama `TPIoTClientManager.W2(connectivity, AppContext.k())` e depois `Lll/c0.e().a()`.
+- Isto fecha a ligação estrutural entre o inicializador `TapoAppContext`, o registo de `RestoreCachedDeviceListTask` no executor `gc/f` e a chamada de restauração `W2()`. A análise não descodificou ainda o comportamento interno de `gc/f.m()/b()` nem provou o instante/condições em que o executor dispara cada tarefa.
+- O registry `AppStartUpTaskRegistry` é separado: a sua classe interna regista apenas tarefas genéricas `appstartuptaskexecutor.a/b`; não é o ponto de registo de `Ll90/d$f`. Corrige-se assim a hipótese anterior de que a tarefa de restauração pudesse pertencer ao registry genérico.
+- `ApplicationStateReceiver` regista `ActivityLifecycleCallbacks` e notifica listeners de foreground/background. É lifecycle de Activities e não prova, por si só, inicialização do `TapoAppContext` num processo de serviço FCM.
+
+**O que fica provado e o que continua em aberto**
+- Provado estaticamente: se `TapoAppContext.onCreate` for executado, regista cinco tarefas no executor; uma delas prepara a restauração da cache IoT chamando `W2()` com account context, manager DI e connectivity.
+- Não provado: que o processo iniciado pelo serviço FCM execute `TapoAppContext.onCreate`; que o serviço MERCUSYS e o TapoAppContext partilhem processo; que o contentor/conta estejam prontos quando chega uma notificação; que `W2()` complete a restauração antes do pedido SD; ou que a câmara MC210 esteja materializada e com `RECORD_DOWNLOAD >= 2` nesse momento.
+- A presença de `W2()` no startup oficial não autoriza chamar directamente o método nem copiar apenas a tarefa: as dependências incluem o contentor `lt/b`, account context, executor `gc/f`, inicialização Kasa UI/module, connectivity e estado global. Não contornar o isolamento de pacotes nem repetir a PoC classloader que falhou.
+- Não houve alteração ao motor SD, ao fallback Accessibility ou ao APK instalado. O fallback 0.11.11 mantém-se intacto.
+
+**Próxima auditoria — manifest, processo FCM e executor**
+- Extrair o AndroidManifest de todos os splits, identificar a classe Application real, providers de inicialização, serviços FCM MERCUSYS/Tapo, atributos `android:process`, directBootAware e dependências de inicialização.
+- Descompilar o executor `gc/f` e a interface/base `gc/c`, reconstruir exactamente a semântica de registo, dependências, ordenação e execução das tarefas; mapear quem instancia `TapoAppContext` e em que lifecycle.
+- Seguir os callsites de `Ll90/d.l`, a inicialização do container `lt/b`, `Lfx0/a.h()` e `TPIoTClientManager`; distinguir Application process, processo FCM e processos secundários.
+- Só depois decidir se existe uma via legítima e mínima para inicializar runtime headless na MC210 Alert. Sem PoC de runtime/APK até a sequência e pré-condições estarem fundamentadas.
+- Documento-mestre único actualizado; esta secção substitui o estado provisório de Run63 que indicava execução pendente.
