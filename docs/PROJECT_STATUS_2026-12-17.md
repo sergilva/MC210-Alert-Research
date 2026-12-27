@@ -5410,3 +5410,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 **Estado**
 - Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel.
 - Próxima etapa: Run69 amplia o filtro para `Lgm1/` e volta a exportar os corpos dos handlers concretos. Só depois classificar motion/person e ligar ao adaptador Tapo. Manter a investigação do readiness como trilho separado.
+
+
+**Identificação da Run 69 (27-12-2026 16:56 UTC)**
+- Filtro ampliado no workflow pelo commit `f0003175aecdb7981e97fbd94d3abf450ab16663`: prefixo `Lgm1/` acrescentado aos prefixos de classes exportadas e referências `Lgm1/` acrescentadas ao conjunto de correspondências.
+- Run `52141109343`, job `161230055556`, evento push; estado na última consulta: `in_progress`. Setup concluído; checkout em execução; extracção DEX, auditoria e upload ainda pendentes.
+- Uma consulta antecipada aos logs devolveu 404 `BlobNotFound` transitório; não interpretar como falha do job.
+- Próximo passo imediato: voltar a consultar job/steps; quando concluir, obter artefacto, validar SHA-256 e analisar os cinco singletons `Lgm1/*` e os respectivos métodos herdados/overrides.
+- Documento-mestre actualizado no commit `7c224b15c0e55ed8548cc0e7898ef157364796e4` antes desta adenda; esta adenda deve ser considerada estado actual após o commit seguinte.
