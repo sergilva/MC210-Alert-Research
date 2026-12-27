@@ -5203,3 +5203,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Seguir os callsites de `Ll90/d.l`, a inicialização do container `lt/b`, `Lfx0/a.h()` e `TPIoTClientManager`; distinguir Application process, processo FCM e processos secundários.
 - Só depois decidir se existe uma via legítima e mínima para inicializar runtime headless na MC210 Alert. Sem PoC de runtime/APK até a sequência e pré-condições estarem fundamentadas.
 - Documento-mestre único actualizado; esta secção substitui o estado provisório de Run63 que indicava execução pendente.
+
+
+**Run 64 — auditoria de manifest e executor (27-12-2026):**
+- Criado workflow `.github/workflows/mc210-sd-headless-bootstrap-manifest-audit.yml`, commit `448b0abe4233a438223eca16f3b3464debeefaf4`.
+- Run `52137874776`, workflow `MC210 SD headless bootstrap manifest and executor audit`; estado confirmado `in_progress`.
+- Objectivo: extrair Application/serviços/providers/processos do manifest de todos os splits, analisar classes `gc/*` e tarefas `Ll90/d$*`, e fechar a semântica de execução do executor e o processo do serviço FCM.
+- Ainda sem resultado/artefacto; confirmar job, logs e artefacto antes de interpretar.
