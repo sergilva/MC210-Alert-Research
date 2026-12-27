@@ -5533,3 +5533,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O extractor verifica o SHA-256 do APKM oficial e exporta métodos/callsites de `CommonCameraRepository`, `CameraAPIRepository`, `TPIoTClientManager`, `TPHomeLoadingManager`, providers `Lxy0`, bootstrap `Ll90/d`, handlers e Application MERCUSYS.
 - Análise estática DEX apenas; não executa SDK, não altera APK e não faz chamadas à cloud. Não implementar readiness por polling de `y2()/V` ou usando `F4()` como substituto da capacidade individual.
 - Próximo passo: acompanhar a Run72, validar digest do artefacto e fechar a origem/semântica da sincronização. Sem APK nova, sem alteração ao motor SD ou fallback, sem teste Pixel nesta fase.
+
+- Actualização de estado: a Run72 passou a `in_progress`; job `161236549078`. Checkout e verificação/extracção do APKM concluídos; o passo de auditoria DEX está em execução. Ainda sem artefacto. Não interpretar como resultado técnico.
