@@ -5064,3 +5064,5 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Diagnóstico: falha determinística do script de auditoria, não evidência de falha do APKM, do motor SD ou do código MC210 Alert.
 - Correcção aplicada: após construir o objecto `dex=DEX(...)`, declarar também `dexp=dex` para satisfazer a referência que o traceback identifica. Commit: `bcc6467253d05fa2f1d8d206708fc1a49a2cc85d`. Esta alteração no workflow desencadeia nova execução push; validar o resultado e o artefacto antes de tirar conclusões sobre os packed-switches.
 - As Runs 56–58 não produziram conclusões novas sobre o dispatch; manter em aberto o mapeamento dos targets 4/10, propagação do UUID e pesquisa de chamadas SD indirectas. Não alterar APK nem fallback Accessibility.
+
+- Nova execução após correcção: **Run 60 `52117556716`**, Job `161154611854`, commit `bcc6467253d05fa2f1d8d206708fc1a49a2cc85d`; estado observado na consulta inicial: `queued`. Aguardar conclusão e recolher logs/artefacto; não classificar como sucesso antecipadamente.
