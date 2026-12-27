@@ -5245,3 +5245,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Inspeccionar AppFirebaseMessagingService.onMessageReceived(), classes base/Hilt e cadeia de despacho; verificar se algum caminho cria contexto/account container ou agenda tarefa de arranque.
 - Extrair as implementações de AppEnvironmentInitTask, CloudEnvironmentInitTask, KasaConfigUtilsInitTask, bem como relações de dependência e pontos de sincronização.
 - Só depois decidir se o runtime headless já existe no processo do FCM ou se o caminho oficial depende de arranque da app/UI. Sem APK/PoC até fechar esta prova.
+
+
+**Run 65 — hierarquia Application e ligação FCM/TapoAppContext (27-12-2026):**
+- Criado workflow .github/workflows/mc210-sd-application-fcm-bootstrap-audit.yml, commit 73c2f30ce433f4fae95de6389271c52f0747d400.
+- Run 52138627654, workflow MC210 SD application and FCM bootstrap audit, estado inicial queued.
+- Objectivo: resolver a hierarquia real da Application declarada no manifest, a chamada do método privado l(), a ligação a Ll90/d.l(), o arranque do contentor e a cadeia onMessageReceived() FCM.
+- Ainda sem resultado/artefacto; não tirar conclusões até completar.
