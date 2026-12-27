@@ -5089,3 +5089,38 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 #### Run 61 — descodificação binária dos packed-switches (27-12-2026)
 - Commit workflow `aa739d3d458b2b46dece0bf421f5cd450e23fa5e` acrescenta ao disassembly os bytes crus de instruções `packed-switch`/payload, protegidos por try/except, para permitir calcular os targets exactos e associar CAMERA_MOTION (4) e CAMERA_PERSON_DETECTED (10) aos ramos de `a2.a()`.
 - Run61 `52135346760`, Job `161211521411`, trigger push, foi criada e estava `queued` na última consulta. Aguardar resultado; não abrir nova run até conhecer o artefacto ou o traceback.
+
+
+### 13.46.1 — Run 61: descodificação exacta do encaminhamento motion/person (27-12-2026)
+
+**Execução e artefacto**
+- Workflow `.github/workflows/mc210-playback-request-transport-audit.yml`; commit analisado `aa739d3d458b2b46dece0bf421f5cd450e23fa5e`.
+- Run `52135346760`, Job `161211521411`: completed/success; passos de extracção, análise focada e upload concluídos.
+- Artefacto `mc210-playback-request-transport-audit`, ID `17985294764`, 1 023 280 bytes; digest GitHub e SHA-256 local `7948492de66486f32510b0af9ada2b5713df46a780fe0b02869e5104d22ad90e`.
+- ZIP descarregado para `/mnt/data/mc210-run61-audit.zip`, extraído em `/mnt/data/mc210-run61-audit/`. Ficheiro focado original usa separadores `\\\\n`; normalizado localmente para `focused/normalized.txt` antes de interpretar offsets. O campo RAW não estava vazio: a primeira leitura não tinha normalizado os separadores; a leitura corrigida contém os bytes crus dos switches/payloads.
+- Auditoria estática DEX, sem execução da app, sem chamadas cloud e sem teste Pixel.
+
+**Descodificação do switch — função `a2.a(Intent, CloudMessageBean)`**
+- A tabela `a2$a.<clinit>()` associa `CAMERA_MOTION` ao valor 4 e `CAMERA_PERSON_DETECTED` ao valor 10.
+- O switch em offset DEX `0x20` referencia payload em `0x104`; a associação dos payloads foi calculada usando o offset relativo DEX em code units (duas vezes o offset de bytes apresentado pelo disassembler).
+- No payload, as chaves 4 e 10 convergem ambas no target relativo `0x6e`; somado ao PC do switch, o destino é o bloco de offset `0xfc`, que chama `a2.g(Intent, CloudMessageBean)`.
+- Este helper integra a preparação dos extras de evento para o Intent; o percurso também copia dados como deviceId e timestamp. Não confundir o helper de Intent com o motor SD.
+
+**Descodificação do switch — função `a2.b(Activity, CloudMessageBean)`**
+- O switch principal em offset `0x52` referencia payload em `0x2a0`, com chaves de 1 a 132.
+- As chaves 4 e 10 têm target relativo `0xdd`; somado ao PC do switch, o destino é o bloco de offset `0x20c`.
+- O bloco verifica se a Activity actual é `VideoPlayV3Activity` e, nesse caso, confirma se corresponde ao mesmo deviceId; se já estiver a reproduzir a mesma câmara, evita abrir uma segunda Activity.
+- Caso contrário, o fluxo segue para o bloco `0x254`, configura o Intent para `NotificationClickHandleEventActivity`, chama `a2.g(Intent, CloudMessageBean)` e devolve o Intent.
+- Assim, o destino dos eventos motion/person foi resolvido sem inferência baseada apenas nos nomes dos métodos: ambos são encaminhados para `NotificationClickHandleEventActivity`, salvo a condição de reprodução já activa para o mesmo dispositivo.
+
+**Conclusão e limites**
+- Run61 fecha o mapeamento enum → switch → helper de Intent → destino da Activity para `CAMERA_MOTION` e `CAMERA_PERSON_DETECTED`.
+- A actividade é um ponto de entrada UI. A auditoria Run60 já não encontrou nela callsites directos para `PlaybackClipPlayViewModel`, `Lwn/s.h`, `SnapshotBean` ou `GetDownload*`; portanto, não há evidência de que este dispatch de notificação chame directamente o motor SD ou possa ser usado como entrada headless.
+- Não alterar a app nem o fallback Accessibility com base neste resultado. A arquitectura continua a exigir inicialização independente do runtime IoT e construção válida do contexto da MC210 antes de invocar o motor SD.
+
+**Run seguinte — auditoria ampliada do runtime mínimo**
+- Actualizado `.github/workflows/mc210-sd-runtime-minimal-sequence-audit.yml` para incluir as classes de encaminhamento FCM/MERCUSYS/Tapo, `a2`, `NotificationClickHandleEventActivity`, modelos de notificação e os métodos/callsites relevantes de `TPIoTClientManager`, `TPCameraDeviceContext`, `CommonCameraRepository`, `CameraAPIRepository`, `PlaybackClipPlayViewModel.z2` e `Lwn/s.h`.
+- Commit que dispara a execução: `24ae3d4e2de9d4f1a1971ade5fe457d276e7910f`.
+- A execução automática deve ser confirmada pela API GitHub; não assumir que começou ou terminou sem consultar run/job/artifact.
+- Objectivo: obter, num só grafo, a sequência de inicialização e materialização headless, a ligação do evento ao dispositivo/contexto, e eventuais dependências de Activity/UI. Distinguir callers reais de simples referências e preservar a prova negativa de ausência de chamada SD no dispatch de clique.
+- Nenhuma alteração ao código da app, nenhuma APK nova, nenhuma execução do motor SD e nenhum teste Pixel nesta etapa.
