@@ -46,7 +46,7 @@ jobs:
           work=Path("work"); out=Path("output")
           classes={}; methods=[]; references=[]
           needles=(
-            "Lfh/c;","Lfh/a;","Lfh/c;->h(","Lvq1/a$a;->m(",
+            "Lfh/c;","Lfh/a;","Lfh/c;->h(","Lgm1/","Lvq1/a$a;->m(",
             "TapoFirebaseMessagingService;->t(","AppFirebaseMessagingService;->",
             "TPIoTClientManager;->W2(","TPIoTClientManager;->P1(",
             "TPIoTClientManager;->T1(","CameraComponent;->isSupportRemoteRecordDownload(",
@@ -54,7 +54,7 @@ jobs:
             "LiveData;->observe(","MutableLiveData;->setValue(",
             "MutableLiveData;->postValue(","addListener(","addObserver("
           )
-          exact_prefixes=("Lfh/","Lfm1/","Llv1/","Ldagger/hilt/","Lcom/tplink/apps/network/notification/")
+          exact_prefixes=("Lfh/","Lfm1/","Lgm1/","Llv1/","Ldagger/hilt/","Lcom/tplink/apps/network/notification/")
           for dp in sorted(work.glob("split-*-classes*.dex")):
               d=DEX(dp.read_bytes())
               for c in d.get_classes():
