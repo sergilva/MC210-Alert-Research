@@ -146,6 +146,7 @@ jobs:
             "Lcb1/v1;":"Media SDK device provider registration",
             "Lcom/tplink/apps/network/notification/AppFirebaseMessagingService;":"MERCUSYS Firebase notification service",
             "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;":"Tapo/MERCUSYS Firebase messaging service",
+            "Lgj/c;":"legacy notification dispatch predicates and actions",
             "Lcom/tplink/iot/smartaction2/terminal/TPBootCompletedReceiver;":"boot-completed receiver",
             "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;":"post-login background task service",
             "Lcom/tplink/hellotp/service/HelloIOTCloudService;":"post-login IoT cloud service bootstrap",
@@ -587,6 +588,8 @@ jobs:
                 owner.startswith("Lcom/tplink/libbaseui/base/core/AppContext") or
                 (owner=="Lcb1/v1;") or
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
+                owner.startswith("Lgj/c") or
+                owner.startswith("Lcom/tplink/iot/firebase/TapoFirebaseMessagingService$") or
                 (owner.startswith("Lfh/")) or
                 owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/") or
                 owner.startswith("Lgm1/") or
