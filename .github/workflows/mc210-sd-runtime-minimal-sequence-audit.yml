@@ -51,6 +51,15 @@ jobs:
             "Lcom/tplink/hellotp/service/appstartuptaskexecutor/AppStartUpTaskRegistry$1;",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPHomeLoadingManager;",
             "Lcom/tplink/libtpnetwork_tapo/IoTNetwork/TPIoTClientManager;",
+            "Lcom/tplink/iot/view/notification/a2;",
+            "Lcom/tplink/iot/view/notification/a2$a;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;",
+            "Lcom/tplink/mercusys/component/notification/bean/NotificationMessageBean;",
+            "Lcom/tplink/libtpnetwork_tapo/firebase/model/CloudMessageBean;",
+            "Lcom/tplink/mercusys/util/p;",
+            "Lcom/tplink/apps/network/notification/AppFirebaseMessagingService;",
+            "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;",
             "Lcom/tplink/libtapocameranetwork/bean/ALCameraDevice;",
             "Lcom/tplink/libtapocameranetwork/TPCameraDeviceContext;",
             "Lcom/tplink/libmediaapi/device/MediaDeviceAPI;"}
@@ -59,7 +68,18 @@ jobs:
             "TPIoTClientManager;->X3","TPIoTClientManager;->L3","TPIoTClientManager;->M3",
             "TPIoTClientManager;->T4","TPIoTClientManager;->U4","TPIoTClientManager;->w1",
             "TPIoTClientManager;->W2","TPIoTClientManager;->w4",
-            "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList")
+            "MediaDeviceAPI;->loadDeviceIntoSDK","MediaDeviceAPI;->refreshDeviceList",
+            "NotificationClickHandleEventActivity;->Af","NotificationClickHandleEventActivity;->",
+            "NotificationClickActivity;->la","NotificationClickActivity;->S9",
+            "a2;->b(","a2;->a(","a2;->g(","mercusys/util/p;->",
+            "TapoFirebaseMessagingService;->t(","AppFirebaseMessagingService;->",
+            "PlaybackClipPlayViewModel;->z2","Lwn/s;->h(",
+            "TPIoTClientManager;->P1","TPIoTClientManager;->T1",
+            "TPIoTClientManager;->V4","TPIoTClientManager;->W2",
+            "TPIoTClientManager;->w4","TPIoTClientManager;->F4",
+            "TPIoTClientManager;->H5","TPIoTClientManager;->m1",
+            "TPCameraDeviceContext;-><init>","CommonCameraRepository;->H3",
+            "CameraAPIRepository;->");
           classes={}; target_methods=[]; callsites=[]; references=[]
           for dp in sorted(Path("work").glob("split-*-classes*.dex")):
               d=DEX(dp.read_bytes())
