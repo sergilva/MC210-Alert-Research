@@ -5329,3 +5329,38 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Último estado observado: `in_progress`; extracção do APKM concluída e auditoria focada em execução. Ainda sem artefacto. Não assumir resultado.
 - Objectivo: identificar implementações concretas de `Lfh/c;`, o binding Hilt/Dagger que injeta `handlerList`, o encaminhamento MERCUSYS→Tapo e eventuais sinais de readiness para a restauração.
 - Próximo passo: poll do job; quando concluir, descarregar o artefacto e verificar digest. Se falhar, analisar o erro antes de corrigir/repetir.
+
+
+### Run 67 — injecção DI dos handlers FCM e semântica de readiness (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-fcm-di-readiness-race-audit.yml`; commit `eaa746ca57884634e290af1dcf92dcf6fe3e35bf`.
+- Run `52139925916`, job `161226234374`: completed/success; checkout, verificação/extracção do APKM, auditoria focada e upload concluídos.
+- Artefacto `mc210-sd-fcm-di-readiness-race-audit`, ID `17987854876`, 110 336 bytes; digest GitHub e SHA-256 local `67bbfeed787174d513abbd6a9c4f84c3bf11efee2b428362c31eadcf36414f90`.
+- ZIP local `/mnt/data/mc210-run67-audit.zip`, extraído em `/mnt/data/mc210-run67-audit/`. Quatro ficheiros: `di-readiness-audit.txt`, `di-readiness-classes.json`, `di-readiness-methods.json`, `di-readiness-references.json`.
+- 18 classes, 230 métodos e 112 referências/callsites seleccionados. Análise estática DEX; sem execução do SDK, alteração APK ou teste Pixel.
+
+**Semântica definitiva do dispatcher — confirmação da corrida**
+- `Ll90/d$f` (RestoreCachedDeviceListTask) herda de `gc/c`. A sua lista de dependências é exactamente `AppContext$CloudEnvironmentInitTask`, `KasaUIModuleUtils$KasaConfigUtilsInitTask` e `AppContext$AppEnvironmentInitTask`.
+- A classe-base `gc/c` devolve false por defeito em `c()`, `d()` e `h()`; `Ll90/d$f` não sobrepõe esses métodos.
+- `gc/f.f(task)` só classifica como `needsAwait` a tarefa para a qual `task.c()==true` e `task.h()==false`. A restauração não satisfaz esta condição e não incrementa o contador `needsAwait`.
+- `gc/f.m()` agenda as tarefas assíncronas e executa as tarefas main-thread. `gc/f.b()` aguarda o latch até 10 segundos apenas se o contador `needsAwait` for superior a zero; se for zero, regressa sem esperar pela restauração.
+- Separadamente, `gc/g.run()` chama `gc/c.o()`, que aguarda o latch das dependências da tarefa. Portanto, a restauração espera pelas três tarefas de ambiente/configuração antes de executar `W2()`; a Application não espera que a restauração termine.
+- Conclusão: a corrida entre `RestoreCachedDeviceListTask.run()/W2()` e `AppFirebaseMessagingService.onMessageReceived()` é permitida pelo código. A ordem real em cada cold start depende do scheduler e da duração das dependências; não é garantido que a MC210 esteja materializada quando chega FCM.
+
+**Handlers FCM e injecção DI — o que foi fechado**
+- `Hilt_AppFirebaseMessagingService.onCreate()` chama `e()`; esta resolve `Lfh/a;` a partir do componente Hilt e chama `Lfh/a;.a(AppFirebaseMessagingService)` para injectar o serviço.
+- `AppFirebaseMessagingService.onMessageReceived()` percorre o `Set<Lfh/c>` injectado e chama `Lfh/c.h(context, remoteMessage, appOnline, appForeground, notificationManager)` até um handler devolver true.
+- O adaptador `Lvq1/a$a.m(RemoteMessage)` chama explicitamente `TapoFirebaseMessagingService.t(RemoteMessage)`. O parser conserva campos como `deviceId`, `uuid`, `relatedEventId`, `record_id`, `localTime` e `hasCloudVideo`.
+- O artefacto também revela fornecedores `fm1/c` a `fm1/g` que obtêm instâncias `Lfh/c` através de `fm1/a` e `lv1/c`. Contudo, a extracção não inclui as implementações concretas de todos esses handlers nem o binding gerado completo que associa cada fornecedor ao conjunto injectado.
+- Assim, a ponte Tapo está identificada, mas permanece por provar qual handler concreto consome a notificação MERCUSYS de movimento/pessoa e em que condições chama `Lvq1/a$a.m()`. Não atribuir já essa função a um dos fornecedores `fm1/*`.
+
+**Implicações para a arquitectura MC210 Alert**
+- Não há fundamento para usar o fim de `Application.onCreate()`, o retorno de `gc/f.b()` ou a simples resolução DI de `TPIoTClientManager` como sinal de prontidão da câmara.
+- O sinal de prontidão deverá ser específico do dispositivo: presença da MC210 no manager/context map, contexto válido, e capacidade `CameraComponent.RECORD_DOWNLOAD >= 2` confirmada. A mera existência do manager não basta.
+- A próxima auditoria deve fechar os módulos/bindings Hilt/Dagger e handlers `fm1/*`, e procurar um sinal oficial de conclusão de `W2()`/restauro ou de materialização da MC210 que possa ser observado de forma assíncrona. Evitar bloqueio da thread FCM e não chamar isoladamente `W2()`.
+- Arquitectura proposta para a app própria, ainda não implementada: persistir evento FCM; aguardar readiness do dispositivo com prazo limitado e backoff; validar novamente contexto/capacidade; só então correlacionar o clip e submeter a exportação; manter idempotência/deduplicação e fallback Accessibility. Não assumir que esta estratégia já está implementada.
+
+**Estado**
+- Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fluxo Accessibility 0.11.11 mantém-se como contingência comprovada.
+- Documento-mestre único actualizado; esta secção substitui o estado provisório da Run 67 que indicava execução pendente.
