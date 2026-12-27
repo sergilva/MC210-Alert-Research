@@ -663,9 +663,57 @@ jobs:
           print("THINGCLOUDREPOSITORY_C_FIELD_ACCESSES",len(field_accesses))
           print("OUTPUT_LINES",len(lines))
           PY
+      - name: Decode notification event switch and focused playback dispatch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from androguard.core.dex import DEX
+          import json
+          targets={
+            "Lcom/tplink/iot/view/notification/a2;",
+            "Lcom/tplink/iot/view/notification/a2$a;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$b;",
+            "Lcom/tplink/libiotcloud/enumerate/EnumMsgSubscribeType;",
+            "Lcom/tplink/mercusys/util/p;",
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;",
+          }
+          out=[]; found=set(); callsites=[]
+          needles=("CloudVideoRepository;->","PlaybackClipPlayViewModel;->","Lwn/s;->h(","SnapshotBean;->","GetDownloadParams;->","GetDownloadRequest;->","Lpc1/j0;->","Lpc1/f0;->")
+          for dexpath in sorted(Path('.').glob('classes*.dex')):
+            dex=DEX(dexpath.read_bytes())
+            for c in dex.get_classes():
+              owner=c.get_name()
+              if owner not in targets and not owner.startswith("Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$"):
+                continue
+              found.add(owner); out.append(f"===== {owner} [{dexpath.name}] =====")
+              out.append("SUPER "+str(c.get_superclassname()))
+              try: out.append("FIELDS "+str([(f.get_name(),f.get_descriptor(),f.get_access_flags_string()) for f in c.get_fields()]))
+              except Exception: pass
+              for m in c.get_methods():
+                out.append(f"--- {m.get_name()}{m.get_descriptor()} ---")
+                code=m.get_code()
+                if code is None: out.append("<no code>"); continue
+                off=0
+                for ins in code.get_bc().get_instructions():
+                  opname=ins.get_name(); operands=ins.get_operands()
+                  out.append(f"{off:04x} {opname:<26} {ins.get_output()} | OPERANDS={operands!r}")
+                  text=ins.get_output()
+                  if any(n in text for n in needles):
+                    callsites.append({"dex":dexp.name,"owner":owner,"method":m.get_name(),"offset":off,"instruction":text})
+                  off+=ins.get_length()
+          Path('focused').mkdir(exist_ok=True)
+          (Path('focused')/'notification-switch-and-dispatch.txt').write_text("\\n".join(out),encoding='utf-8')
+          (Path('focused')/'sd-cloudvideo-callsites.json').write_text(json.dumps(callsites,indent=2),encoding='utf-8')
+          print('FOCUSED_CLASSES',len(found))
+          print('FOCUSED_METHOD_LINES',len(out))
+          print('SD_CLOUDVIDEO_CALLSITES',len(callsites))
+          print('CLASS_NAMES',json.dumps(sorted(found)))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-playback-request-transport-audit
-          path: audit/
+          path: audit/\n            focused/
           if-no-files-found: error
           retention-days: 30
