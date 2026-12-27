@@ -5490,3 +5490,36 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Criado workflow `.github/workflows/mc210-sd-readiness-state-trigger-audit.yml`, commit `b112e6030a84ec4b3c69ddf91cb970f265217dab`.
 - Objectivo: mapear os escritores/leitores de `n0`, o significado e observers de LiveData do manager (incluindo `V`), a chamada `TPHomeLoadingManager$a.run()→m1()`, os triggers de `F4()`, e os callsites de `H5()`/provider `Lxy0/c.v0()` que actualizam componentes. Distinguir startup/headless de chamadas UI.
 - Próximo passo: localizar Run71, acompanhar job, descarregar artefacto, validar SHA-256 e analisar. Não implementar readiness até a cadeia de triggers e semântica estarem fundamentadas.
+
+
+### Run71 — auditoria de estado interno e triggers de sincronização (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-readiness-state-trigger-audit.yml`; commit `b112e6030a84ec4b3c69ddf91cb970f265217dab`.
+- Run `52142274625`, job `161233759541`: completed/success; setup, checkout, verificação/extracção APKM, auditoria DEX e upload concluídos.
+- Artefacto `mc210-sd-readiness-state-trigger-audit`, ID `17989267810`, 9.226.242 bytes; digest GitHub e SHA-256 local `178eb67e531a0904a19758b904896564c89e5b61f0014fba3a09ce8c23f15ae5`.
+- ZIP local `/mnt/data/mc210-run71-audit.zip`, extraído em `/mnt/data/mc210-run71-audit/`. Quatro ficheiros: `readiness-state-classes.json`, `readiness-state-callers.json`, `readiness-state-audit.txt`, `readiness-state-methods.json`. 12.331 métodos exportados; a análise é estática DEX, sem execução do SDK, alteração APK ou teste Pixel.
+
+**Estado n0 e sinal LiveData**
+- O construtor de `TPIoTClientManager` inicializa `n0=false`; `W2()` define-o true após a restauração da cache (ou no ramo sem username). Continua a não ser prova de prontidão da MC210 nem de capacidade SD.
+- A Run71 identificou o getter `y2()`, que devolve o campo `V: MutableLiveData`. Este LiveData não representa especificamente a prontidão da câmara nem o resultado de `RECORD_DOWNLOAD`.
+- Escritores identificados para `V`: `G3()` publica true e chama `x4()`; `U2(List,List)` publica true antes de iniciar uma cadeia Rx de reconciliação/actualização; `H5(String,List,boolean)` publica true no fim do processamento de alterações de dispositivos. Logo, observar `y2()` pode indicar actividade/actualização do inventário, mas não confirma que a MC210 tenha CameraComponent válido nem que a capacidade SD esteja disponível.
+- `TPHomeLoadingManager` liga este LiveData a um MediatorLiveData. A observação é um sinal de alterações do inventário usado pelo fluxo de home/loading, não um callback de conclusão de sincronização de componentes para uma câmara específica.
+
+**F4 e capacidade SD**
+- `E3(Integer)` chama directamente `F4()`.
+- `F4()` percorre os dispositivos já existentes no mapa `o`, filtra câmaras, cria os respectivos MediaDevice e, enquanto `c0` ainda não estiver definido, consulta `ALCameraDevice.getCameraComponent()`. Só se o componente existir e `isSupportRemoteRecordDownload()` devolver true é que define `c0=true` e agenda a tarefa interna correspondente. Se nenhum dispositivo elegível confirmar suporte, o método pode definir `c0=false`.
+- Isto confirma que `F4()` é um consumidor da capacidade já carregada; não obtém CameraComponent e não é um mecanismo seguro para aguardar a sua chegada. A flag agregada `c0` também não substitui a validação individual da MC210.
+
+**H5 e cadeia de actualização de componentes**
+- A Run71 confirma que `TPIoTClientManager.H5(String,List,boolean)` chama `iDeviceProvider.v0(BaseALIoTDevice)` para dispositivos seleccionados durante a reconciliação/actualização. No provider de câmara `Lxy0/c.v0()`, a implementação chama `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`, que encadeia a obtenção oficial de CameraComponent por `H3→ThingCloudRepository.C1→ThingApi.getThingComponent→S1→c3`.
+- A mesma implementação de `H5()` contém também um ramo distinto que chama `iDeviceProvider.d1()`; não confundir esse ramo com o caminho `v0()` de sincronização de componentes.
+- Callers concretos de `H5()` incluem callbacks de `CommonCameraRepository` (`X2`, `Y2`, `Z2`, `F3` e `syncChildDeviceInfoAndComponentListByLocal`) e repositórios de dispositivos-filho/hubs. Isto liga a sincronização do componente a fluxos de reconciliação/actualização de dispositivos, mas ainda não prova que o arranque headless da aplicação execute esse fluxo para a MC210 em todas as condições.
+- O método `Lxy0/c.v0()` tem também callers em onboarding/configuração de câmaras e em `CameraAPIRepository$g`; esses são fluxos específicos, não evidência suficiente de execução automática após FCM.
+- Assim, a lacuna deixou de ser «não sabemos como o provider de câmara obtém o componente»: o mecanismo está identificado. A lacuna actual é determinar se e quando o pipeline de refresh/reconciliação que chega a `H5()` é executado em cold start/background, e se a operação aguarda a conclusão de `H3()` antes de o motor SD ser invocado.
+
+**Conclusão e próxima etapa**
+- `n0) e `y2()/V` não são readiness individual. `F4()) apenas consulta capacidade já disponível. O caminho oficial para obter CameraComponent está ligado a `H5()→iDeviceProvider.v0()→CommonCameraRepository.syncComponentInfoAndDeviceInfo()`, mas a execução headless e a conclusão para a MC210 ainda não estão provadas.
+- Próxima auditoria: seguir os callers de `CommonCameraRepository.X2/Y2/Z2/F3/syncChildDeviceInfoAndComponentListByLocal` até às origens de refresh cloud/local, e fechar se esses caminhos são agendados pelo bootstrap de Application/FCM ou dependem de UI/onboarding. Extrair também o contrato de conclusão Rx de `syncComponentInfoAndDeviceInfo()` e confirmar se o provider devolve a operação completa ou apenas a agenda. Não implementar readiness por polling de `V` nem chamar `F4()` como substituto.
+- Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fluxo Accessibility 0.11.11 mantém-se como fallback comprovado.
+- Documento-mestre único actualizado; esta secção substitui a indicação anterior de Run71 pendente.
