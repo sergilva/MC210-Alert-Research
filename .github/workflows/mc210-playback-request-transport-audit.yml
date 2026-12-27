@@ -714,6 +714,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mc210-playback-request-transport-audit
-          path: |\n            audit/\n            focused/
+          path: |
+            audit/
+            focused/
           if-no-files-found: error
           retention-days: 30
