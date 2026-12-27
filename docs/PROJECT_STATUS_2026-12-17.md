@@ -5364,3 +5364,14 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 **Estado**
 - Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fluxo Accessibility 0.11.11 mantém-se como contingência comprovada.
 - Documento-mestre único actualizado; esta secção substitui o estado provisório da Run 67 que indicava execução pendente.
+
+
+### Run 68 — auditoria ampliada de handlers FCM, bindings gerados e readiness (27-12-2026)
+
+- Workflow criado: `.github/workflows/mc210-sd-fcm-handler-binding-readiness-audit.yml`.
+- Commit do workflow: `79e1576052572fb8afe530823b72e3e96c84627d`.
+- A execução foi desencadeada por push; a primeira consulta por commit ainda não devolveu a run. ID/Job/artefacto ainda por obter — não assumir que começou ou terminou.
+- Objectivo: varrer todos os DEX para as implementações concretas de `Lfh/c`, fornecedores `fm1/*`, classes `lv1/*`, componentes/bindings Hilt/Dagger e referências à ponte `Lvq1/a$a.m()`; procurar também observadores/listeners de conclusão da restauração, materialização de dispositivo e capacidade `RECORD_DOWNLOAD`.
+- O workflow exporta classes, métodos e callsites completos em JSON/TXT, com verificação SHA-256 do APKM oficial antes da análise.
+- Esta auditoria é estática. Não invoca APIs privadas, não altera a aplicação nem executa o SDK. Não altera APK nem fallback Accessibility.
+- Próximo passo: localizar a run pelo branch/workflow, acompanhar job e logs, descarregar o artefacto e verificar o digest; analisar separadamente handlers concretos e sinais de readiness. Se o scan amplo não fechar a associação, fazer uma auditoria JADX/bindings gerados específica em vez de inferir pelo nome dos fornecedores.
