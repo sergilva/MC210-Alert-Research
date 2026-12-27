@@ -5166,3 +5166,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Commit que dispara a próxima execução: `d88868220bd97d25656c1029d6a0a5c2d4a3211a`.
 - Confirmar a Run pela API GitHub; não assumir que começou ou terminou sem verificar run/job/artifact.
 - Objectivo: provar a cadeia real de registo/disparo de `Ll90/d$f`, saber se ocorre no processo iniciado por FCM e determinar os inicializadores mínimos/ordem de lifecycle necessários para construir o contexto headless. Identificar ainda se a app oficial cria contextos a partir de cache no processo secundário.
+
+
+**Actualização da execução Run 63 (27-12-2026):**
+- Run criada pela API GitHub: `52137177900`, workflow run_number 4, commit `d88868220bd97d25656c1029d6a0a5c2d4a3211a`.
+- Job `161217413397`, estado confirmado `in_progress`; checkout concluído, extracção ainda pendente no momento da consulta.
+- Ainda sem artefacto. Não assumir resultado até a execução terminar.
