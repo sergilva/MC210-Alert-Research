@@ -1,0 +1,134 @@
+name: MC210 SD headless bootstrap manifest and executor audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-headless-bootstrap-manifest-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              apks=[n for n in z.namelist() if n.lower().endswith(".apk")]
+              for i,n in enumerate(apks):
+                  p=Path("work",f"split-{i}.apk"); p.write_bytes(z.read(n))
+                  with zipfile.ZipFile(p) as a:
+                      for x in a.namelist():
+                          if x.startswith("classes") and x.endswith(".dex"):
+                              Path("work",f"split-{i}-{Path(x).name}").write_bytes(a.read(x))
+          print("APKs",len(apks),"DEX",len(list(Path("work").glob("split-*-classes*.dex"))))
+          PY
+      - name: Audit manifests, TapoAppContext registration and task executor
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from androguard.core.apk import APK
+          from pathlib import Path
+          import json, xml.etree.ElementTree as ET
+          work=Path("work"); out=Path("output")
+          ns="{http://schemas.android.com/apk/res/android}"
+          manifests=[]
+          for ap in sorted(work.glob("split-*.apk")):
+              try:
+                  a=APK(str(ap)); root=a.get_android_manifest_xml()
+                  if root is None: continue
+                  app=root.find("application")
+                  entry={"apk":ap.name,"package":a.get_package(),"manifest":ET.tostring(root,encoding="unicode")}
+                  if app is not None:
+                      entry["application"]={"name":app.get(ns+"name"),"process":app.get(ns+"process"),
+                        "directBootAware":app.get(ns+"directBootAware")}
+                      entry["components"]=[]
+                      for tag in ("service","receiver","provider","activity","activity-alias"):
+                          for el in app.findall(tag):
+                              entry["components"].append({"type":tag,"name":el.get(ns+"name"),
+                                "process":el.get(ns+"process"),"exported":el.get(ns+"exported"),
+                                "directBootAware":el.get(ns+"directBootAware"),
+                                "permission":el.get(ns+"permission")})
+                  manifests.append(entry)
+              except Exception as e:
+                  manifests.append({"apk":ap.name,"error":repr(e)})
+          exact={"Ll90/d;","Ll90/d$f;","Ll90/d$e;","Ll90/d$c;","Ll90/d$g;","Ll90/d$d;",
+            "Lgc/f;","Lgc/c;","Llt/b;","Lfx0/a;","Lh90/a;",
+            "Lcom/tplink/libbaseui/base/core/AppContext;",
+            "Lcom/tplink/apps/network/notification/AppFirebaseMessagingService;",
+            "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;"}
+          classes={}; methods=[]; callsites=[]
+          needles=("Ll90/d;->l(","Ll90/d;->e(","Ll90/d;-><init>(","Ll90/d$f;->run(",
+            "Ll90/d$e;->","Ll90/d$c;->","Ll90/d$g;->","Ll90/d$d;->",
+            "Lgc/f;->","Lgc/c;->","Lfx0/a;->h(","Lh90/a;->",
+            "AppFirebaseMessagingService;->onMessageReceived",
+            "TapoFirebaseMessagingService;->t(",
+            "TPIoTClientManager;->W2(","AppContext;->l(")
+          for dp in sorted(work.glob("split-*-classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  if cn in exact or cn.startswith("Lgc/") or cn.startswith("Ll90/d$"):
+                      try: sup=c.get_superclassname()
+                      except Exception: sup=None
+                      try: interfaces=list(c.get_interfaces())
+                      except Exception: interfaces=[]
+                      classes[cn]={"dex":dp.name,"super":sup,"interfaces":interfaces,
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]}
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          ins.append({"offset":off,"op":x.get_name(),"out":x.get_output()}); off+=x.get_length()
+                      item={"dex":dp.name,"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),"instructions":ins}
+                      if cn in exact or cn.startswith("Lgc/") or cn.startswith("Ll90/d$"):
+                          methods.append(item)
+                      refs=[x["out"] for x in ins if x["op"].startswith("invoke-")]
+                      hits=[n for n in needles if any(n in ref for ref in refs)]
+                      if hits:
+                          item["matched_needles"]=hits; callsites.append(item)
+          (out/"manifest-components.json").write_text(json.dumps(manifests,indent=2),encoding="utf-8")
+          (out/"executor-classes.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
+          (out/"executor-methods.json").write_text(json.dumps(methods,indent=2),encoding="utf-8")
+          (out/"bootstrap-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
+          lines=["MC210 HEADLESS BOOTSTRAP / MANIFEST / EXECUTOR AUDIT","Static APK/DEX analysis only.",
+            f"Manifests {len(manifests)}; executor/startup classes {len(classes)}; methods {len(methods)}; callsites {len(callsites)}"]
+          for x in manifests:
+              lines += ["",f"## {x.get('apk')} package={x.get('package')}"]
+              lines.append(json.dumps(x.get("application",{}),ensure_ascii=False))
+              for c in x.get("components",[]):
+                  if c["type"] in ("service","receiver","provider"):
+                      lines.append(json.dumps(c,ensure_ascii=False))
+          for m in methods:
+              lines += ["",f"### {m['class']}->{m['name']}{m['descriptor']}"]
+              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          for c in callsites:
+              lines += ["",f"### CALLER {c['class']}->{c['name']}{c['descriptor']}",
+                "MATCHES "+", ".join(c["matched_needles"])]
+              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in c["instructions"]]
+          (out/"headless-bootstrap-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:15000]))
+          print("SUMMARY",json.dumps({"manifests":len(manifests),"classes":len(classes),"methods":len(methods),"callsites":len(callsites)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-headless-bootstrap-manifest-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
