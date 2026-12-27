@@ -4976,3 +4976,21 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Não mexer no fallback de Accessibility nem no motor SD até a correlação estar sustentada por dados.
 
 - Lançamento Run53: commit do workflow `c42fcb6bdbcf546c6714543e4f59cd4ea409de08` (workflow blob SHA `cd7b1690bc41f828e50d5f3cd8545e57621ef357`) originou Run `51984782513`, número 53, push, estado queued. Job e artefacto por confirmar. Alvos: `gj/c`, `TapoFirebaseMessagingService.x/y`, dispatch de notificações e enum de tipos; objectivo: identificar consumidores de `uuid`, `relatedEventId`, `recordIndex` e `hasCloudVideo` e excluir/investigar caminhos indirectos para playback.
+
+
+#### Run 53 — parser legado FCM e dispatch de notificações (27-12-2026)
+- Run `51984782513`, número 53, head SHA `c42fcb6bdbcf546c6714543e4f59cd4ea409de08`; Job `160729236397`: completed/success.
+- Artefacto `17926099553`, `mc210-run53-audit.zip`, 809.713 bytes; SHA-256 `7abc70eeafbdd5af5cd4e0827baada3bc183f562a80576651a538c2ac701a2fb`, confirmado localmente. Ficheiro `/mnt/data/mc210-run53-audit.zip`. Oito ficheiros; 17 DEX, 524 classes seleccionadas, 15.753 callsites, 84.594 linhas de métodos. Análise estática.
+- `TapoFirebaseMessagingService.t(RemoteMessage)` constrói o modelo Tapo `CloudMessageBean` com `deviceId`, `uuid`, `localTime`, `relatedEventId`, `repeatedEventTag`, `recordIndex` (parse de `record_id`, default -1), `hasCloudVideo` (false apenas quando valor textual é exactamente `false`), `category` e restantes metadados. O modelo mantém estes campos, mas a sua presença não prova semântica SD.
+- O dispatch observado em `t()` chama `y(bean)`, depois `gj/c.j(bean)`; quando o predicado devolve true, chama `gj/c.m(RemoteMessage)`. A implementação de `gj/c` não foi incluída no artefacto Run53, apesar de os callsites estarem presentes. Não concluir que o processamento termina na notificação.
+- `TapoFirebaseMessagingService.y(bean)` é sincronizado e contém ramos de notificações locais. Para o ramo que cria PendingIntent de notificação, inclui `messageType`, `messageId`, `timestamp`, `deviceId`, `uuid` e `hasCloudVideo`; não inclui `relatedEventId` nem `recordIndex` nesse Intent. Também consulta `NotificationUtils` e estado de dispositivos para decidir a apresentação. Não foi encontrada chamada directa ao motor SD.
+- `TapoFirebaseMessagingService.x(bean)` descarrega apenas `imgUrl` para a imagem da notificação e encaminha o resultado para a apresentação. Não é o downloader de gravações.
+- `recordIndex` e `relatedEventId` não têm ainda consumidor playback/SD provado. `uuid` e `hasCloudVideo` chegam ao Intent de notificação; é necessário seguir os destinos da classe de clique/dispatch para determinar se abrem CloudVideo, playback local ou apenas detalhe de notificação.
+- **Conclusão:** Run53 fechou a construção e parte do dispatch do modelo FCM, mas deixou por extrair a classe central `gj/c` e os consumidores dos extras. Não há evidência nesta run de ligação FCM→motor SD nem de equivalência entre identificadores FCM e IDs de clips SD.
+- Sem pedido cloud real, sem valor `RECORD_DOWNLOAD` da MC210, sem PoC/APK ou teste Pixel. Fallback Accessibility 0.11.11 e os dois testes end-to-end confirmados mantêm-se.
+
+#### Próxima etapa — Run 54
+- Extrair integralmente `Lgj/c;` e quaisquer classes internas `Lgj/c$*`, incluindo todos os métodos, campos, inicializadores estáticos e callsites; a ausência desta classe no dump Run53 é a lacuna principal.
+- Extrair e seguir `NotificationClickActivity`, `NotificationClickHandleEventActivity`, `NotificationUtils`, `a2` e handlers de Intent/PendingIntent para os extras `uuid`, `hasCloudVideo`, `messageId`, `timestamp`, `deviceId`, além de pesquisar consumidores de `relatedEventId` e `recordIndex` em todos os DEX.
+- Determinar se os ramos FCM para CAMERA_MOTION/CAMERA_PERSON_DETECTED entram em detalhe de notificação, CloudVideo ou playback SD; procurar invokes concretos a CloudVideoRepository, PlaybackClipPlayViewModel, SnapshotBean, Lwn/s.h e GetDownload.
+- Não alterar o fallback nem o motor SD antes de existir uma ligação técnica demonstrada.
