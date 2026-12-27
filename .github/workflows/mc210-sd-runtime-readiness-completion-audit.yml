@@ -1,0 +1,112 @@
+name: MC210 SD runtime readiness completion signal audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-runtime-readiness-completion-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.lower().endswith(".apk")):
+                  p=Path("work",f"split-{i}.apk"); p.write_bytes(z.read(n))
+                  with zipfile.ZipFile(p) as a:
+                      for x in a.namelist():
+                          if x.startswith("classes") and x.endswith(".dex"):
+                              Path("work",f"split-{i}-{Path(x).name}").write_bytes(a.read(x))
+          print("DEX",len(list(Path("work").glob("split-*-classes*.dex"))))
+          PY
+      - name: Trace device restoration, context materialization and RECORD_DOWNLOAD readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          work=Path("work"); out=Path("output")
+          target_refs=(
+            "TPIoTClientManager;->W2(","TPIoTClientManager;->w4(","TPIoTClientManager;->U4(",
+            "TPIoTClientManager;->V4(","TPIoTClientManager;->G5(","TPIoTClientManager;->P1(",
+            "TPIoTClientManager;->T1(","TPIoTClientManager;->F4(","TPIoTClientManager;->H5(",
+            "syncComponentInfoAndDeviceInfo(","CommonCameraRepository;->H3(",
+            "CommonCameraRepository;->S1(","CommonCameraRepository;->c3(",
+            "ThingCloudRepository;->C1(","getThingComponent(","setCameraComponent(",
+            "getCameraComponent(","isSupportRemoteRecordDownload(","RECORD_DOWNLOAD",
+            "RestoreCachedDeviceListTask","CountDownLatch;->countDown(","CountDownLatch;->await(",
+            "MutableLiveData;->setValue(","MutableLiveData;->postValue(","LiveData;->observe(",
+            "addListener(","addObserver("
+          )
+          target_classes=(
+            "TPIoTClientManager","Ll90/d$","gc/f;","gc/g;","gc/c;","CommonCameraRepository",
+            "ThingCloudRepository","CameraComponent","TPCameraDeviceContext","ALCameraDevice",
+            "AppContext","TapoAppContext","RestoreCachedDeviceListTask"
+          )
+          classes={}; selected=[]; callers=[]
+          for dp in sorted(work.glob("split-*-classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  try: sup=c.get_superclassname()
+                  except Exception: sup=None
+                  try: interfaces=list(c.get_interfaces())
+                  except Exception: interfaces=[]
+                  if any(t in cn for t in target_classes):
+                      classes[cn]={"dex":dp.name,"super":sup,"interfaces":interfaces,
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]}
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      ins=[]; refs=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          op=x.get_name(); val=x.get_output()
+                          ins.append({"offset":off,"op":op,"out":val}); off+=x.get_length()
+                          if op.startswith("invoke-") or any(k in op for k in ("iget","iput","sget","sput")):
+                              refs.append(val)
+                      hits=[n for n in target_refs if any(n in ref for ref in refs)]
+                      in_target=any(t in cn for t in target_classes)
+                      if in_target or hits:
+                          item={"dex":dp.name,"class":cn,"name":m.get_name(),
+                            "descriptor":m.get_descriptor(),"instructions":ins,"matched_targets":hits}
+                          selected.append(item)
+                          if hits: callers.append(item)
+          (out/"readiness-classes.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
+          (out/"readiness-methods.json").write_text(json.dumps(selected,indent=2),encoding="utf-8")
+          (out/"readiness-callers.json").write_text(json.dumps(callers,indent=2),encoding="utf-8")
+          lines=["MC210 SD RUNTIME READINESS / COMPLETION SIGNAL AUDIT","Static DEX analysis only.",
+            f"classes={len(classes)} selected_methods={len(selected)} target_callers={len(callers)}"]
+          for cn,v in classes.items():
+              lines.append(f"CLASS {cn} extends {v['super']} implements {v['interfaces']} fields={v['fields']}")
+          for m in selected:
+              lines += ["",f"### {m['class']}->{m['name']}{m['descriptor']}"]
+              if m["matched_targets"]: lines.append("TARGETS "+", ".join(m["matched_targets"]))
+              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          (out/"readiness-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:26000]))
+          print("SUMMARY",json.dumps({"classes":len(classes),"selected_methods":len(selected),"target_callers":len(callers)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-runtime-readiness-completion-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
