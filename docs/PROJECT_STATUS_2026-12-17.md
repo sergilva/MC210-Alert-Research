@@ -5055,3 +5055,12 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Nenhuma alteração ao APK, motor SD ou fallback Accessibility. Próximo passo: confirmar o disparo da execução após o commit de correcção; se não for desencadeada automaticamente na branch feature, usar o mecanismo disponível de execução de workflow ou ajustar explicitamente o trigger, sem criar um commit vazio. Depois obter artefacto, verificar checksum e descodificar os destinos dos switches e os callsites.
 
 - A correcção originou automaticamente a Run59 `52117493595` (workflow `MC210 Playback Request and Transport Audit`), Job `161154409824`, commit head `2050c4ee09206cfbe530a6d80142c5daf8e8ec17`. Estado observado imediatamente após o disparo: `in_progress`; setup concluído, checkout em curso, passos de extracção/análise/upload pendentes. Esta é a execução de validação da correcção; aguardar conclusão antes de considerar o problema resolvido.
+
+
+#### Runs 56–58 — falhas da auditoria focada e correcção (27-12-2026)
+- Run56 `52116686448`, Job `161151814913`: verificação APKM, extracção base e auditoria de contratos/transporte concluíram; falhou no passo focado. O traceback termina em `NameError: name 'dexp' is not defined. Did you mean: 'dex'?`. Upload foi ignorado.
+- Run57 `52116778141`: falhou antes de criar jobs; sem execução de análise.
+- Run58 `52116815275`, Job `161152231845`: workflow YAML/caminhos de artefacto corrigidos; repetiu o NameError no passo focado. Os passos base concluíram, mas não houve artefacto focado.
+- Diagnóstico: falha determinística do script de auditoria, não evidência de falha do APKM, do motor SD ou do código MC210 Alert.
+- Correcção aplicada: após construir o objecto `dex=DEX(...)`, declarar também `dexp=dex` para satisfazer a referência que o traceback identifica. Commit: `bcc6467253d05fa2f1d8d206708fc1a49a2cc85d`. Esta alteração no workflow desencadeia nova execução push; validar o resultado e o artefacto antes de tirar conclusões sobre os packed-switches.
+- As Runs 56–58 não produziram conclusões novas sobre o dispatch; manter em aberto o mapeamento dos targets 4/10, propagação do UUID e pesquisa de chamadas SD indirectas. Não alterar APK nem fallback Accessibility.
