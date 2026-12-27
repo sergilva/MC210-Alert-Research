@@ -4994,3 +4994,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Extrair e seguir `NotificationClickActivity`, `NotificationClickHandleEventActivity`, `NotificationUtils`, `a2` e handlers de Intent/PendingIntent para os extras `uuid`, `hasCloudVideo`, `messageId`, `timestamp`, `deviceId`, além de pesquisar consumidores de `relatedEventId` e `recordIndex` em todos os DEX.
 - Determinar se os ramos FCM para CAMERA_MOTION/CAMERA_PERSON_DETECTED entram em detalhe de notificação, CloudVideo ou playback SD; procurar invokes concretos a CloudVideoRepository, PlaybackClipPlayViewModel, SnapshotBean, Lwn/s.h e GetDownload.
 - Não alterar o fallback nem o motor SD antes de existir uma ligação técnica demonstrada.
+
+
+- Lançamento Run54: workflow expandido no commit `08a89fc6b242fb47e8e5693ea1a4ac5e7c8d9f61` (workflow blob SHA `07d0c70e77c1cbfe8d4d30a919950d2f060eb947`); Run `52103980134`, número 54, push, queued na primeira confirmação. Alvos adicionados: classe `gj/c` e classes internas; destinos de PendingIntent/NotificationClick; consumidores de `uuid`, `hasCloudVideo`, `relatedEventId` e `recordIndex`; referências a CloudVideo e playback SD.
