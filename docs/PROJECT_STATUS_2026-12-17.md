@@ -5291,3 +5291,33 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Estado confirmado nos polls disponíveis: `queued`; ainda sem execução, logs ou artefacto. Não assumir conclusão.
 - Objectivo: incluir `vq1/a$a` e implementações de `fh/c` omitidas na Run65, fechar o encaminhamento FCM até `TapoFirebaseMessagingService.t()` e verificar ordenação/conclusão das tarefas de startup relativamente ao callback FCM.
 - Próximo passo imediato: consultar `fetch_workflow_run_jobs` para a Run `52139178730`; quando concluir, obter artefacto, verificar SHA-256 e analisar os resultados antes de qualquer alteração ao APK.
+
+
+### Run 66 — handlers FCM e semântica de espera do arranque (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-fcm-handler-readiness-audit.yml`; commit `ccb11b786bac74184ba9f577e75937e2976e7d4a`.
+- Run `52139178730`, job `161223835748`: completed/success; todos os passos, incluindo upload, concluídos.
+- Artefacto `mc210-sd-fcm-handler-readiness-audit`, ID `17986689803`, 906 165 bytes; digest GitHub e SHA-256 local `ad68166549208f110bbb3aac78e643648318d38e8b51cb65061c8f71eedeebc6`.
+- ZIP `/mnt/data/mc210-run66-audit.zip`, extraído em `/mnt/data/mc210-run66-audit/`. Ficheiros: `fcm-readiness-classes.json`, `fcm-readiness-methods.json`, `fcm-readiness-callers.json`, `fcm-readiness-audit.txt`. O relatório contém 25 classes, 228 métodos e 453 callers/callsites; a selecção não incluiu ainda a implementação concreta do conjunto de handlers DI.
+- Análise estática DEX; sem execução SDK, alteração APK ou teste Pixel.
+
+**Encaminhamento FCM**
+- `AppFirebaseMessagingService.onMessageReceived(RemoteMessage)` obtém `handlerList`, percorre os handlers `Lfh/c;` e chama `h(context, remoteMessage, appOnline, appForeground, notificationManager)` até um handler devolver true.
+- `Hilt_AppFirebaseMessagingService.onCreate()` chama `e()` antes de `Service.onCreate()`; `e()` obtém o componente Hilt, resolve `Lfh/a;` e injecta as dependências em `AppFirebaseMessagingService`. A lista concreta de handlers é injectada, mas a Run66 não extraiu o módulo/bindings nem os tipos concretos.
+- `Lvq1/a$a.m(RemoteMessage)` é um adaptador explícito que obtém a instância singleton de `TapoFirebaseMessagingService` e chama `t(RemoteMessage)`. O parser `t()` constrói `CloudMessageBean`, preservando, entre outros, `uuid`, `relatedEventId`, `record_id`, `localTime` e `hasCloudVideo`; depois chama `y(bean)`.
+- Isto identifica o destino Tapo da mensagem, mas não fecha ainda qual implementação `Lfh/c;` encaminha cada mensagem MERCUSYS para `Lvq1/a$a.m()`, nem o predicado exacto do handler.
+
+**Conclusão firme sobre a corrida de inicialização**
+- `Ll90/d$f` (RestoreCachedDeviceListTask) herda de `gc/c`; os defaults herdados de `c()`, `d()` e `h()` são false.
+- `gc/f.f(task)` considera uma tarefa como `needsAwait` apenas se `task.c()==true` e `task.h()==false`. A restauração não satisfaz esta condição; não incrementa o contador de tarefas aguardadas pelo dispatcher.
+- `gc/f.m()` agenda tarefas assíncronas via `gc/f.l()` e executa as tarefas main-thread; em seguida, `gc/f.b()` aguarda o CountDownLatch apenas se o contador de `needsAwait` for superior a zero. Se for zero, regressa imediatamente e marca o dispatcher como concluído sem esperar pela restauração.
+- Separadamente, `gc/g.run()` chama `gc/c.o()`, que aguarda o CountDownLatch das dependências da tarefa. Portanto, RestoreCachedDeviceListTask aguarda efectivamente AppEnvironmentInitTask, CloudEnvironmentInitTask e KasaConfigUtilsInitTask antes de executar o seu corpo; isto não significa que Application.onCreate aguarde a conclusão da restauração.
+- Resultado: o bootstrap Tapo é iniciado antes do callback FCM, mas a lista de câmaras pode ainda estar a ser restaurada quando `AppFirebaseMessagingService.onMessageReceived()` corre. O runtime pode estar inicializado parcialmente. É uma corrida real permitida pela semântica do dispatcher, não apenas uma hipótese genérica.
+- Não se deve inferir que o manager contém a MC210 apenas porque o container existe ou porque `TPIoTClientManager` foi resolvido do DI.
+
+**Próxima auditoria — Run 67**
+- Identificar `Lfh/c;`, `Lfh/a;`, a classe concreta que injecta `handlerList`, módulos/bindings Hilt/Dagger e implementação que encaminha FCM MERCUSYS para `Lvq1/a$a.m()`.
+- Confirmar o caminho de injecção desde o componente Hilt do serviço e eventuais condições/ordem no conjunto de handlers.
+- Determinar se existe callback/LiveData ou outro sinal de conclusão da restauração que possa ser observado sem chamar directamente APIs privadas nem bloquear a thread FCM.
+- Só depois desenhar uma estratégia de readiness/retry headless para a MC210 Alert; não alterar o APK/fallback antes de existir um ponto de sincronização fundamentado.
