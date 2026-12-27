@@ -683,6 +683,7 @@ jobs:
           needles=("CloudVideoRepository;->","PlaybackClipPlayViewModel;->","Lwn/s;->h(","SnapshotBean;->","GetDownloadParams;->","GetDownloadRequest;->","Lpc1/j0;->","Lpc1/f0;->")
           for dexpath in sorted(Path('.').glob('classes*.dex')):
             dex=DEX(dexpath.read_bytes())
+            dexp=dex  # compatibilidade com a referência usada no extractor focado
             for c in dex.get_classes():
               owner=c.get_name()
               if owner not in targets and not owner.startswith("Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity$"):
