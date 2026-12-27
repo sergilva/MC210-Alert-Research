@@ -5418,3 +5418,39 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Uma consulta antecipada aos logs devolveu 404 `BlobNotFound` transitório; não interpretar como falha do job.
 - Próximo passo imediato: voltar a consultar job/steps; quando concluir, obter artefacto, validar SHA-256 e analisar os cinco singletons `Lgm1/*` e os respectivos métodos herdados/overrides.
 - Documento-mestre actualizado no commit `7c224b15c0e55ed8548cc0e7898ef157364796e4` antes desta adenda; esta adenda deve ser considerada estado actual após o commit seguinte.
+
+
+### Run 69 — identificação conclusiva do handler FCM de movimento/pessoa (27-12-2026)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-fcm-handler-binding-readiness-audit.yml`.
+- Commit analisado: `f0003175aecdb7981e97fbd94d3abf450ab16663`.
+- Run `52141109343`, job `161230055556`: completed/success; verificação/extracção do APKM, auditoria e upload concluídos.
+- Artefacto `mc210-sd-fcm-handler-binding-readiness-audit`, ID `17988567013`, 9.202.067 bytes; digest GitHub e SHA-256 local `7fe2885d20f4d8071d9e6db4264d50fa16e3180ca0da3940dea633dff7ff1cf5`.
+- ZIP local `/mnt/data/mc210-run69-audit.zip`, extraído em `/mnt/data/mc210-run69-audit/`. Quatro ficheiros: `handler-readiness-audit.txt`, `handler-readiness-methods.json`, `handler-readiness-classes.json`, `handler-readiness-references.json`.
+- 52 classes, 11.903 métodos e 11.719 referências exportadas. Análise estática DEX; sem execução do SDK, alteração APK ou teste Pixel.
+
+**Resultado conclusivo — handler motion/person**
+- O binding gerado identificado na Run68 associa o conjunto injectado de handlers aos fornecedores `Lfm1/g`, `Lfm1/c`, `Lfm1/f`, `Lfm1/d` e `Lfm1/e`.
+- O provider `Lfm1/a.h()` devolve explicitamente o singleton `Lgm1/f`; `Lgm1/f` é portanto um dos handlers concretos injectados, não uma classe apenas encontrada por pesquisa.
+- `Lgm1/f.f()` constrói a lista de tipos que aceita. A lista inclui explicitamente `EnumMsgSubscribeType.CAMERA_MOTION` e `EnumMsgSubscribeType.CAMERA_PERSON_DETECTED`, além de outros tipos de evento de câmara.
+- O dispatcher-base `Lfh/c.h()` chama o parser `b(RemoteMessage)`, obtém a lista por `f()`, compara `CloudMessageBean.messageType` com essa lista e só prossegue no handler quando há correspondência. Assim, os dois tipos são inequivocamente aceites por `Lgm1/f`.
+- Em `Lgm1/f.b(RemoteMessage)`, quando `mercusys.util.p.h(messageType, deviceType)` devolve false, o código chama `Lvq1/a$a.m(RemoteMessage)`; esse método encaminha explicitamente para `TapoFirebaseMessagingService.t(RemoteMessage)`. Depois o handler constrói o `CloudMessageBean` com campos como msgId, msgType, time, content, title, networkname e deviceId.
+- Em conjunto com a semântica do predicado já descodificada nas Runs52/61 — motion/person de câmara MERCUSYS seguem o ramo legado Tapo — fica fechada a cadeia: FCM MERCUSYS → handler injectado `Lgm1/f` → ponte `Lvq1/a$a.m()` → parser `TapoFirebaseMessagingService.t()` → dispatcher comum de notificações.
+- A lista de tipos do handler prova que aceita motion/person; a condição concreta de chamada da ponte é o predicado MERCUSYS/Tapo no parser. Não confundir aceitação da mensagem pelo handler com execução do motor SD.
+
+**Limites mantidos**
+- O handler executa o processamento normal de notificação e constrói Intent/UI através da classe-base; isto não prova qualquer invocação headless do motor SD.
+- A análise não demonstra correlação entre `uuid`/`record_id` FCM e o selector `SnapshotBean` usado no motor SD.
+- Não foi identificado nesta Run um sinal fiável de conclusão de `W2()`, materialização da MC210 ou prontidão de `CameraComponent.RECORD_DOWNLOAD >= 2`. A corrida de arranque da Run67 mantém-se.
+- Sem alteração ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fluxo Accessibility 0.11.11 continua a ser fallback comprovado.
+
+**Run70 — auditoria dirigida ao sinal de prontidão do runtime SD**
+- Criado workflow `.github/workflows/mc210-sd-runtime-readiness-completion-audit.yml`, commit `71959e413674aeddc371386358b9da2944d37c72`.
+- O push desencadeia a Run70. Objectivo: exportar os corpos completos de `TPIoTClientManager`, `RestoreCachedDeviceListTask`, executor de tarefas, `TPCameraDeviceContext`, `CommonCameraRepository`, `ThingCloudRepository`, `CameraComponent` e todos os callsites de restauração, materialização, atribuição do componente e observadores/listeners.
+- Procurar um sinal oficial de conclusão ou um ponto assíncrono seguro para detectar MC210 pronta, sem bloquear a thread FCM, chamar `W2()` isoladamente ou fabricar modelos/capacidades.
+- O workflow verifica o SHA-256 do APKM oficial e produz JSON/TXT de classes, métodos e callsites. Análise estática apenas; não executa SDK nem altera APK.
+- Próximo passo: localizar Run70, acompanhar job, descarregar artefacto, validar digest e analisar. Se não existir callback de conclusão explícito, determinar uma estratégia de observação não bloqueante baseada em estado real do dispositivo e timeout/backoff, com prova de callsites.
+
+**Documento único de retoma**
+- Esta adenda integra o presente `docs/PROJECT_STATUS_2026-12-17.md`; não criar relatórios autónomos. Manter a distinção entre auditoria estática, compilação e teste end-to-end no Pixel.
