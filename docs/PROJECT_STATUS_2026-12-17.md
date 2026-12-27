@@ -5523,3 +5523,13 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Próxima auditoria: seguir os callers de `CommonCameraRepository.X2/Y2/Z2/F3/syncChildDeviceInfoAndComponentListByLocal` até às origens de refresh cloud/local, e fechar se esses caminhos são agendados pelo bootstrap de Application/FCM ou dependem de UI/onboarding. Extrair também o contrato de conclusão Rx de `syncComponentInfoAndDeviceInfo()` e confirmar se o provider devolve a operação completa ou apenas a agenda. Não implementar readiness por polling de `V` nem chamar `F4()` como substituto.
 - Sem alterações ao APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fluxo Accessibility 0.11.11 mantém-se como fallback comprovado.
 - Documento-mestre único actualizado; esta secção substitui a indicação anterior de Run71 pendente.
+
+
+### Run72 — auditoria do lifecycle de refresh de componentes e triggers headless (27-12-2026)
+- Workflow criado: `.github/workflows/mc210-sd-component-refresh-lifecycle-audit.yml`.
+- Commit do workflow: `8f968953e0afa2a8a75955f0dc5b3b3385cceb57`.
+- Run `52143148200`, job `161236549078`: queued na última consulta; ainda sem passos executados, logs ou artefacto.
+- Objectivo: seguir os callers de `CommonCameraRepository.X2/Y2/Z2/F3/syncChildDeviceInfoAndComponentListByLocal` até às origens de refresh cloud/local; identificar se são invocados pelo bootstrap Application/FCM ou por fluxos de UI/onboarding; e verificar se o provider `Lxy0/c.v0()` devolve a operação Rx completa de sincronização ou apenas a agenda.
+- O extractor verifica o SHA-256 do APKM oficial e exporta métodos/callsites de `CommonCameraRepository`, `CameraAPIRepository`, `TPIoTClientManager`, `TPHomeLoadingManager`, providers `Lxy0`, bootstrap `Ll90/d`, handlers e Application MERCUSYS.
+- Análise estática DEX apenas; não executa SDK, não altera APK e não faz chamadas à cloud. Não implementar readiness por polling de `y2()/V` ou usando `F4()` como substituto da capacidade individual.
+- Próximo passo: acompanhar a Run72, validar digest do artefacto e fechar a origem/semântica da sincronização. Sem APK nova, sem alteração ao motor SD ou fallback, sem teste Pixel nesta fase.
