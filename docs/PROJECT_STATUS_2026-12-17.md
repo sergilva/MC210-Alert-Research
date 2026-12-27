@@ -5252,3 +5252,34 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run 52138627654, workflow MC210 SD application and FCM bootstrap audit, estado inicial queued.
 - Objectivo: resolver a hierarquia real da Application declarada no manifest, a chamada do método privado l(), a ligação a Ll90/d.l(), o arranque do contentor e a cadeia onMessageReceived() FCM.
 - Ainda sem resultado/artefacto; não tirar conclusões até completar.
+
+
+
+### Run 65 — hierarquia Application e ligação FCM/TapoAppContext (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-application-fcm-bootstrap-audit.yml`; commit `73c2f30ce433f4fae95de6389271c52f0747d400`.
+- Run `52138627654`, job `161222047420`: completed/success; checkout, extracção APKM, auditoria e upload concluídos.
+- Artefacto `mc210-sd-application-fcm-bootstrap-audit`, ID `17987488003`, 343 150 bytes; digest GitHub e SHA-256 local `40779301f7fabaceea66d82e412507a9484b3135d491107257f69b10780805fd`.
+- ZIP `/mnt/data/mc210-run65-audit.zip`, extraído em `/mnt/data/mc210-run65-audit/`. Quatro ficheiros: `application-fcm-classes.json`, `application-fcm-methods.json`, `application-fcm-callers.json`, `application-fcm-bootstrap-audit.txt`.
+- 25 classes, 228 métodos e 453 callers/callsites no relatório. Análise estática DEX; sem execução do SDK, alteração APK ou teste Pixel.
+
+**Hierarquia e sequência efectiva da Application**
+- Manifest confirma `com.tplink.mercusys.component.core.lifecycle.AppContext` como Application; a classe estende `o0`, que estende `MultiDexApplication`.
+- `AppContext.onCreate()` executa `o0.onCreate()`; esta invoca `o0.b()` (injecção Hilt) e depois `Application.onCreate()`. Em seguida, a classe MERCUSYS define a singleton Application, chama o método privado `l()`, obtém o container `lt/b` através de `b81/a.i()` e chama explicitamente `vq1/a.g(application, container, WelcomeActivity.class)`.
+- `vq1/a.g(...)` delega em `vq1/a$a.j(...)`. O corpo de bridge identificado no relatório consulta `vq1/a.c()`; se ainda não existir um `Ll90/d`, instancia-o e regista-o através de `vq1/a.e(...)`; depois chama `Ll90/d.l(application, container)` e regista a classe de arranque. Esta chamada fecha a ligação entre a Application real do manifest e o inicializador `TapoAppContext`. Corrige-se, portanto, a dúvida provisória da Run64: o bootstrap Tapo não depende de abrir a WelcomeActivity; é invocado no próprio `Application.onCreate()`.
+- `Ll90/d.l()` inicializa o contexto base, configura `KasaUIModuleUtils`, regista as tarefas `$e`, `$c`, `$g`, `$f` (RestoreCachedDeviceListTask) e `$d`, e chama o executor `gc/f.m()` e `gc/f.b()`.
+- A classe Application e os dois serviços FCM não declaram `android:process`; a entrega FCM ocorre, pelo manifest, no processo principal. Assim, num arranque frio iniciado pelo serviço, o Android executa primeiro `Application.onCreate()`, incluindo a chamada ao bootstrap Tapo, antes de chamar o serviço.
+
+**FCM e estado do runtime — o que fica provado**
+- `AppFirebaseMessagingService.onMessageReceived()` percorre handlers registados e invoca `fh/c.h(context, RemoteMessage, appOnline, appForeground, notificationHelper)`; não contém uma chamada directa ao motor SD.
+- `Lvq1/a$a.m(RemoteMessage)` encaminha a mensagem para `TapoFirebaseMessagingService.t(RemoteMessage)`. O parser Tapo constrói `CloudMessageBean` e preserva campos como `deviceId`, `uuid`, `relatedEventId`, `record_id`, `localTime` e `hasCloudVideo`. A ligação exacta entre os handlers `fh/c` e o método `vq1/a$a.m` ainda precisa de ser fechada.
+- O bootstrap Tapo/IoT é agora comprovadamente iniciado pelo Application antes do callback FCM. Isso não prova que a restauração assíncrona da cache, o container de conta, a materialização da MC210 e a obtenção de `CameraComponent.RECORD_DOWNLOAD >= 2` tenham terminado antes de cada evento.
+- `gc/f.b()` aguarda o CountDownLatch no máximo 10 segundos; a tarefa de restauração `Ll90/d$f` é assíncrona e depende de `AppEnvironmentInitTask`, `CloudEnvironmentInitTask` e `KasaConfigUtilsInitTask`. É necessário determinar se o callback FCM é serializado após a conclusão destas tarefas ou se pode concorrer com a restauração.
+- Não se deve chamar isoladamente `W2()` nem copiar a tarefa de restauração: o caminho depende do container, account context, configuração de endpoints, executor e estado global oficial. A PoC classloader que falhou com SecurityException mantém-se rejeitada.
+
+**Próxima auditoria — Run 66**
+- Incluir a classe interna `vq1/a$a` omitida do conjunto exacto da Run65 e todas as implementações de `fh/c), para fechar o registo/encaminhamento dos handlers FCM até `TapoFirebaseMessagingService.t()`.
+- Auditar em detalhe `gc/f.m()`, `gc/f.b()`, dependências e conclusão das tarefas de arranque; verificar se `onMessageReceived()` pode executar antes de `RestoreCachedDeviceListTask.run()) concluir.
+- Seguir o acesso a `Lfx0/a.h()`, account context, container e singleton `TPIoTClientManager` no cold start FCM; identificar guardas/condições de readiness sem invocar o runtime.
+- Não alterar APK, motor SD ou fallback Accessibility até ficar provada uma sequência mínima e segura.
