@@ -5454,3 +5454,39 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 **Documento único de retoma**
 - Esta adenda integra o presente `docs/PROJECT_STATUS_2026-12-17.md`; não criar relatórios autónomos. Manter a distinção entre auditoria estática, compilação e teste end-to-end no Pixel.
+
+
+### Run 70 — auditoria de sinal de prontidão e obtenção de CameraComponent (27-12-2026)
+
+**Execução e integridade**
+- Workflow `.github/workflows/mc210-sd-runtime-readiness-completion-audit.yml`; commit `71959e413674aeddc371386358b9da2944d37c72`.
+- Run `52141650610`, job `161231807958`: completed/success; extracção DEX, auditoria e upload concluídos.
+- Artefacto `mc210-sd-runtime-readiness-completion-audit`, ID `17989480941`, 9.910.934 bytes; digest GitHub e SHA-256 local `cd9d493a8a76c50686a6244faa30ef70ef6c212d2ba46ff34f2107028825e9a8`.
+- ZIP local `/mnt/data/mc210-run70-audit.zip`, extraído em `/mnt/data/mc210-run70-audit/`. Ficheiros: `readiness-classes.json`, `readiness-methods.json`, `readiness-callers.json`, `readiness-audit.txt`. 196 classes, 1.*** selected methods and caller set; JSONs incluem corpos completos dos métodos seleccionados. Análise estática DEX, sem execução do SDK ou teste Pixel.
+
+**Estado de restauração — distinção importante**
+- `TPIoTClientManager.W2(connectivity,boolean)` chama `w4()`, lê a cache local `only_camera_device_list`, reconstrói `ALCameraDevice(CameraDeviceCache)`, coloca os dispositivos no mapa `o`, chama `U4()` para materializar `TPCameraDeviceContext` e, no fim, define o campo booleano `n0=true`, registando `isDeviceListPrepared = true`.
+- O caminho de contexto `U4→V4→G5` confirma a presença do objecto de câmara no mapa de contextos e a criação/actualização de CameraClient.
+- `TPIoTClientManager.P1(deviceIdMD5)` devolve o dispositivo do mapa; `T1(deviceIdMD5)` devolve o contexto de câmara correspondente. Estes são pontos de consulta concretos, mas dependem do contentor global e do account context oficial.
+- Atenção: o construtor inicializa `n0=false`, `W2()` define-o true após restaurar cache (ou no ramo sem username), e `TPHomeLoadingManager$a.run()` chama `m1()`, que também apenas o define true. A Run70 não identificou getter público inequívoco para `n0`; não o adoptar isoladamente como prova de que a MC210 está pronta. O log `isDeviceListPrepared` significa apenas que a fase local de lista/contextos foi processada, não que a câmara concreta esteja apta a exportar.
+- A corrida da Run67 mantém-se: o dispatcher FCM não espera pela tarefa de restauro.
+
+**CameraComponent e capacidade de exportação**
+- `CommonCameraRepository.H3()` consulta `TPCameraDeviceContext.getIoTDevice()`; se `ALCameraDevice.getCameraComponent()` já existir, termina imediatamente. Caso contrário, obtém `thingUrl` e `thingName` do contexto, chama `ThingCloudRepository.C1(url,thingName)` e encadeia callbacks.
+- `CommonCameraRepository.S1(ThingComponentResult)` converte cada `ThingComponent(id,ver_code)` em `ComponentBean` e constrói `CameraComponent`; `c3()` atribui-o ao `ALCameraDevice`.
+- `CameraComponent.isSupportRemoteRecordDownload()` consulta a versão do componente `RECORD_DOWNLOAD`; o critério já apurado é versão >=2.
+- `TPIoTClientManager.F4()` percorre câmaras já materializadas e testa se existe CameraComponent e se `isSupportRemoteRecordDownload()` é verdadeiro. Se encontrar suporte, define `c0=true` e agenda tarefa interna; se não encontrar, pode fixar `c0=false`. Não é um sinal individual e inequívoco de conclusão da obtenção do componente da MC210.
+- `TPIoTClientManager.X4(ALCameraDevice)` insere o dispositivo no mapa, materializa o contexto via `U4()` e actualiza a lista. A Run70 não provou que o refresh da cache local invoque automaticamente o caminho de sync de componentes para cada câmara.
+- `CommonCameraRepository.syncComponentInfoAndDeviceInfo()` encadeia `H3()`, mas os callsites encontrados são repositórios/providers de câmara e operações de funcionalidades/UI; não se demonstrou nesta Run que a restauração FCM/cold-start invoque automaticamente este método para a MC210.
+- O provider `Lxy0/c.v0(BaseALIoTDevice)` chama `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`. O seu despacho através de `TPIoTClientManager.H5()` já fora identificado na Run42, mas a Run70 não fecha quando e sob que evento `H5()` é executado em cold start.
+
+**Conclusão Run70**
+- Existem pontos de consulta do dispositivo/contexto (`P1`, `T1`) e uma cadeia oficial assíncrona de obtenção da capacidade (`H3→C1→S1→c3`).
+- Não existe ainda prova de um único callback global que garanta simultaneamente: lista restaurada, MC210 presente, contexto válido e `RECORD_DOWNLOAD >= 2`.
+- A estratégia de readiness deve ser por dispositivo: aguardar presença da MC210, contexto, e resultado positivo de capacidade depois da conclusão de `H3()`; não confiar apenas em `n0`, `c0`, manager resolvido ou fim de Application.
+- Sem alteração ao APK/motor SD/fallback; sem teste runtime/Pixel.
+
+**Run71 — auditoria do estado interno e triggers de sync**
+- Criado workflow `.github/workflows/mc210-sd-readiness-state-trigger-audit.yml`, commit `b112e6030a84ec4b3c69ddf91cb970f265217dab`.
+- Objectivo: mapear os escritores/leitores de `n0`, o significado e observers de LiveData do manager (incluindo `V`), a chamada `TPHomeLoadingManager$a.run()→m1()`, os triggers de `F4()`, e os callsites de `H5()`/provider `Lxy0/c.v0()` que actualizam componentes. Distinguir startup/headless de chamadas UI.
+- Próximo passo: localizar Run71, acompanhar job, descarregar artefacto, validar SHA-256 e analisar. Não implementar readiness até a cadeia de triggers e semântica estarem fundamentadas.
