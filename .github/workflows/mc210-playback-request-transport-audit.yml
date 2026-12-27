@@ -701,7 +701,7 @@ jobs:
                   out.append(f"{off:04x} {opname:<26} {ins.get_output()} | OPERANDS={operands!r}")
                   text=ins.get_output()
                   if any(n in text for n in needles):
-                    callsites.append({"dex":dexp.name,"owner":owner,"method":m.get_name(),"offset":off,"instruction":text})
+                    callsites.append({"dex":dexpath.name,"owner":owner,"method":m.get_name(),"offset":off,"instruction":text})
                   off+=ins.get_length()
           Path('focused').mkdir(exist_ok=True)
           (Path('focused')/'notification-switch-and-dispatch.txt').write_text("\\n".join(out),encoding='utf-8')
