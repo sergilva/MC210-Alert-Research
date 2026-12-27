@@ -146,6 +146,9 @@ jobs:
             "Lcb1/v1;":"Media SDK device provider registration",
             "Lcom/tplink/apps/network/notification/AppFirebaseMessagingService;":"MERCUSYS Firebase notification service",
             "Lcom/tplink/iot/firebase/TapoFirebaseMessagingService;":"Tapo/MERCUSYS Firebase messaging service",
+            "Lcom/tplink/iot/view/notification/NotificationClickActivity;":"Tapo notification click entrypoint",
+            "Lcom/tplink/iot/view/notification/NotificationClickHandleEventActivity;":"Tapo notification event/video handler",
+            "Lcom/tplink/mercusys/component/notification/view/NotificationClickActivity;":"MERCUSYS notification click entrypoint",
             "Lgj/c;":"legacy notification dispatch predicates and actions",
             "Lcom/tplink/iot/smartaction2/terminal/TPBootCompletedReceiver;":"boot-completed receiver",
             "Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/PostLoginTasksService;":"post-login background task service",
@@ -445,6 +448,12 @@ jobs:
                 label="shared application lifecycle receiver inner callback"
               if label is None and owner.startswith("Lcom/tplink/hellotp/service/appstartuptaskexecutor/"):
                 label="application startup task implementation"
+              if label is None and owner.startswith("Lcom/tplink/iot/view/notification/"):
+                label="Tapo notification click/event handling implementation"
+              if label is None and owner.startswith("Lcom/tplink/mercusys/component/notification/"):
+                label="MERCUSYS notification click/event handling implementation"
+              if label is None and owner.startswith("Lze0/"):
+                label="notification click listeners and callbacks"
               if label is None and owner.startswith("Lcom/tplink/apps/network/notification/"):
                 label="Firebase notification handler implementation"
               if label is None and owner.startswith("Lfh/"):
@@ -590,6 +599,9 @@ jobs:
                 (owner.startswith("Lcom/tplink/apps/network/notification/")) or
                 owner.startswith("Lgj/c") or
                 owner.startswith("Lcom/tplink/iot/firebase/TapoFirebaseMessagingService$") or
+                owner.startswith("Lcom/tplink/iot/view/notification/") or
+                owner.startswith("Lcom/tplink/mercusys/component/notification/") or
+                owner.startswith("Lze0/") or
                 (owner.startswith("Lfh/")) or
                 owner.startswith("Lcom/tplink/hellotp/features/accountmanagement/login/postlogin/") or
                 owner.startswith("Lgm1/") or
