@@ -5066,3 +5066,11 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - As Runs 56–58 não produziram conclusões novas sobre o dispatch; manter em aberto o mapeamento dos targets 4/10, propagação do UUID e pesquisa de chamadas SD indirectas. Não alterar APK nem fallback Accessibility.
 
 - Nova execução após correcção: **Run 60 `52117556716`**, Job `161154611854`, commit `bcc6467253d05fa2f1d8d206708fc1a49a2cc85d`; estado observado na consulta inicial: `queued`. Aguardar conclusão e recolher logs/artefacto; não classificar como sucesso antecipadamente.
+
+
+#### Actualização de estado — Runs 59–60 (27-12-2026)
+- Consulta fresca à lista de Actions confirmou: Run59 `52117493595`, head `2050c4ee09206cfbe530a6d80142c5daf8e8ec17`, e Run60 `52117556716`, head `bcc6467253d05fa2f1d8d206708fc1a49a2cc85d`, ambas permanecem `in_progress`; não podem ser classificadas como falhadas nem bem-sucedidas neste momento.
+- Jobs: Run59 Job `161154409824`; Run60 Job `161154611854`. Em ambas, setup, checkout e verificação/extracção base do APKM concluídos; o passo `Extract playback request contracts and transport internals` estava em execução, e o passo focado e upload ainda pendentes.
+- Run59 corrige a ocorrência `dexp.name` para `dexpath.name`. Run60 acrescenta ainda `dexp=dex` após `dex=DEX(dexpath.read_bytes())`, como compatibilidade explícita com a referência anterior. A Run60 é a execução mais recente e contém ambas as protecções; evitar duplicar trabalho e aguardar a sua conclusão antes de abrir nova execução.
+- As Runs56 e 58 falharam no passo focado por NameError; Run57 falhou antes de criar job. Nenhuma destas três produziu o artefacto focado. As Runs59–60 ainda não produziram conclusão/artefacto na última consulta.
+- Nenhuma alteração ao APK, motor SD ou fallback Accessibility. Próximo passo: monitorizar Run60, recolher logs se falhar; se concluir, descarregar o artefacto, validar SHA-256 e analisar os destinos dos switches e callsites. A Run59 é redundante, mas acompanhar até estado terminal para documentar.
