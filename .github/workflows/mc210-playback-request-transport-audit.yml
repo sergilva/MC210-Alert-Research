@@ -699,7 +699,11 @@ jobs:
                 off=0
                 for ins in code.get_bc().get_instructions():
                   opname=ins.get_name(); operands=ins.get_operands()
-                  out.append(f"{off:04x} {opname:<26} {ins.get_output()} | OPERANDS={operands!r}")
+                  raw_hex=""
+                  if opname in ("packed-switch","packed-switch-payload","sparse-switch","sparse-switch-payload"):
+                    try: raw_hex=ins.get_raw().hex()
+                    except Exception as exc: raw_hex=f"RAW_ERROR:{type(exc).__name__}:{exc}"
+                  out.append(f"{off:04x} {opname:<26} {ins.get_output()} | OPERANDS={operands!r} | RAW={raw_hex}")
                   text=ins.get_output()
                   if any(n in text for n in needles):
                     callsites.append({"dex":dexpath.name,"owner":owner,"method":m.get_name(),"offset":off,"instruction":text})
