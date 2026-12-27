@@ -5210,3 +5210,38 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run `52137874776`, workflow `MC210 SD headless bootstrap manifest and executor audit`; estado confirmado `in_progress`.
 - Objectivo: extrair Application/serviços/providers/processos do manifest de todos os splits, analisar classes `gc/*` e tarefas `Ll90/d$*`, e fechar a semântica de execução do executor e o processo do serviço FCM.
 - Ainda sem resultado/artefacto; confirmar job, logs e artefacto antes de interpretar.
+
+
+### Run 64 — manifest Android, processo FCM e executor (27-12-2026)
+
+**Execução e integridade**
+- Workflow .github/workflows/mc210-sd-headless-bootstrap-manifest-audit.yml; commit 448b0abe4233a438223eca16f3b3464debeefaf4.
+- Run 52137874776, job 161219671788: completed/success; todos os passos, incluindo upload, concluídos.
+- Artefacto mc210-sd-headless-bootstrap-manifest-audit, ID 17987533027, 810 601 bytes; digest GitHub e SHA-256 local 8b60ccf1f516ca1dc6c60330fc5eda1d871b320b88c665b58baca2d20ea0f034.
+- ZIP /mnt/data/mc210-run64-audit.zip, extraído em /mnt/data/mc210-run64-audit/. Ficheiros: manifest-components.json, bootstrap-callsites.json, executor-classes.json, executor-methods.json, headless-bootstrap-audit.txt.
+- Análise estática; sem execução SDK, alteração APK ou teste Pixel.
+
+**Manifest — processo da aplicação e serviços FCM**
+- O manifest base (split-0) declara Application com classe com.tplink.mercusys.component.core.lifecycle.AppContext.
+- Declara com.tplink.apps.network.notification.AppFirebaseMessagingService e com.tplink.iot.firebase.TapoFirebaseMessagingService; ambos exported=false, sem atributo android:process. A Application também não declara processo próprio. Portanto, no manifest auditado, estes componentes usam por omissão o processo principal da aplicação; não há indicação de processo FCM separado.
+- A afirmação é limitada ao manifest analisado. Não demonstra que o runtime IoT esteja inicializado quando chega FCM, nem exclui serviços/isolamento introduzidos dinamicamente fora do manifest.
+
+**Executor gc/f — semântica efectiva**
+- Ll90/d.l(Application,lt/b) regista cinco tarefas: Ll90/d$e, Ll90/d$c, Ll90/d$g, Ll90/d$f, Ll90/d$d; chama gc/f.m() e gc/f.b().
+- gc/f.m() verifica Looper.getMainLooper() == Looper.myLooper(); se falso, lança RuntimeException("must be called from UiThread"). Logo, a inicialização TapoAppContext que regista e arranca este dispatcher é estritamente main-thread.
+- gc/f.m() ordena tarefas por dependências, cria CountDownLatch, chama k() para agendar tarefas assíncronas e d() para executar tarefas main-thread.
+- gc/f.l(task): tarefas com task.h()==true são guardadas para main thread; as restantes são submetidas ao ExecutorService de gc/c.g() através de gc/g. gc/f.b() espera no máximo 10 segundos pelo CountDownLatch e marca timeout se não concluir.
+- A classe base gc/c devolve false para c(), d(), h(), executor partilhado gc/a.c(); subclasses podem alterar estes defaults. Ll90/d$f não sobrepõe esses métodos, logo a sua execução é agendada em background. O método run() chama W2(connectivity, AppContext.k()) e depois ll/c0.a().
+- Dependências declaradas por Ll90/d$f.a(): AppContext$AppEnvironmentInitTask, AppContext$CloudEnvironmentInitTask e KasaUIModuleUtils$KasaConfigUtilsInitTask. A restauração não é independente destas inicializações.
+- A tarefa CloudEnvironmentInitTask cria lt/a, configura endpoints/ambiente e parâmetros IoT, instancia o contexto h90/a através de fx0/a.o(...) e resolve TPIoTClientManager do contentor. Reforça que AccountV2 token isolado não constitui runtime IoT completo.
+
+**Nova descoberta que exige fechar a cadeia antes de avançar**
+- A classe Application declarada no manifest é com.tplink.mercusys.component.core.lifecycle.AppContext, não Ll90/d. O método onCreate() observado chama super.onCreate(), método privado l(), obtém lt/b via b81/a.i(), regista listeners e inicializadores MERCUSYS.
+- O artefacto contém um caller parcial dessa classe, mas o relatório não incluiu a hierarquia completa da Application, o método privado l(), a implementação de o0.onCreate(), nem a ligação exacta entre a Application MERCUSYS e Ll90/d.l(). Não assumir que Ll90/d é efectivamente inicializado pelo manifest até essa relação estar provada.
+- O serviço FCM e Application partilham o processo declarado, mas falta provar se o onCreate() da Application invoca o bootstrap Tapo antes de onMessageReceived(), e se a conta/cache ficam prontas nesse momento.
+
+**Próximo passo — Run 65**
+- Auditar hierarquia completa da Application MERCUSYS (AppContext, o0, superclasses/interfaces), método privado l(), inicializadores e todos os callsites para Ll90/d.l().
+- Inspeccionar AppFirebaseMessagingService.onMessageReceived(), classes base/Hilt e cadeia de despacho; verificar se algum caminho cria contexto/account container ou agenda tarefa de arranque.
+- Extrair as implementações de AppEnvironmentInitTask, CloudEnvironmentInitTask, KasaConfigUtilsInitTask, bem como relações de dependência e pontos de sincronização.
+- Só depois decidir se o runtime headless já existe no processo do FCM ou se o caminho oficial depende de arranque da app/UI. Sem APK/PoC até fechar esta prova.
