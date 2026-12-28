@@ -5538,3 +5538,42 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 - Actualização de execução: Run72 terminou em `completed/success`; job `161236549078`. Artefacto ID `17988648834`, tamanho 449.039 bytes, SHA-256 GitHub e local confirmado `f53b2bb11bcdd29963152420d0928893266c8fd1b674b4fb3ef654e2aeafc67f`. ZIP local `/mnt/data/mc210-run72-audit.zip`, extraído em `/mnt/data/mc210-run72-audit/`; contém os quatro ficheiros JSON/TXT esperados.
 - A análise semântica do conteúdo do artefacto ainda não foi concluída nesta etapa; não retirar conclusões técnicas apenas do sucesso do workflow. Próximo passo mantém-se: examinar os callers/métodos exportados e determinar se o refresh é headless e se o contrato assíncrono garante conclusão do CameraComponent antes do motor SD.
+
+
+### Run72 — análise técnica concluída: refresh de componentes e execução headless (28-12-2026)
+
+**Integridade e âmbito**
+- Run `52143148200`, job `161236549078`: completed/success.
+- Artefacto `17988648834`, `mc210-sd-component-refresh-lifecycle-audit`, 449.039 bytes.
+- SHA-256 confirmado localmente: `f53b2bb11bcdd29963152420d0928893266c8fd1b674b4fb3ef654e2aeafc67f`.
+- ZIP analisado: `/mnt/data/mc210-run72-audit.zip`. Ficheiros: `component-refresh-audit.txt` (1.851.224 bytes), `component-refresh-methods.json` (3.305.884 bytes), `component-refresh-callers.json` (732.785 bytes), `component-refresh-classes.json` (62.815 bytes).
+- Exportação contém 1.417 registos de métodos e 141 registos de callers. Análise estática dos DEX do APKM oficial; não executa SDK, não altera APK e não constitui teste Pixel.
+
+**1. O provider de câmara devolve a operação Rx, mas isso não significa que a obtenção do componente esteja concluída**
+- `Lxy0/c.v0(BaseALIoTDevice)` obtém `CommonCameraRepository` para o deviceId e devolve directamente `syncComponentInfoAndDeviceInfo()` (tipo `tv1/r`).
+- No dispatcher `TPIoTClientManager.H5(...)`, o provider é resolvido por `g2(device)`, invocado através de `iDeviceProvider.v0(device)`; o resultado recebe um callback `N(...)` e é subscrito com `h1()`.
+- Assim, H5 agenda/subscreve a operação do provider; não bloqueia à espera de todos os providers nem expõe, neste método, uma barreira global de conclusão de CameraComponent por dispositivo. O callback por device pode executar posteriormente.
+
+**2. O contrato de syncComponentInfoAndDeviceInfo não fornece uma barreira de conclusão para H3**
+- O método verifica o dispositivo associado ao `TPCameraDeviceContext`, rejeita contexto sem câmara e aplica condições específicas a canais, câmaras dual-lens, estado online/offline e suporte Thing Cloud.
+- No ramo que precisa de obter o CameraComponent, invoca `H3()`, mas subscreve o resultado internamente com `h1()`; não compõe esse resultado como etapa terminal do `tv1/r` devolvido ao chamador.
+- `H3()` termina imediatamente se `ALCameraDevice.getCameraComponent()` já existir. Caso contrário, obtém `thingUrl` e `thingName` do `TPCameraDeviceContext`, chama `ThingCloudRepository.C1(url, thingName)` e encadeia callbacks que convertem a resposta em `CameraComponent` e a atribuem à `ALCameraDevice`.
+- Consequência: o resultado Rx devolvido por `syncComponentInfoAndDeviceInfo()` não deve ser interpretado como prova de que a consulta de componentes terminou ou de que `RECORD_DOWNLOAD >= 2` já está disponível. O caller não pode usar apenas a conclusão de `v0()`/H5 como readiness SD.
+
+**3. Refresh e callbacks H5 identificados**
+- `refreshDeviceInfo()` é apenas um wrapper que devolve `refreshComponentInfoAndDeviceInfo()`. Este método aplica filtros a subdevices/canais/dual-lens e ao estado online; em vários ramos devolve operações de actualização de dados do dispositivo. Não é, por si só, uma garantia de que H3 tenha terminado.
+- `CommonCameraRepository.X2(List)` e `Z2(List)` chamam `TPIoTClientManager.H5(deviceIdMD5, list, true)`; `Y2(Throwable)` chama H5 com lista null e flag false. Os wrappers de erro/sucesso exportados não permitem, isoladamente, provar a origem temporal do refresh.
+- `F3()` e `syncChildDeviceInfoAndComponentListByLocal()` têm condições próprias ligadas a NVR/hub online, TDP e sincronização de dispositivos-filho; em ramos alternativos chamam H5. Não são triggers genéricos demonstrados para uma MC210 standalone.
+- O caminho de componente para child devices também pode chamar H5 depois de combinar operações Rx de listas locais; exige hub/câmara pai e TDP disponível.
+
+**4. Origem headless não demonstrada**
+- O inventário de chamadas directas a H5 exportado nesta auditoria aponta para callbacks/repos de câmara, hub, power strip e relay. Não foi encontrado, neste conjunto de callsites, um caminho directo de Application ou FCM para `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`, `Lxy0/c.v0()` ou H5.
+- A ligação `H5 → iDeviceProvider.v0 → Lxy0/c.v0 → syncComponentInfoAndDeviceInfo → H3` está tecnicamente fechada; o trigger que inicia H5 para a MC210 durante cold start/background não está.
+- A análise não prova que nunca exista um caminho indirecto fora do âmbito dos callsites exportados; prova apenas que não foi identificado nesta auditoria. Não atribuir ao FCM uma sincronização automática de componentes que o DEX analisado não demonstra.
+
+**Conclusão Run72**
+- O provider de câmara está correctamente identificado e a operação é subscrita pelo manager, mas o contrato de `syncComponentInfoAndDeviceInfo()` não aguarda a conclusão da obtenção H3. A conclusão do provider não é um sinal de readiness para exportação SD.
+- Não existe ainda prova de trigger headless/cold-start que garanta para a MC210: dispositivo materializado, contexto válido, CameraComponent obtido e `RECORD_DOWNLOAD >= 2`.
+- Readiness deve ser construída sobre estado individual da MC210 e sobre conclusão observável da obtenção H3 (ou uma chamada equivalente cuja resposta contenha o CameraComponent), seguida de verificação explícita da versão RECORD_DOWNLOAD. Não usar `n0`, `y2()/V`, `c0`, retorno de H5 ou retorno de `v0()` como substitutos.
+- Próxima etapa: identificar o mecanismo de refresh de inventário que chama H5 em background/cold-start para uma câmara standalone, incluindo os callers completos de `X2/Y2/Z2` e as tarefas/callbacks que os registam; em paralelo, mapear a cadeia Rx concreta de H3 até à atribuição `c3()` para desenhar um adaptador de readiness que espere a resposta real. Só depois avaliar uma PoC controlada.
+- Sem alteração APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fallback 0.11.11 mantém-se como caminho comprovado.
