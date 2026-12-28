@@ -5577,3 +5577,10 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Readiness deve ser construída sobre estado individual da MC210 e sobre conclusão observável da obtenção H3 (ou uma chamada equivalente cuja resposta contenha o CameraComponent), seguida de verificação explícita da versão RECORD_DOWNLOAD. Não usar `n0`, `y2()/V`, `c0`, retorno de H5 ou retorno de `v0()` como substitutos.
 - Próxima etapa: identificar o mecanismo de refresh de inventário que chama H5 em background/cold-start para uma câmara standalone, incluindo os callers completos de `X2/Y2/Z2` e as tarefas/callbacks que os registam; em paralelo, mapear a cadeia Rx concreta de H3 até à atribuição `c3()` para desenhar um adaptador de readiness que espere a resposta real. Só depois avaliar uma PoC controlada.
 - Sem alteração APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fallback 0.11.11 mantém-se como caminho comprovado.
+
+
+### Run73 — auditoria ampliada da cadeia Rx, callbacks e raízes headless (28-12-2026)
+- Workflow `.github/workflows/mc210-sd-component-readiness-rx-chain-audit.yml`; commit `c5b9f91191211d3c3c96b9d8b98153a03c101989`.
+- Run `52326571688`, job `161834519378`; execução observada em `in_progress` durante a actualização desta adenda.
+- Objectivo: varrer referências de métodos e callbacks em todos os DEX, incluindo handles/call-sites quando expostos pelo Androguard; aprofundar callers de `X2/Y2/Z2`, a cadeia `H3→callbacks→CameraComponent`, e eventuais raízes Application/FCM que iniciem H5 em background.
+- A execução não tem ainda artefacto nem resultado técnico. Não inferir conclusões antes de terminar e validar o checksum.
