@@ -5579,8 +5579,44 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Sem alteração APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fallback 0.11.11 mantém-se como caminho comprovado.
 
 
-### Run73 — auditoria ampliada da cadeia Rx, callbacks e raízes headless (28-12-2026)
-- Workflow `.github/workflows/mc210-sd-component-readiness-rx-chain-audit.yml`; commit `c5b9f91191211d3c3c96b9d8b98153a03c101989`.
-- Run `52326571688`, job `161834519378`; execução observada em `in_progress` durante a actualização desta adenda.
-- Objectivo: varrer referências de métodos e callbacks em todos os DEX, incluindo handles/call-sites quando expostos pelo Androguard; aprofundar callers de `X2/Y2/Z2`, a cadeia `H3→callbacks→CameraComponent`, e eventuais raízes Application/FCM que iniciem H5 em background.
-- A execução não tem ainda artefacto nem resultado técnico. Não inferir conclusões antes de terminar e validar o checksum.
+### Run73 — auditoria da cadeia Rx, callbacks e raízes headless (28-12-2026)
+
+**Integridade e âmbito**
+- Workflow `.github/workflows/mc210-sd-component-readiness-rx-chain-audit.yml`; commit analisado `c5b9f91191211d3c3c96b9d8b98153a03c101989`.
+- Run `52326571688`, job `161834519378`: completed/success; todos os passos, incluindo extracção, rastreio de callers/callback handles/Rx e upload, concluídos.
+- Artefacto `18061718866`, `mc210-sd-component-readiness-rx-chain-audit`, 334.064 bytes.
+- ZIP local `/mnt/data/mc210-run73-audit.zip`; SHA-256 local e digest GitHub confirmados: `053b64a7ac41c88838b9b3d8413def46bea5cac814c68192cccf463f40f7b386`.
+- Conteúdo: `readiness-rx-audit.txt`, `readiness-rx-callsites.json`, `readiness-rx-classes.json`, `readiness-rx-dex-api.json`, `readiness-rx-methods.json`. Análise estática dos DEX; sem execução do SDK, alteração APK ou teste Pixel.
+
+**1. Cadeia de obtenção do CameraComponent — callbacks concretos fechados**
+- `CommonCameraRepository.H3()` consulta o `TPCameraDeviceContext` e o respectivo `ALCameraDevice`. Se `getCameraComponent()` já devolver componente, retorna um resultado Rx imediato.
+- Se o componente ainda não existir, H3 obtém `thingUrl` e `thingName` do contexto e chama `ThingCloudRepository.C1(url, thingName)`.
+- O callback `CommonCameraRepository$hh.apply(ThingComponentResult)` chama `CommonCameraRepository.t0(...)`, que converte a resposta em `CameraComponent` através da conversão já identificada em S1.
+- O callback `CommonCameraRepository$sh.accept(CameraComponent)` chama `CommonCameraRepository.C0(...)`; C0 chama `CommonCameraRepository.c3(CameraComponent)`, que atribui o componente ao `ALCameraDevice` do contexto.
+- Esta cadeia identifica um ponto concreto de conclusão: a resposta de H3 convertida e aplicada ao objecto de câmara. Depois dessa atribuição, a capacidade tem de ser consultada explicitamente em `CameraComponent.isSupportRemoteRecordDownload()` (RECORD_DOWNLOAD com versão >=2). A mera existência de um CameraComponent não é suficiente.
+
+**2. O contrato de syncComponentInfoAndDeviceInfo continua a não aguardar H3**
+- `Lxy0/c.v0(device)` devolve `CommonCameraRepository.syncComponentInfoAndDeviceInfo()`.
+- No ramo em que H3 é necessário, `syncComponentInfoAndDeviceInfo()` chama H3 e subscreve-o internamente com `h1()`, mas não o encadeia no resultado Rx devolvido. Em paralelo, prossegue com a operação J3 e devolve essa cadeia.
+- Portanto, o chamador de v0 não pode tratar a conclusão do seu próprio Observable como conclusão da obtenção do CameraComponent. A atribuição em C0/c3 ocorre no callback separado de H3.
+- `refreshComponentInfoAndDeviceInfo()` também não constitui uma barreira universal: tem filtros de dispositivo/subdevice/canal/online e devolve operações de refresh distintas. Não deve ser assumido que o retorno do refresh equivale a RECORD_DOWNLOAD pronto.
+
+**3. H5 e reconciliação de dispositivos**
+- `TPIoTClientManager.H5(deviceIdMD5, list, flag)` percorre/reconcilia o inventário e, para câmaras elegíveis online, resolve o provider via `g2(device)`, chama `iDeviceProvider.v0(device)`, liga um callback `Li81/r` e subscreve a operação com `h1()`.
+- Isto confirma que H5 inicia a sincronização por dispositivo de forma assíncrona; não espera globalmente pela obtenção de todos os CameraComponents. A sincronização de cada câmara pode continuar depois de H5 regressar.
+- Callbacks de sucesso/erro de CommonCameraRepository encaminham para H5 através de X2/Z2/Y2. F3 tem condições ligadas a NVR e estado online; `syncChildDeviceInfoAndComponentListByLocal()` está condicionado a câmara hub/dispositivos-filho. Estes caminhos não são, por si, triggers genéricos demonstrados para uma MC210 standalone.
+- A restauração local `TPIoTClientManager.w4()` reconstrói as câmaras a partir de `only_camera_device_list`, materializa contextos e chama `ThingCloudRepository.a2(X2())`. Este callsite não é uma chamada directa a H5 nem prova, isoladamente, que o refresh CameraComponent da MC210 seja executado e concluído durante o cold start.
+- O rastreio de métodos/callsites desta Run não fechou uma raiz Application/FCM que garanta chamar H5 para a MC210 standalone em background. Também não demonstrou uma espera do FCM pelo callback hh/sh/C0.
+
+**4. Implicação arquitectural para a nossa readiness**
+- A sequência segura não é «manager existe → provider v0 terminou → exportar». É: localizar MC210 no manager → obter contexto específico → assegurar que H3 foi concluído (ou obter CameraComponent por uma operação equivalente que devolva a resposta) → confirmar que o componente foi atribuído ao mesmo ALCameraDevice → verificar RECORD_DOWNLOAD >=2 → só então construir/submeter o pedido SD.
+- Um adaptador próprio pode usar a resposta Rx de H3 directamente como barreira, ou observar um callback explícito equivalente, sem depender de polling de LiveData global nem de retorno de H5/v0. A implementação ainda tem de respeitar o container, contexto e ciclo de vida oficiais; não reutilizar isoladamente classes que dependem do DI global.
+- A atribuição c3 é um ponto de estado observável, mas a abordagem preferível é preservar o resultado/callback da operação que obteve o componente e verificar a versão no mesmo objecto, evitando corrida entre leitura e substituição do dispositivo.
+- Não se deve chamar H3 indiscriminadamente antes de confirmar contexto, identidade e condições do dispositivo; o método tem pressupostos de `TPCameraDeviceContext`, Thing URL e Thing name.
+
+**Conclusão Run73**
+- A cadeia de callback de H3 até à atribuição do CameraComponent está agora fechada: `H3 → ThingCloudRepository.C1 → hh.apply/t0 → sh.accept/C0 → c3`.
+- A falta de barreira assíncrona identificada na Run72 foi confirmada e detalhada: `syncComponentInfoAndDeviceInfo()` subscreve H3 internamente, não aguarda o resultado no Observable devolvido.
+- H5 subscreve a sincronização por câmara sem espera global. Não foi demonstrado que a restauração cache/cold-start execute um trigger que assegure H3 concluído para a MC210 antes de chegar FCM.
+- Próxima etapa: seguir o ponto de entrada real de `TPIoTClientManager.H5` e os callbacks X2/Y2/Z2 até aos métodos que os registam, verificando se algum é iniciado pelo bootstrap headless em cold start. Em paralelo, especificar a barreira Rx própria para H3 e a validação de RECORD_DOWNLOAD. Só depois desenhar a PoC controlada de readiness.
+- Sem alteração APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fallback 0.11.11 mantém-se como caminho comprovado.
