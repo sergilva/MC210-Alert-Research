@@ -5699,3 +5699,9 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Mantém verificação SHA-256 do APKM oficial e análise estática; não executa a app, não chama cloud, não altera APK e não testa Pixel.
 - Artefacto esperado: `mc210-sd-task-await-callback-resolution-audit`. Registar run/job/artefacto apenas após consulta ao GitHub.
 - Prioridade: provar se `Ll90/d$f` satisfaz o predicado awaited, estabelecer se o seu `run()` conclui sincronamente ou dispara trabalho assíncrono e identificar a classe/callsite de erro H3. Não alterar fallback 0.11.11.
+
+
+**Actualização Run76 (01-01-2027)**
+- A primeira versão do workflow Run76 ficou malformada durante a geração do extractor e produziu runs `53137237077` e `53137245702` sem jobs nem artefactos; não são resultados técnicos e foram descartadas.
+- O YAML foi corrigido a partir da definição validada da Run75. Commit corrigido: `b945138522d03a0f27e07932d7d3d172288ffbe3`.
+- Execução válida associada: Run `53137276352`, job `164546874154`; último estado consultado `in_progress`. Objectivo: incluir todos os métodos de `Lgc/`, `Ll90/d$*` e `CommonCameraRepository*` para resolver o predicado awaited e os callbacks H3. Aguardar conclusão e validar artefacto antes de conclusões.
