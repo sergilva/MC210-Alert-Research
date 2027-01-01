@@ -5756,3 +5756,32 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O workflow verifica o SHA-256 do APKM oficial e limita-se a análise estática DEX. Não executa a aplicação, não faz pedidos cloud, não altera APK e não testa o Pixel.
 - Próxima acção: consultar o job da Run77; após sucesso, descarregar/verificar o artefacto e identificar o callback de erro, a semântica Rx e eventual retry/fallback. Não alterar a app nem o fallback 0.11.11 nesta etapa.
 - Actualização de execução: job `164548227056`; checkout e verificação/extracção do APKM concluídos; extractor dirigido em execução. Sem artefacto até esta consulta.
+
+
+### Run77 — resultados: H3 não tem callback de erro explícito (01-01-2027)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-h3-error-callback-audit.yml`.
+- Commit da execução: `2ef934ba00c9c5dddbb29e75d76131378f8bd6f0` (workflow criado no commit `48d7622e15bbe9290addbcfbfa03eaf8ad23f79e`).
+- Run `53137711896`, job `164548227056`: `completed/success`; verificação/extracção APKM, análise DEX e upload concluídos.
+- Artefacto `18401590019`, `mc210-sd-h3-error-callback-audit`, 178.854 bytes; ZIP local `/mnt/data/mc210-run77-audit.zip`; SHA-256 `4dcf201ed9ae506676547ab80851a89dc9a56bed2fc643286382733f3358ca48` (igual ao digest GitHub).
+- Conteúdo: `h3-callback-audit.txt`, callsites/classes/methods JSON e mapa de implementações Rx. Análise estática DEX; sem execução da app, pedidos cloud, alteração APK ou teste Pixel.
+
+**Cadeia H3 efectivamente confirmada**
+- `CommonCameraRepository.H3()` consulta primeiro o `ALCameraDevice` do `TPCameraDeviceContext`; se já tiver `CameraComponent`, devolve um Observable concluído sem novo pedido.
+- Se não existir, chama `ThingCloudRepository.C1(thingUrl, thingName)`, aplica `repo.hh` por `y0()` e `repo.sh` por `T()`, devolvendo o Observable composto.
+- `repo.hh.apply(Object)` recebe `ThingComponentResult` e chama `CommonCameraRepository.t0(...)`, que converte a resposta em `CameraComponent`.
+- `repo.sh.accept(Object)` recebe o `CameraComponent` e chama `C0(...)`; a cadeia converge em `c3(CameraComponent)`, que atribui o componente ao `ALCameraDevice`.
+- Os dois tipos de callback são concretos e identificados. Porém, `repo.hh` é o mapper de sucesso, não um callback de erro: a assinatura `apply(Object)` e o corpo confirmam transformação de `ThingComponentResult`.
+- `repo.sh` é o consumidor de sucesso. A cadeia H3 não instala um callback explícito de erro no callsite mostrado. Não existe, portanto, um `onError` H3 dedicado que possa ser confundido com `hh`.
+
+**Semântica e limite do resultado**
+- `y0()` transforma a emissão; `T()` consome o valor transformado. A chamada H3 devolve o Observable, mas os caminhos anteriormente analisados em `syncComponentInfoAndDeviceInfo()` chamam `h1()` internamente e não encadeiam a conclusão H3 no Observable exterior.
+- Uma falha de `ThingCloudRepository.C1()` propaga-se pelo mecanismo Rx para a subscrição criada por `h1()`; o callback de sucesso `sh.accept` não é chamado. A auditoria não encontrou um tratamento de erro H3 local, retry explícito ou fallback local na cadeia H3.
+- Não inferir que `h1()` engole ou regista o erro sem inspeccionar a implementação concreta do operador de subscrição e o seu error consumer. A ausência de callback local significa que o comportamento terminal depende da implementação Rx/subscriber global.
+- Para a MC210 Alert, a barreira própria deve usar subscrição controlada com handlers explícitos de sucesso e erro, timeout, cancelamento e retry limitado. Só declarar READY depois de confirmar que o mesmo `ALCameraDevice` recebeu o `CameraComponent` e que `RECORD_DOWNLOAD >= 2`.
+
+**Próxima auditoria**
+- Run78: resolver a implementação concreta de `tv1/r.h1()` e a forma como Rx trata erros sem consumer explícito; seguir `ThingCloudRepository.C1()` até aos schedulers, disposables e possíveis retries; determinar se existe estado de erro observável ou callback global.
+- Em paralelo, desenhar uma barreira de readiness por dispositivo, sem depender de flags globais nem do retorno de H5/v0/W2. A barreira deve verificar identidade do device/context, resultado H3, atribuição efectiva, capacidade RECORD_DOWNLOAD versão >=2 e terminar com erro/timeout controlado.
+- Não alterar APK, motor SD ou fallback 0.11.11. Não iniciar PoC runtime até a sequência de inicialização e o contrato de subscrição estarem suficientemente fundamentados.
