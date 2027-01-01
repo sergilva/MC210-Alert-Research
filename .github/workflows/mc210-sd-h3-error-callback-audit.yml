@@ -1,5 +1,6 @@
 name: MC210 SD H3 error callback implementation audit
 on:
+  # Follow-up commit triggers the newly registered workflow.
   push:
     branches:
       - feature/mercusys-native-cloud-auth-0.11.0
