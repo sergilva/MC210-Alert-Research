@@ -1,4 +1,4 @@
-name: MC210 SD H3 Rx error propagation audit
+name: MC210 SD H3 Rx error propagation audit (DEX call graph)
 on:
   push:
     branches:
