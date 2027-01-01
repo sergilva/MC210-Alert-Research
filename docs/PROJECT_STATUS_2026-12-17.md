@@ -5744,3 +5744,14 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 **Próxima acção**
 - Run77: extracção DEX focada nas classes concretas `repo/hh` e `repo/sh`, interfaces Rx que implementam, construtores e métodos de subscrição de H3; incluir callsites de `ThingCloudRepository.C1` e a cadeia de erro/sucesso completa.
 - Em paralelo, manter como resultado fechado que RestoreCachedDeviceListTask não é awaited globalmente, mas aguarda internamente as três tarefas de ambiente. Não alterar APK, motor SD ou fallback 0.11.11; não iniciar PoC até a cadeia de readiness estar fechada.
+
+
+
+### Run77 — auditoria dirigida do callback de erro H3 (01-01-2027)
+
+- Workflow criado: `.github/workflows/mc210-sd-h3-error-callback-audit.yml`.
+- Commits de criação/activação: `48d7622e15bbe9290addbcfbfa03eaf8ad23f79e` e `2ef934ba00c9c5dddbb29e75d76131378f8bd6f0`.
+- Run `53137711896`, workflow ID `476674875`, run_number 1; último estado observado `in_progress` (01-01-2027 12:21 UTC). Ainda não há resultado técnico nem artefacto.
+- Extracção inclui explicitamente as classes DEX `Lcom/tplink/libtapocameraapi/repo/hh;` e `.../sh;`, respectivos métodos/constructors/bridge methods, implementações de interfaces Rx `xv1/l` e `xv1/g`, callsites de H3 e cadeia de subscrição. Artefacto esperado: `mc210-sd-h3-error-callback-audit`.
+- O workflow verifica o SHA-256 do APKM oficial e limita-se a análise estática DEX. Não executa a aplicação, não faz pedidos cloud, não altera APK e não testa o Pixel.
+- Próxima acção: consultar o job da Run77; após sucesso, descarregar/verificar o artefacto e identificar o callback de erro, a semântica Rx e eventual retry/fallback. Não alterar a app nem o fallback 0.11.11 nesta etapa.
