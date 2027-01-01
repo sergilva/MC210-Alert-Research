@@ -60,7 +60,7 @@ jobs:
             "TPIoTClientManager","AppContext","TapoAppContext","TPHomeLoadingManager",
             "AppFirebaseMessagingService","TapoFirebaseMessagingService","Lgm1/f",
             "Lfm1/","Lgc/","Ll90/","Lvq1/","com/tplink/libbaseui/base/core/AppContext")
-          methods=[]; classes={}; callsites=[]; direct_roots=[]; task_methods=[]; camera_methods=[]
+          methods=[]; classes={}; callsites=[]; direct_roots=[]
           for dp in sorted(work.glob("split-*-classes*.dex")):
               d=DEX(dp.read_bytes())
               for c in d.get_classes():
@@ -82,7 +82,7 @@ jobs:
                       matched=[n for n in needles if any(n in r for r in refs)]
                       name=m.get_name()
                       interesting_class=any(p in cn for p in class_patterns)
-                      interesting_name=bool(re.search(r"(restore|refresh|sync|bootstrap|init|onCreate|onMessage|X2|Y2|Z2|H3|C0|c3|w4|W2|H5|U4|V4)",name,re.I))
+                      interesting_name=(cn.startswith("Lgc/") or cn.startswith("Ll90/d$") or "CommonCameraRepository" in cn or bool(re.search(r"(restore|refresh|sync|bootstrap|init|onCreate|onMessage|X2|Y2|Z2|H3|C0|c3|w4|W2|H5|U4|V4)",name,re.I)))
                       item={"dex":dp.name,"class":cn,"name":name,"descriptor":m.get_descriptor(),
                             "matched":matched,"refs":[r for r in refs if any(n.split(";->")[0] in r or n in r for n in needles)],
                             "instructions":ins}
@@ -90,36 +90,6 @@ jobs:
                           callsites.append(item)
                       if interesting_class and interesting_name:
                           methods.append(item)
-                      if cn.startswith('Lgc/') or cn.startswith('Ll90/d
-          (out/"headless-refresh-classes.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
-          (out/"headless-refresh-methods.json").write_text(json.dumps(methods,indent=2),encoding="utf-8")
-          (out/"headless-refresh-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
-          (out/"all-task-base-and-restore-methods.json").write_text(json.dumps(task_methods,indent=2),encoding="utf-8")
-          (out/"all-common-camera-repository-methods.json").write_text(json.dumps(camera_methods,indent=2),encoding="utf-8")
-          lines=["MC210 SD HEADLESS REFRESH ROOT AUDIT","Static DEX analysis only.",
-                 f"classes={len(classes)} selected_methods={len(methods)} direct_callers={len(callsites)} task_methods={len(task_methods)} camera_methods={len(camera_methods)}"]
-          for m in callsites:
-              lines += ["",f"### {m['class']}->{m['name']}{m['descriptor']}",
-                        "MATCHED "+", ".join(m["matched"]),"REFS "+", ".join(m["refs"])]
-              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
-          for m in methods:
-              if not m["matched"]:
-                  lines += ["",f"### SELECTED {m['class']}->{m['name']}{m['descriptor']}"]
-                  lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
-          (out/"headless-refresh-audit.txt").write_text("\n".join(lines),encoding="utf-8")
-          print("\n".join(lines[:24000]))
-          print("SUMMARY",json.dumps({"classes":len(classes),"methods":len(methods),"callers":len(callsites),"task_methods":len(task_methods),"camera_methods":len(camera_methods)}))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mc210-sd-task-await-callback-resolution-audit
-          path: output/
-          if-no-files-found: error
-          retention-days: 30
-):
-                          task_methods.append(item)
-                      if 'CommonCameraRepository' in cn:
-                          camera_methods.append(item)
           (out/"headless-refresh-classes.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
           (out/"headless-refresh-methods.json").write_text(json.dumps(methods,indent=2),encoding="utf-8")
           (out/"headless-refresh-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
