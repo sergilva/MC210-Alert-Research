@@ -1,0 +1,114 @@
+name: MC210 SD headless refresh root and callback caller audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-headless-refresh-root-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.lower().endswith(".apk")):
+                  p=Path("work",f"split-{i}.apk"); p.write_bytes(z.read(n))
+                  with zipfile.ZipFile(p) as a:
+                      for x in a.namelist():
+                          if x.startswith("classes") and x.endswith(".dex"):
+                              Path("work",f"split-{i}-{Path(x).name}").write_bytes(a.read(x))
+          print("DEX",len(list(Path("work").glob("split-*-classes*.dex"))))
+          PY
+      - name: Trace bootstrap tasks, refresh callback roots and exact H3 completion
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json,re
+          work=Path("work"); out=Path("output")
+          needles=(
+            "CommonCameraRepository;->X2(","CommonCameraRepository;->Y2(","CommonCameraRepository;->Z2(",
+            "CommonCameraRepository;->H3(","CommonCameraRepository;->C0(","CommonCameraRepository;->c3(",
+            "CommonCameraRepository$hh;->apply(","CommonCameraRepository$sh;->accept(",
+            "TPIoTClientManager;->H5(","TPIoTClientManager;->w4(","TPIoTClientManager;->W2(",
+            "TPIoTClientManager;->U4(","TPIoTClientManager;->V4(",
+            "RestoreCachedDeviceListTask;","Ll90/d$f;->run(","Ll90/d;->",
+            "AppContext;->onCreate(","AppContext;->",
+            "TapoFirebaseMessagingService;->t(","AppFirebaseMessagingService;->onMessageReceived(",
+            "Lgm1/f;->","TPHomeLoadingManager;->")
+          class_patterns=(
+            "RestoreCachedDeviceListTask","Ll90/d","CommonCameraRepository",
+            "TPIoTClientManager","AppContext","TapoAppContext","TPHomeLoadingManager",
+            "AppFirebaseMessagingService","TapoFirebaseMessagingService","Lgm1/f",
+            "Lfm1/","Lgc/","Ll90/")
+          methods=[]; classes={}; callsites=[]; direct_roots=[]
+          for dp in sorted(work.glob("split-*-classes*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  if any(p in cn for p in class_patterns):
+                      try: sup=c.get_superclassname()
+                      except Exception: sup=None
+                      classes[cn]={"dex":dp.name,"super":sup,
+                        "fields":[{"name":f.get_name(),"type":f.get_descriptor()} for f in c.get_fields()]}
+                  for m in c.get_methods():
+                      code=m.get_code()
+                      if code is None: continue
+                      refs=[]; ins=[]; off=0
+                      for x in code.get_bc().get_instructions():
+                          op=x.get_name(); val=x.get_output()
+                          ins.append({"offset":off,"op":op,"out":val}); off+=x.get_length()
+                          if op.startswith("invoke-") or any(k in op for k in ("iget","iput","sget","sput")):
+                              refs.append(val)
+                      matched=[n for n in needles if any(n in r for r in refs)]
+                      name=m.get_name()
+                      interesting_class=any(p in cn for p in class_patterns)
+                      interesting_name=bool(re.search(r"(restore|refresh|sync|bootstrap|init|onCreate|onMessage|X2|Y2|Z2|H3|C0|c3|w4|W2|H5|U4|V4)",name,re.I))
+                      item={"dex":dp.name,"class":cn,"name":name,"descriptor":m.get_descriptor(),
+                            "matched":matched,"refs":[r for r in refs if any(n.split(";->")[0] in r or n in r for n in needles)],
+                            "instructions":ins}
+                      if matched:
+                          callsites.append(item)
+                      if interesting_class and interesting_name:
+                          methods.append(item)
+          (out/"headless-refresh-classes.json").write_text(json.dumps(classes,indent=2),encoding="utf-8")
+          (out/"headless-refresh-methods.json").write_text(json.dumps(methods,indent=2),encoding="utf-8")
+          (out/"headless-refresh-callsites.json").write_text(json.dumps(callsites,indent=2),encoding="utf-8")
+          lines=["MC210 SD HEADLESS REFRESH ROOT AUDIT","Static DEX analysis only.",
+                 f"classes={len(classes)} selected_methods={len(methods)} direct_callers={len(callsites)}"]
+          for m in callsites:
+              lines += ["",f"### {m['class']}->{m['name']}{m['descriptor']}",
+                        "MATCHED "+", ".join(m["matched"]),"REFS "+", ".join(m["refs"])]
+              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          for m in methods:
+              if not m["matched"]:
+                  lines += ["",f"### SELECTED {m['class']}->{m['name']}{m['descriptor']}"]
+                  lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          (out/"headless-refresh-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:24000]))
+          print("SUMMARY",json.dumps({"classes":len(classes),"methods":len(methods),"callers":len(callsites)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-headless-refresh-root-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
