@@ -5630,3 +5630,31 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run `53135823585`, job `164542304030`: detectado como `in_progress` em 01-01-2027; checkout em execução na última consulta. Ainda sem resultado técnico ou artefacto. Não assumir sucesso.
 - O workflow verifica o SHA-256 do APKM oficial antes de extrair DEX e usa Androguard para mapear métodos/callsites; é análise estática, sem executar a aplicação, chamar APIs cloud, alterar APK ou testar no Pixel.
 - Próximo passo: acompanhar a Run74 até conclusão, validar os passos e o artefacto, analisar os callsites de forma selectiva e actualizar este documento com conclusões verificadas. Não iniciar PoC Android/runtime nem alterar o fallback 0.11.11 antes de fechar a raiz headless e a barreira H3.
+
+
+### Run74 — resultados da auditoria headless e callbacks (01-01-2027)
+
+- Foram executadas duas runs do mesmo workflow:
+  - Run `53135823585`, job `164542304030`, artefacto `18399969456`;
+  - Run `53135842724`, job `164542365695`, artefacto `18400535653`.
+  - Ambas terminaram `completed/success`; todos os passos, incluindo verificação do APKM, extracção DEX, auditoria e upload, concluíram com sucesso.
+- Os dois ZIPs têm os mesmos quatro ficheiros internos, byte-a-byte. O hash SHA-256 dos ZIPs difere devido a metadados/serialização do contentor; não são duas análises técnicas diferentes.
+- Artefacto analisado com Python: `mc210-run74-audit.zip`, 496.119 bytes, SHA-256 `c2536b82e50797f9a81c74371fa7c3e5e754b3535a9720474833804545087c2e`. Conteúdo: relatório TXT (2.208.075 bytes), callsites JSON (3.608.785), classes JSON (61.376), métodos JSON (517.863). O artefacto duplicado foi também descarregado e comparado; os quatro ficheiros internos são idênticos.
+- O relatório enumera 185 classes, 245 métodos seleccionados e 463 callsites, mas o contador de callsites é inflacionado pelo padrão genérico `AppContext;->`. A interpretação foi feita filtrando referências exactas aos métodos-alvo; não usar o total 463 como número de chamadores relevantes.
+
+**Novas conclusões verificadas**
+- `Ll90/d` estende `com.tplink.libbaseui.base.core.AppContext`. O método `Ll90/d.l(Application, TCAccountContext)` regista cinco tarefas no dispatcher `gc/f`, incluindo `Ll90/d$f` (identificada no código pelo nome `RestoreCachedDeviceListTask`), e depois chama `gc/f.m()` e `gc/f.b()` para iniciar/fechar a fase de despacho.
+- O corpo de `Ll90/d$f.run()` foi confirmado: obtém o container global `Lfx0/a.h()`, resolve `TPIoTClientManager` por DI, obtém o identificador/estado de plataforma através de `AppContext.k()` e chama `TPIoTClientManager.W2(appType, state)`. Portanto, o task de restauro não é apenas uma classe registada: existe um executor concreto que invoca W2.
+- `TPIoTClientManager.W2()` chama `w4()`; o caminho de restauro materializa a lista cacheada e prepara contextos de dispositivo. Isto confirma uma raiz real de inicialização headless dentro do subsistema Tapo/MERCUSYS, condicionada à inicialização prévia do container e do contexto de conta.
+- A classe `Ll90/d$f` estende `Lgc/c`. A Run74 não determinou ainda, com precisão suficiente, se esta tarefa é marcada como `needsAwait`, nem se `gc/f.b()` espera pela sua conclusão ou apenas por um subconjunto de tarefas. Não assumir que o restauro termina antes do FCM.
+- O `AppContext` MERCUSYS declara `onCreate()` e chama o seu método de inicialização `l()`. Este método invoca `Lvq1/a$a.l(Application)`; a ligação exacta entre esse bridge e `Ll90/d.l(Application, TCAccountContext)` ainda não ficou fechada nesta auditoria. Existe também um callsite de `Lvq1/a$a.j(Application, TCAccountContext, Class)` que invoca `Ll90/d.l`, mas não foi demonstrado que seja o mesmo caminho executado no cold start sem UI.
+- `CommonCameraRepository.H3()` chama `ThingCloudRepository.C1(thingUrl, thingName)`, cria os callbacks concretos `com.tplink.libtapocameraapi.repo.hh` e `...repo.sh`, e encadeia-os no Rx. O callback de sucesso `sh.accept` converge em `C0`, que chama `c3(CameraComponent)` para atribuir o componente. O callback de erro é ligado por `hh`; a associação exacta do método bridge/callback deve ser lida na próxima auditoria dirigida.
+- `CommonCameraRepository.X2()`, `Y2()` e `Z2()` chamam H5 para o deviceId do contexto corrente; X2/Z2 passam a lista de resultados com flag true, Y2 passa lista nula/flag false. Estes métodos são callbacks de refresh de inventário e não constituem por si uma raiz universal para MC210 standalone.
+- Os chamadores directos identificados de H5 continuam a incluir CommonCameraRepository e repositórios de hubs/PowerStrip/Relay/SwitchStrip. Não apareceu um caller de H5 proveniente do handler FCM de movimento/pessoa.
+- O handler FCM continua a encaminhar a mensagem para `TapoFirebaseMessagingService.t(RemoteMessage)`; a auditoria não encontrou ligação directa FCM→H3 nem FCM→H5 como barreira de prontidão.
+
+**Interpretação e próxima etapa**
+- A Run74 melhora a conclusão anterior: há um executor concreto de restauro headless (`RestoreCachedDeviceListTask → W2 → w4`), pelo que já não é correcto dizer que não existe qualquer executor de restauro em background.
+- Continua por provar que o bootstrap MERCUSYS invoca esse executor no cold start e que a restauração termina antes de a notificação FCM tentar exportar. Também não está provado que o restauro por si execute `H3()` e atribua `CameraComponent` para a MC210.
+- Próxima auditoria: fechar o bridge `AppContext.onCreate → AppContext.l → vq1/a$a.l/j → Ll90/d.l`; inspeccionar `Lgc/c` e `Lgc/f` para a semântica exacta de `needsAwait`, ordenação, dispatch e timeout; mapear o callback `hh`/erro; e determinar se o restauro/cache materializa a MC210 antes de FCM.
+- Manter a barreira de exportação: só submeter GetDownload depois de identificar o mesmo ALCameraDevice, aguardar H3 ou resposta equivalente, confirmar atribuição e verificar `RECORD_DOWNLOAD >= 2`. Não alterar o fallback 0.11.11 nem iniciar PoC Android antes de fechar estes pontos.
