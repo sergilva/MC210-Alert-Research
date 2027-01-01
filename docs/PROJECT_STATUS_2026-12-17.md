@@ -5620,3 +5620,13 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - H5 subscreve a sincronização por câmara sem espera global. Não foi demonstrado que a restauração cache/cold-start execute um trigger que assegure H3 concluído para a MC210 antes de chegar FCM.
 - Próxima etapa: seguir o ponto de entrada real de `TPIoTClientManager.H5` e os callbacks X2/Y2/Z2 até aos métodos que os registam, verificando se algum é iniciado pelo bootstrap headless em cold start. Em paralelo, especificar a barreira Rx própria para H3 e a validação de RECORD_DOWNLOAD. Só depois desenhar a PoC controlada de readiness.
 - Sem alteração APK, motor SD ou fallback Accessibility; sem teste runtime/Pixel. O fallback 0.11.11 mantém-se como caminho comprovado.
+
+
+### Run74 — auditoria dirigida das raízes headless e callbacks de refresh (01-01-2027)
+
+- A análise da Run73 foi consolidada: a cadeia de H3 até à atribuição de CameraComponent está fechada, mas H5/v0 não são barreiras de conclusão e não foi demonstrado um trigger cold-start/headless para MC210 standalone.
+- Foi criado o workflow `.github/workflows/mc210-sd-headless-refresh-root-audit.yml` para aprofundar os callsites exactos de X2/Y2/Z2, H3/C0/c3, os callbacks hh/sh, o registo e execução de RestoreCachedDeviceListTask, Ll90/d$f.run, W2/w4/U4/V4, AppContext e os handlers FCM.
+- Commit inicial do workflow: `a09108b46f57652e46ca48e0623f1e3dfdea7407`; commit de activação/re-trigger: `6ba524b38fa6c7a0a0ccc995f1dc856b90d3a207`.
+- Run `53135823585`, job `164542304030`: detectado como `in_progress` em 01-01-2027; checkout em execução na última consulta. Ainda sem resultado técnico ou artefacto. Não assumir sucesso.
+- O workflow verifica o SHA-256 do APKM oficial antes de extrair DEX e usa Androguard para mapear métodos/callsites; é análise estática, sem executar a aplicação, chamar APIs cloud, alterar APK ou testar no Pixel.
+- Próximo passo: acompanhar a Run74 até conclusão, validar os passos e o artefacto, analisar os callsites de forma selectiva e actualizar este documento com conclusões verificadas. Não iniciar PoC Android/runtime nem alterar o fallback 0.11.11 antes de fechar a raiz headless e a barreira H3.
