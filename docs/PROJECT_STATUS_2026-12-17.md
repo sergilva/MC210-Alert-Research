@@ -5690,3 +5690,12 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 **Próxima acção**
 - Run76 dirigida: extrair todos os métodos/fields/overrides de `Lgc/c`, `Ll90/d$f` e tarefas irmãs, reconstruir os predicados que determinam needsAwait e verificar a classificação concreta de RestoreCachedDeviceListTask. Em paralelo, localizar por DEX method_id/constructor e callsite o callback de erro criado em H3, sem depender de nomes de classe presumidos.
 - Não alterar APK, motor SD ou fallback 0.11.11. Ainda não há prova de que a MC210 tenha CameraComponent RECORD_DOWNLOAD >=2 disponível antes do FCM.
+
+
+### Run76 — auditoria integral dos predicados de await e callbacks H3 (01-01-2027)
+
+- Criado workflow `.github/workflows/mc210-sd-task-await-callback-resolution-audit.yml`; commit `228a550440c9c43ff3674d19e0e0834be095270f` desencadeia a execução por push.
+- Extracção dirigida de todos os métodos de `Lgc/` e `Ll90/d$*`, incluindo métodos herdados/overrides e corpos completos, e de todos os métodos das classes `CommonCameraRepository` e respectivas classes internas para resolver a callback de erro H3 através de referências DEX.
+- Mantém verificação SHA-256 do APKM oficial e análise estática; não executa a app, não chama cloud, não altera APK e não testa Pixel.
+- Artefacto esperado: `mc210-sd-task-await-callback-resolution-audit`. Registar run/job/artefacto apenas após consulta ao GitHub.
+- Prioridade: provar se `Ll90/d$f` satisfaz o predicado awaited, estabelecer se o seu `run()` conclui sincronamente ou dispara trabalho assíncrono e identificar a classe/callsite de erro H3. Não alterar fallback 0.11.11.
