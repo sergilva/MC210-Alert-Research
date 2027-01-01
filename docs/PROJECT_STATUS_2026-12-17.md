@@ -5755,3 +5755,4 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Extracção inclui explicitamente as classes DEX `Lcom/tplink/libtapocameraapi/repo/hh;` e `.../sh;`, respectivos métodos/constructors/bridge methods, implementações de interfaces Rx `xv1/l` e `xv1/g`, callsites de H3 e cadeia de subscrição. Artefacto esperado: `mc210-sd-h3-error-callback-audit`.
 - O workflow verifica o SHA-256 do APKM oficial e limita-se a análise estática DEX. Não executa a aplicação, não faz pedidos cloud, não altera APK e não testa o Pixel.
 - Próxima acção: consultar o job da Run77; após sucesso, descarregar/verificar o artefacto e identificar o callback de erro, a semântica Rx e eventual retry/fallback. Não alterar a app nem o fallback 0.11.11 nesta etapa.
+- Actualização de execução: job `164548227056`; checkout e verificação/extracção do APKM concluídos; extractor dirigido em execução. Sem artefacto até esta consulta.
