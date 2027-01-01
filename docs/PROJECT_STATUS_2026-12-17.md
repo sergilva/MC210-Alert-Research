@@ -5667,3 +5667,26 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O workflow verifica o SHA-256 do APKM oficial e faz análise estática DEX. Não executa a aplicação, não chama APIs cloud, não altera APK e não testa o Pixel.
 - Artefacto esperado: `mc210-sd-headless-bootstrap-order-audit`. A run ID/job/artefacto serão registados após confirmação pelo GitHub; não presumir sucesso.
 - Critério: determinar se o bootstrap cold-start invoca Ll90/d.l, se RestoreCachedDeviceListTask é awaited e se o restauro termina antes do FCM; mapear callback de erro H3. Manter a barreira RECORD_DOWNLOAD >=2 e o fallback 0.11.11 sem alterações.
+
+
+### Run75 — resultados: raiz de bootstrap confirmada e semântica do dispatcher parcialmente fechada (01-01-2027)
+
+- Workflow `.github/workflows/mc210-sd-headless-bootstrap-order-audit.yml`; commit `8350226ad6fff28f13c077ca4b9a069c71231c03`.
+- Run `53136750766`, job `164545225058`: `completed/success`. Artefacto `18401041493`, `mc210-sd-headless-bootstrap-order-audit`, 539.579 bytes, SHA-256 `c3fc72cc7c3a0a6a0be84ac47da1aacd235f8b41d883d5de5e43ef7de20dbc0d`. ZIP descarregado e inspeccionado em `/mnt/data/mc210-run75-audit.zip`.
+
+**Raiz cold-start agora fechada**
+- `com.tplink.mercusys.component.core.lifecycle.AppContext.onCreate()` chama `l()` e, depois, obtém `Llt/b` via `b81/a.i()` e chama `Lvq1/a.g(Application, Llt/b, WelcomeActivity.class)`.
+- `Lvq1/a.g()` delega em `Lvq1/a$a.j(Application, Llt/b, Class)`. O método valida os argumentos, chama `Lvq1/a.c()` para obter `Ll90/d` e invoca efectivamente `Ll90/d.l(Application, Llt/b)`; depois regista a classe de Activity.
+- `Ll90/d.l()` regista as tarefas `Ll90/d$e`, `$c`, `$g`, `$f` (RestoreCachedDeviceListTask) e `$d` no dispatcher `Lgc/f`, chama `m()` e depois `b()`.
+- Assim, ao contrário da incerteza da Run74, a cadeia de chamada cold-start AppContext→bootstrap MERCUSYS→Ll90/d.l está demonstrada estaticamente. Isto confirma que o executor de restauro é registado e despachado no arranque da Application, não apenas num fluxo de UI separado.
+
+**Dispatcher e limite temporal**
+- `Lgc/f.m()` exige execução na UI thread; prepara a lista de tarefas, calcula o conjunto de tarefas com await, cria CountDownLatch com o contador `needsAwait`, agenda as tarefas assíncronas e executa as tarefas main-thread.
+- `Lgc/f.b()` espera no máximo 10.000 ms pela CountDownLatch quando o contador é maior que zero; regista sucesso ou timeout e devolve. Portanto, o bootstrap pode bloquear até 10 s, mas não garante espera ilimitada nem sucesso de todas as tarefas.
+- `Lgc/f.a(task)` regista a tarefa e incrementa o contador apenas quando `f(task)` indica que ela pertence ao conjunto awaited. `Lgc/f.g(task)` remove a tarefa awaited e decrementa o contador/latch quando a tarefa termina.
+- Ainda falta fechar a implementação efectiva dos predicados herdados `Lgc/c.c()` e `Lgc/c.h()` para determinar se `Ll90/d$f` (RestoreCachedDeviceListTask) é awaited; a auditoria não deve presumir que o timeout de 10 s prova conclusão da restauração.
+- O callback de erro H3 (`CommonCameraRepository$hh`) não foi identificado de forma inequívoca pelo nome obfuscado nesta extracção; permanece pendente.
+
+**Próxima acção**
+- Run76 dirigida: extrair todos os métodos/fields/overrides de `Lgc/c`, `Ll90/d$f` e tarefas irmãs, reconstruir os predicados que determinam needsAwait e verificar a classificação concreta de RestoreCachedDeviceListTask. Em paralelo, localizar por DEX method_id/constructor e callsite o callback de erro criado em H3, sem depender de nomes de classe presumidos.
+- Não alterar APK, motor SD ou fallback 0.11.11. Ainda não há prova de que a MC210 tenha CameraComponent RECORD_DOWNLOAD >=2 disponível antes do FCM.
