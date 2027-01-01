@@ -5658,3 +5658,12 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Continua por provar que o bootstrap MERCUSYS invoca esse executor no cold start e que a restauração termina antes de a notificação FCM tentar exportar. Também não está provado que o restauro por si execute `H3()` e atribua `CameraComponent` para a MC210.
 - Próxima auditoria: fechar o bridge `AppContext.onCreate → AppContext.l → vq1/a$a.l/j → Ll90/d.l`; inspeccionar `Lgc/c` e `Lgc/f` para a semântica exacta de `needsAwait`, ordenação, dispatch e timeout; mapear o callback `hh`/erro; e determinar se o restauro/cache materializa a MC210 antes de FCM.
 - Manter a barreira de exportação: só submeter GetDownload depois de identificar o mesmo ALCameraDevice, aguardar H3 ou resposta equivalente, confirmar atribuição e verificar `RECORD_DOWNLOAD >= 2`. Não alterar o fallback 0.11.11 nem iniciar PoC Android antes de fechar estes pontos.
+
+
+### Run75 — auditoria da ordem de bootstrap headless e callback de erro H3 (01-01-2027)
+
+- Criado workflow `.github/workflows/mc210-sd-headless-bootstrap-order-audit.yml`; commit `8350226ad6fff28f13c077ca4b9a069c71231c03` desencadeia a execução por push.
+- Auditoria dirigida ao bridge AppContext→vq1/a$a→Ll90/d.l, às classes Lgc/c e Lgc/f (semântica de needsAwait, ordenação, dispatch e timeout) e ao callback de erro CommonCameraRepository$hh.
+- O workflow verifica o SHA-256 do APKM oficial e faz análise estática DEX. Não executa a aplicação, não chama APIs cloud, não altera APK e não testa o Pixel.
+- Artefacto esperado: `mc210-sd-headless-bootstrap-order-audit`. A run ID/job/artefacto serão registados após confirmação pelo GitHub; não presumir sucesso.
+- Critério: determinar se o bootstrap cold-start invoca Ll90/d.l, se RestoreCachedDeviceListTask é awaited e se o restauro termina antes do FCM; mapear callback de erro H3. Manter a barreira RECORD_DOWNLOAD >=2 e o fallback 0.11.11 sem alterações.
