@@ -5785,3 +5785,12 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Run78: resolver a implementação concreta de `tv1/r.h1()` e a forma como Rx trata erros sem consumer explícito; seguir `ThingCloudRepository.C1()` até aos schedulers, disposables e possíveis retries; determinar se existe estado de erro observável ou callback global.
 - Em paralelo, desenhar uma barreira de readiness por dispositivo, sem depender de flags globais nem do retorno de H5/v0/W2. A barreira deve verificar identidade do device/context, resultado H3, atribuição efectiva, capacidade RECORD_DOWNLOAD versão >=2 e terminar com erro/timeout controlado.
 - Não alterar APK, motor SD ou fallback 0.11.11. Não iniciar PoC runtime até a sequência de inicialização e o contrato de subscrição estarem suficientemente fundamentados.
+
+
+### Run78 — auditoria da propagação de erros Rx em H3 (01-01-2027)
+
+- Criado workflow `.github/workflows/mc210-sd-h3-rx-error-propagation-audit.yml` para inspeccionar a implementação concreta de `tv1/r.h1()`, os operadores Rx usados em H3 (`y0/T`), `ThingCloudRepository.C1()`, schedulers, disposables e callsites de subscrição/erro.
+- Commit de criação: `ad17193c580bf38309bd16aec0eceec86765055f`; commit adicional de activação: `d83c259420c82fba36465704b729234325a0f34d`.
+- Run `53140566328`, workflow ID `476696289`, job ainda não validado na última consulta; estado `in_progress`. A execução foi detectada no endpoint de Actions com head SHA `ad17193c580bf38309bd16aec0eceec86765055f`. Artefacto esperado: `mc210-sd-h3-rx-error-propagation-audit`.
+- Extractor inclui corpos completos de `tv1/r`, `tv1/a`, `ThingCloudRepository`, `CommonCameraRepository`, classes internas dos repositórios e todos os callsites DEX que referenciam `h1/C1/y0/T/subscribe/onError`.
+- Análise estática apenas; não executa a app, não chama a cloud, não altera APK e não testa o Pixel. Próxima acção: consultar Run78, validar artefacto e fechar a política de erro/timeout/cancelamento antes de desenhar a barreira de readiness.
