@@ -5705,3 +5705,42 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A primeira versão do workflow Run76 ficou malformada durante a geração do extractor e produziu runs `53137237077` e `53137245702` sem jobs nem artefactos; não são resultados técnicos e foram descartadas.
 - O YAML foi corrigido a partir da definição validada da Run75. Commit corrigido: `b945138522d03a0f27e07932d7d3d172288ffbe3`.
 - Execução válida associada: Run `53137276352`, job `164546874154`; último estado consultado `in_progress`. Objectivo: incluir todos os métodos de `Lgc/`, `Ll90/d$*` e `CommonCameraRepository*` para resolver o predicado awaited e os callbacks H3. Aguardar conclusão e validar artefacto antes de conclusões.
+
+
+
+### Run76 — resultados: classificação real do restauro e dependências da tarefa (01-01-2027)
+
+**Execução e integridade**
+- Workflow: `.github/workflows/mc210-sd-task-await-callback-resolution-audit.yml`.
+- Commit analisado: `b945138522d03a0f27e07932d7d3d172288ffbe3`.
+- Run `53137276352`, job `164546874154`: `completed/success`; verificação/extracção APKM, auditoria DEX e upload concluídos.
+- Artefacto `18401405230`, `mc210-sd-task-await-callback-resolution-audit`, 636.022 bytes. ZIP local `/mnt/data/mc210-run76-audit.zip`; SHA-256 `ba6371f5c6efe1cba89b62fd003f746f3d77337415e83e573db7da98345b2a07`.
+- Conteúdo: `headless-refresh-audit.txt`, `headless-refresh-callsites.json`, `headless-refresh-classes.json`, `headless-refresh-methods.json`. Análise estática DEX; sem execução da app, pedidos cloud, alteração APK ou teste Pixel.
+
+**1. Classificação efectiva de RestoreCachedDeviceListTask**
+- `Ll90/d$f` é a classe identificada como `RestoreCachedDeviceListTask` e estende `Lgc/c`.
+- Os métodos base `Lgc/c.c()` e `Lgc/c.h()` devolvem ambos `false`; a classe `Ll90/d$f` não os substitui no DEX auditado.
+- `Lgc/f.f(task)` só classifica uma tarefa como awaited quando `c()==true` e `h()==false`. Como `Ll90/d$f.c()==false`, a tarefa **não incrementa o contador global needsAwait**.
+- `Lgc/f.l(task)` vê `h()==false` e submete `Lgc/g` ao executor da tarefa; não a executa na lista main-thread.
+- Conclusão inequívoca: `RestoreCachedDeviceListTask` é despachada em background e não faz parte da CountDownLatch global aguardada por `Lgc/f.b()`. O limite de 10 s não é uma garantia de conclusão do restauro.
+
+**2. Dependências internas da tarefa**
+- `Ll90/d$f.a()` declara três dependências: `AppContext$CloudEnvironmentInitTask`, `KasaConfigUtilsInitTask` e `AppContext$AppEnvironmentInitTask`.
+- O dispatcher regista essas dependências em `Lgc/f.c(task)`; quando ainda não concluídas, a tarefa fica associada às classes dependentes e a sua CountDownLatch interna só é libertada quando as dependências satisfazem.
+- `Lgc/g.run()` chama `Lgc/c.o()` antes de invocar `Ll90/d$f.run()`; portanto, a execução do restauro aguarda as três dependências próprias, mas essa espera é feita na thread da tarefa e não é propagada à barreira global de arranque.
+- Depois da barreira interna, `Ll90/d$f.run()` resolve `TPIoTClientManager`, chama `W2(appType,state)` e termina a função. `W2/w4` e os refreshes de câmara continuam a ter operações assíncronas próprias, não cobertas por esta conclusão.
+
+**3. Implicação para a corrida FCM**
+- A raiz cold-start AppContext→bootstrap→`Ll90/d.l()` regista e despacha o restauro; porém, a tarefa é explicitamente não-awaited pelo dispatcher.
+- O FCM não recebe qualquer barreira desta CountDownLatch que assegure que `W2/w4`, materialização da MC210, contexto IoT ou H3/CameraComponent já terminaram.
+- Fica demonstrado o mecanismo de corrida: o processamento FCM pode avançar enquanto o restauro de dispositivos continua em background. Isto não prova que a corrida ocorra em todos os arranques, nem determina o atraso concreto no Pixel.
+- A readiness da exportação tem de ser por dispositivo e explícita: aguardar a materialização do mesmo ALCameraDevice/contexto, obter o resultado de H3, confirmar atribuição e validar `RECORD_DOWNLOAD >= 2`. Não usar o fim do bootstrap nem o retorno de W2/H5/v0 como prova.
+
+**4. Callback de erro H3 — ainda não resolvido**
+- O corpo de `CommonCameraRepository.H3()` mostra criação de `com.tplink.libtapocameraapi.repo.hh` e `...repo.sh`; o callback de sucesso `sh.accept(Object)` foi incluído e chama C0/c3.
+- O extractor desta Run não incluiu os corpos da classe `repo/hh` (o padrão de selecção abrangia CommonCameraRepository e classes internas, mas não a classe auxiliar obfuscada `repo/hh`). Assim, não é correcto declarar resolvido o callback de erro.
+- A próxima auditoria deve incluir explicitamente `Lcom/tplink/libtapocameraapi/repo/hh;`, `.../sh;`, os seus métodos bridge/interfaces Rx e todos os callsites exactos de H3. Identificar a implementação de `onError/accept(Throwable)`, o tratamento do erro e se existe retry/fallback, sem assumir semântica a partir do nome obfuscado.
+
+**Próxima acção**
+- Run77: extracção DEX focada nas classes concretas `repo/hh` e `repo/sh`, interfaces Rx que implementam, construtores e métodos de subscrição de H3; incluir callsites de `ThingCloudRepository.C1` e a cadeia de erro/sucesso completa.
+- Em paralelo, manter como resultado fechado que RestoreCachedDeviceListTask não é awaited globalmente, mas aguarda internamente as três tarefas de ambiente. Não alterar APK, motor SD ou fallback 0.11.11; não iniciar PoC até a cadeia de readiness estar fechada.
