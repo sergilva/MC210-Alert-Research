@@ -398,7 +398,6 @@
 - A integração directa via runtime SDK permanece sem via pública/suportada demonstrada.
 - O protocolo SD local ainda não foi isolado de ponta a ponta numa implementação independente.
 - Nenhuma alteração à aplicação ou APK; fallback 0.11.11 preservado.### 13.45.21 — auditoria dirigida do transporte SD local lançada (22-12-2026)- Novo workflow: `.github/workflows/mc210-sd-local-transport-audit.yml`.- Commit: `8c57915999ef50adde404db02f1f3a938f7fe137`.- Run `51159237754`, job `157999814338`: queued no último poll. Ainda sem checkout, análise ou artefacto; não assumir conclusão.- Objectivo: extrair fontes integrais e callsites do motor SD, selector/factory, broker de sessões, pedido GetDownload, ligação/socket, autenticação, BaseConnection e transporte HTTP/stream. Determinar que partes dependem realmente do contexto cloud/DI e que partes dependem de ligação local/P2P à câmara.- O workflow usa o APKM 2.4.931 já verificado pelo SHA-256 registado; apenas análise estática. Não executa pedidos cloud, não altera dados e não gera APK.- A análise pública da secção 13.45.20 sugere que o caminho de download SD é local à rede Wi-Fi e distinto de RTSP/ONVIF Profile S. O novo workflow pretende confirmar no código se o motor SD pode ser separado do bootstrap cloud, sem fabricar contexto nem contornar autenticação.- Foram também desencadeadas execuções automáticas do workflow de auditoria do menu Download devido a commits documentais: Run `51159104527` estava em progresso na descodificação de recursos; Run `51159199866` estava queued. Estes runs são auxiliares e não alteram a conclusão funcional.- Próxima acção: consultar Run `51159237754`, analisar o artefacto, mapear dependências locais e decidir se existe uma PoC independente legítima. Manter fallback 0.11.11 inalterado.### 13.45.22 — resultados da auditoria do transporte SD local e menu Download (22-12-2026)
-
 **Execuções concluídas**
 - Workflow `.github/workflows/mc210-sd-local-transport-audit.yml`: Run `51159237754`, commit `8c57915999ef50adde404db02f1f3a938f7fe137`, job `157999814338`: completed/success; extracção e upload concluídos.
 - Artefacto `mc210-sd-local-transport-audit`, ID `17590141884`, ZIP SHA-256 `1e93970c1598c5d2ed171f0679be365d0a481369bd271a2e9a8a33f17b24e72f` (relatório de aproximadamente 64,7 MB; 1 025 257 linhas).
@@ -797,8 +796,7 @@
 - Commit `8c57915999ef50adde404db02f1f3a938f7fe137`; Run `51159237754`; job `157999814338`: completed/success, todos os passos concluídos.- Artefacto `mc210-sd-local-transport-audit`, ID `17590141884`; ZIP SHA-256 `1e93970c1598c5d2ed171f0679be365d0a481369bd271a2a9e8a33f17b24e72f`.
 - Relatório `mc210-sd-local-transport-audit.txt`, 64 699 660 bytes; descarregado e inspeccionado em `/mnt/data/mc210_transport_audit/mc210-sd-local-transport-audit.txt`. APKM 2.4.931, análise estática JADX; sem execução do SDK nem teste de ligação/exportação no Pixel.
 **Plano de controlo do pedido**- O método `Lk41/i0.z0(...)` constrói `GetDownloadParams` e `GetDownloadRequest`, incluindo channel(s), media type, intervalo start/end, event type, configuração áudio e outros parâmetros de stream; envolve o pedido num `StreamControlRequest` e aguarda `GetDownloadResponse`.
-- O pedido de controlo não transporta, por si só, o MP4 final. A resposta prepara/autoriza o fluxo de dados subsequente, que é tratado por uma sessão de download e pelo cliente de stream.
-- O método `Lcb1/t1` coordena a preparação/reutilização do estado de download e a associação ao dispositivo e à sessão; o broker e a sessão por câmara continuam a ser parte essencial do ciclo.
+- O pedido de controlo não transporta, por si só, o MP4 final. A resposta prepara/autoriza o fluxo de dados subsequente, que é tratado por uma sessão de download e pelo cliente de stream.- O método `Lcb1/t1` coordena a preparação/reutilização do estado de download e a associação ao dispositivo e à sessão; o broker e a sessão por câmara continuam a ser parte essencial do ciclo.
 
 **Plano de dados e selecção da ligação**
 - `rc1/b` é a implementação `VideoStreamConnection`, explicitamente marcada como `StatStreamType.DOWNLOAD_VIDEO`. Não é um socket autónomo que possa ser instanciado apenas com IP/porta.
@@ -1197,8 +1195,7 @@
 
 **Decisões**1. Seguir o caminho Java `vq1.a → TPMediaKit.initSDK → l90.d` para identificar pré-condições, parâmetros, callbacks e dependências do motor SD.
 2. Não invocar `TPMediaKit.initSDK` nem criar manualmente `l90.d` na MC210 Alert enquanto não se conhecerem as dependências de inicialização e o impacto de uma segunda instância.
-3. Corrigir a auditoria de `b1` para dataflow local e callsites tipados; não usar o resultado actual para sintetizar `TCAccountBean`.
-4. Continuar a isolar o núcleo SD e manter o fallback Accessibility comprovado.
+3. Corrigir a auditoria de `b1` para dataflow local e callsites tipados; não usar o resultado actual para sintetizar `TCAccountBean`.4. Continuar a isolar o núcleo SD e manter o fallback Accessibility comprovado.
 
 
 **Actualização operacional da auditoria de fluxo detalhado — 23-12-2026**
@@ -1597,8 +1594,7 @@
 - A travessia está limitada a profundidade 8 e às raízes escolhidas, embora a fila tenha sido esgotada; não inclui todos os caminhos de arranque da app nem prova de todos os dispatches dinâmicos possíveis.- Nenhuma alteração à aplicação ou APK; fallback Accessibility 0.11.11 permanece intacto.
 
 **Próxima fase aprovada**
-- Passar da auditoria geral do motor para uma auditoria focada no bootstrap mínimo do runtime SD: AccountV2/LoginV2Result → `TCAccountBean` → `TCAccountContext` → `TPAppCloudContext`/contentor IoT → `TPIoTClientManager` → `TPCameraDeviceContext`/ `ALCameraDevice`/ `CameraComponent`/ `WifiCameraParam`.
-- Identificar métodos oficiais concretos, campos obrigatórios, inicializadores, dependências e limites de cada transição; distinguir código reutilizável de serviços que exigem estado oficial.
+- Passar da auditoria geral do motor para uma auditoria focada no bootstrap mínimo do runtime SD: AccountV2/LoginV2Result → `TCAccountBean` → `TCAccountContext` → `TPAppCloudContext`/contentor IoT → `TPIoTClientManager` → `TPCameraDeviceContext`/ `ALCameraDevice`/ `CameraComponent`/ `WifiCameraParam`.- Identificar métodos oficiais concretos, campos obrigatórios, inicializadores, dependências e limites de cada transição; distinguir código reutilizável de serviços que exigem estado oficial.
 - Não instanciar nem executar código MERCUSYS via classloader, não usar `CONTEXT_IGNORE_SECURITY`, não ler cache privada, não fabricar bean/contextos.
 - Depois desta auditoria, desenhar PoC isolada em branch separada: carregar sessão obtida pelo login já validado, obter contexto válido da MC210 e efectuar um único pedido SD seleccionado manualmente, sem UI MERCUSYS, sem alterar fallback.
 
@@ -1997,8 +1993,7 @@
 - Não houve alteração da app, APK nova, execução do motor SD, pedido cloud experimental ou teste Pixel. O fallback Accessibility 0.11.11 permanece intacto e comprovado. A exportação remota SD da MC210 continua confirmada pelo utilizador.
 
 **Próxima etapa**
-1. Auditar o contrato de `f135491z.X0`, a classe concreta do repositório Thing e a construção dos parâmetros de paginação/filtro usados por `L1()/N1()`.
-2. Seguir `TPIoTClientManager.U4/T4/e5` e `w1(ALCameraDevice)` até à construção de `TPCameraDeviceContext`, Thing URL/name, credenciais e `WifiCameraParam`.
+1. Auditar o contrato de `f135491z.X0`, a classe concreta do repositório Thing e a construção dos parâmetros de paginação/filtro usados por `L1()/N1()`.2. Seguir `TPIoTClientManager.U4/T4/e5` e `w1(ALCameraDevice)` até à construção de `TPCameraDeviceContext`, Thing URL/name, credenciais e `WifiCameraParam`.
 3. Identificar o registo global consumido por `Lh31/c.G(deviceId)` e provar como é preenchido para a MC210, sem sintetizar capacidades.
 4. Só depois avaliar uma PoC isolada e licenciável do motor SD. Não iniciar runtime/APK enquanto a sequência mínima e dependências não estiverem fundamentadas.
 5. Manter este ficheiro como documento único de continuidade; preservar o fallback Accessibility sem alterações.
@@ -2397,8 +2392,7 @@
 - Fontes integrais inspeccionadas no artefacto `17778001388`: `HomeFragmentV2.java`, `HomeMainViewModel.java`, `TapoHomeViewModelFactory.java` e `TPHomeLoadingManager.java`.
 - `HomeFragmentV2.onCreateView()` cria `HomeMainViewModel` por `ViewModelProvider.get(HomeMainViewModel.class)` (fonte JADX, linha 5438). A factory `TapoHomeViewModelFactory` instancia `new HomeMainViewModel(AppContext.f109920b)`.
 - O construtor de `HomeMainViewModel` chama `l7()` depois de resolver o `TPIoTClientManager`. Se `TPIoTClientManager.l2()` devolver null, `l7()` chama `q9()`, que chama `s5()`.
-- `s5()` verifica se existe informação de conta válida em memória/cache (`t7())); se existir, chama `TCAccountRepository.L1()` e `TPHomeLoadingManager.D(account, connectivity, ..., true)`.
-- `TPHomeLoadingManager.D()` define o estado cloud, agenda o fluxo de inicialização e chama `K()`. O caminho online executa `TPIoTClientManager.v4(...)` e depois `x2(connectivity)`; `x2()` inicia a sequência completa de obtenção/reconciliação de dispositivos (cloud/Thing, BLE/TDP), enquanto o ramo offline usa `w2()`. Portanto, o refresh que materializa dispositivos é accionado durante a criação do ViewModel da Home, que por sua vez é criado pelo fragmento de UI.
+- `s5()` verifica se existe informação de conta válida em memória/cache (`t7())); se existir, chama `TCAccountRepository.L1()` e `TPHomeLoadingManager.D(account, connectivity, ..., true)`.- `TPHomeLoadingManager.D()` define o estado cloud, agenda o fluxo de inicialização e chama `K()`. O caminho online executa `TPIoTClientManager.v4(...)` e depois `x2(connectivity)`; `x2()` inicia a sequência completa de obtenção/reconciliação de dispositivos (cloud/Thing, BLE/TDP), enquanto o ramo offline usa `w2()`. Portanto, o refresh que materializa dispositivos é accionado durante a criação do ViewModel da Home, que por sua vez é criado pelo fragmento de UI.
 - `HomeFragmentV2.onCreateView()` é assim um ponto de entrada real e concreto para o refresh cloud, mas depende da criação da Home UI e da validade da conta em cache. Não é um trigger headless demonstrado.
 
 **Caminho Preview — callsite confirmado**
@@ -2797,8 +2791,7 @@
 
 **Run independente B — referência de auditoria**
 - Run 51660846730, job 159689422483: completed/success.
-- Commit d0210ba3a5c17ef7805490e11343855384abdc0e; contém o mesmo script corrigido.
-- Artefacto 17798746722, mc210-dex-independent-smali-audit.zip.
+- Commit d0210ba3a5c17ef7805490e11343855384abdc0e; contém o mesmo script corrigido.- Artefacto 17798746722, mc210-dex-independent-smali-audit.zip.
 - SHA-256 GitHub e verificado localmente: cd605f3ab90da24d1f9d4b1917297d06aa2b39deff0faf5107fcca6c3bfc4fdd.
 - Apktool 2.7.0-dirty; APKM SHA-256 verificado: fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2.
 - Resultado: APK_COUNT=33; APK_WITH_DEX=1; DEX_COUNT=17; SMALI_FILES=142818; DECODE_ERRORS=0; TARGET_INVOKES=33; MISSING_EXPECTED=0.
@@ -3197,8 +3190,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   8. **`getSrcDeviceId()`**;
   9. `getChnEvents()`.
 - O construtor de SnapshotBean atribui o primeiro argumento a `deviceIdMD5` (campo a) e o oitavo argumento a `p` (campo devolvido por `q()`). Assim, no caminho normal SD, `SnapshotBean.q()` é preenchido com o `srcDeviceId` do `SnapshotPlaybackItem`; não é um campo arbitrário nem um token.
-- `PlayBackClipViewModel.h2(SnapshotBean)` usa `SnapshotBean.q()` se não nulo e aplica `jc1/a.h()`; se q for null, usa o ID guardado no contexto Playback (`this.d`).
-- `jc1/a.h(String)` é comprovadamente MD5: obtém bytes da String, aplica `MessageDigest.getInstance("md5")`, calcula digest e converte bytes para hexadecimal minúsculo. Logo, o valor derivado de `srcDeviceId` é o deviceIdMD5 usado pelo gate.
+- `PlayBackClipViewModel.h2(SnapshotBean)` usa `SnapshotBean.q()` se não nulo e aplica `jc1/a.h()`; se q for null, usa o ID guardado no contexto Playback (`this.d`).- `jc1/a.h(String)` é comprovadamente MD5: obtém bytes da String, aplica `MessageDigest.getInstance("md5")`, calcula digest e converte bytes para hexadecimal minúsculo. Logo, o valor derivado de `srcDeviceId` é o deviceIdMD5 usado pelo gate.
 - No caminho alternativo `PlaybackClipPlayViewModel.w2(Intent)`, recebe `key_hub_device_id`, `key_device_id`, MAC, hub flag, timestamps e user ID; guarda os IDs originais e calcula os respectivos MD5 com `jc1/a.h()`. `b2()` copia o hub ID para `SnapshotBean.q()`; depois `z2()` calcula gate ID por `f2()`, que selecciona o ID MD5 apropriado conforme hub/subdevice.
 - A classe `SnapshotBeanDao` também invoca `Q(String)` ao materializar dados persistidos. O setter Q não é usado apenas no caminho alternativo: faz parte da persistência ORM.
 - A lista SD normal não depende de um campo `q` fabricado: a fonte é `SnapshotPlaybackItem.getSrcDeviceId()` e o MD5 do contexto é campo separado.
@@ -3597,8 +3589,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 
 ### 1. Transporte IOT_REMOTE — mecanismo concreto
 - `com.tplink.libtapocameranetwork.transport.iotremote.IoTRemoteSession` estende `qz0/a`.
-- Construtor recebe session/device identifier e `TPCameraDeviceContext`; obtém `TCAccountContext` do contexto, resolve `ThingCloudRepository` via contentor `qt/f.a(accountContext, ThingCloudRepository.class)` e guarda `TPCameraDeviceContext.getThingUrl()`.
-- `IoTRemoteSession.h(sessionId, Request)` cria `ThingServiceParams`, define `serviceId="passthrough"`, cria `PassThroughRequestData(request, null)`, serializa-o com Gson para `inputParams` e chama `ThingCloudRepository.L0(thingUrl, sessionId, params)`.
+- Construtor recebe session/device identifier e `TPCameraDeviceContext`; obtém `TCAccountContext` do contexto, resolve `ThingCloudRepository` via contentor `qt/f.a(accountContext, ThingCloudRepository.class)` e guarda `TPCameraDeviceContext.getThingUrl()`.- `IoTRemoteSession.h(sessionId, Request)` cria `ThingServiceParams`, define `serviceId="passthrough"`, cria `PassThroughRequestData(request, null)`, serializa-o com Gson para `inputParams` e chama `ThingCloudRepository.L0(thingUrl, sessionId, params)`.
 - A resposta passa por interceptor `IoTRemoteSession$2`, mapper `transport.iotremote.b`, operador de validação `pz0/n.k(Request)` e callback terminal `IoTRemoteSession$a`.
 - Isto prova a estrutura do pedido de controlo remoto por Thing service. Não prova endpoint HTTP concreto, payload wire final, latência ou que este transporte tenha sido usado na exportação MC210 já testada.
 - Dependências necessárias: contexto de câmara real, TCAccountContext funcional, Thing URL, ThingCloudRepository registado no contentor e identificador de sessão correcto. Token isolado sem contexto não chega para construir esta classe.
@@ -3997,8 +3988,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A extracção actual não fecha todos os ramos do mapper nem prova que a resposta MER-specific seja convertida directamente em ALCameraDevice para a MC210; é necessário seguir a callback de `TCDeviceRepository.U` e a reconciliação Thing/TC até à inserção no mapa Media SDK.
 
 ### 4. Encaminhamento IoT Edge — lacuna identificada com precisão
-- `IoTEdgeRegionTransfer.q(IoTEdgeRegionTransfer,String,String)` é apenas um wrapper que delega em `D(String,String)`; `g3.call()` invoca q como Callable Rx.
-- O workflow desta run não extraiu o corpo de D: o selector incluía q mas não D. Portanto, ainda não se pode afirmar a regra exacta que escolhe appServerUrl versus edgeAppServerUrl.
+- `IoTEdgeRegionTransfer.q(IoTEdgeRegionTransfer,String,String)` é apenas um wrapper que delega em `D(String,String)`; `g3.call()` invoca q como Callable Rx.- O workflow desta run não extraiu o corpo de D: o selector incluía q mas não D. Portanto, ainda não se pode afirmar a regra exacta que escolhe appServerUrl versus edgeAppServerUrl.
 - O callback Edge e o JWT IoT continuam a ser necessários para a rota de serviço Thing. O JWT é separado do token AccountV2 e depende de TCAccountContext completo.
 
 ### 5. Próxima auditoria
@@ -4397,8 +4387,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - O selector corrigido ainda não incluiu automaticamente os subclasses de `Lfh/c` no dump de métodos, apesar de as referências de construtor surgirem nos callsites. Foram encontrados `Lgm1/a` e `Lgm1/e` através dessas referências.
 - `Lgm1/a` confirma `SUPER Lfh/c;`. O método `b(RemoteMessage)` lê os campos FCM `msgId`, `msgType`, `time`, `content`, `title`, `networkname`, `deviceId` para criar `CloudMessageBean`.
 - `Lgm1/a.a(CloudMessageBean, online, foreground)` só entra quando o estado `online` é verdadeiro; obtém `MeshNetworkManager.P1()` e, se existir contexto de mesh, chama `MeshMessageRepository.G(true)`. Isto é actualização de mensagens Mesh, não sincronização da lista de câmaras nem exportação SD.
-- `Lgm1/a.d(...)` constrói Intent para `MessageCenterCombineActivity` quando online/contexto Mesh disponível; caso contrário abre WelcomeActivity.
-- `Lgm1/e` é outro handler referenciado por chamada de método herdado `e(CloudMessageBean)`, mas a sua classe e restante implementação não foram extraídas. Não inferir que seja handler de eventos de câmara.
+- `Lgm1/a.d(...)` constrói Intent para `MessageCenterCombineActivity` quando online/contexto Mesh disponível; caso contrário abre WelcomeActivity.- `Lgm1/e` é outro handler referenciado por chamada de método herdado `e(CloudMessageBean)`, mas a sua classe e restante implementação não foram extraídas. Não inferir que seja handler de eventos de câmara.
 - `AppFirebaseMessagingService` continua a fazer dispatch genérico por Set injectado; não há prova de que o FCM de movimento/pessoa actualize o mapa de câmaras em background.
 
 **Pós-login — novos alvos concretos**
@@ -4796,7 +4785,6 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - Próximo passo: aguardar Run46; confirmar conclusão, descarregar artefacto e validar checksum. Se falhar, obter logs, corrigir o extractor e repetir. Não fazer pedidos cloud nem iniciar PoC até os campos e a origem do contexto estarem estabelecidos.
 
 - Actualização de execução: Run45 `51980877962` falhou no passo de extracção por `SyntaxError: unterminated string literal` na linha gerada para o alvo `Lh90/a;->`. Logs obtidos e causa identificada. A lista foi corrigida no commit `22ffba844ded040a188c4c4db47282fc8a0fcd36`; Run46 `51980892877` é a repetição válida e, na última consulta, ainda estava a executar a extracção. Run45 fica registada como falha de script, não como falha técnica do SDK.
-
 
 #### Run 46 — origem concreta da sessão IoT e parâmetros appAuth (26-12-2026)
 - Run `51980892877`, número 46, branch `feature/mercusys-native-cloud-auth-0.11.0`, head SHA `22ffba844ded040a188c4c4db47282fc8a0fcd36`; Job `160716857066`: completed/success. Checkout, verificação do APKM, extracção DEX/API/DTO e upload concluídos.
@@ -5197,8 +5185,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 - A tarefa CloudEnvironmentInitTask cria lt/a, configura endpoints/ambiente e parâmetros IoT, instancia o contexto h90/a através de fx0/a.o(...) e resolve TPIoTClientManager do contentor. Reforça que AccountV2 token isolado não constitui runtime IoT completo.
 
 **Nova descoberta que exige fechar a cadeia antes de avançar**
-- A classe Application declarada no manifest é com.tplink.mercusys.component.core.lifecycle.AppContext, não Ll90/d. O método onCreate() observado chama super.onCreate(), método privado l(), obtém lt/b via b81/a.i(), regista listeners e inicializadores MERCUSYS.
-- O artefacto contém um caller parcial dessa classe, mas o relatório não incluiu a hierarquia completa da Application, o método privado l(), a implementação de o0.onCreate(), nem a ligação exacta entre a Application MERCUSYS e Ll90/d.l(). Não assumir que Ll90/d é efectivamente inicializado pelo manifest até essa relação estar provada.
+- A classe Application declarada no manifest é com.tplink.mercusys.component.core.lifecycle.AppContext, não Ll90/d. O método onCreate() observado chama super.onCreate(), método privado l(), obtém lt/b via b81/a.i(), regista listeners e inicializadores MERCUSYS.- O artefacto contém um caller parcial dessa classe, mas o relatório não incluiu a hierarquia completa da Application, o método privado l(), a implementação de o0.onCreate(), nem a ligação exacta entre a Application MERCUSYS e Ll90/d.l(). Não assumir que Ll90/d é efectivamente inicializado pelo manifest até essa relação estar provada.
 - O serviço FCM e Application partilham o processo declarado, mas falta provar se o onCreate() da Application invoca o bootstrap Tapo antes de onMessageReceived(), e se a conta/cache ficam prontas nesse momento.
 
 **Próximo passo — Run 65**
@@ -5597,8 +5584,7 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
   - Run `53135842724`, job `164542365695`, artefacto `18400535653`.
   - Ambas terminaram `completed/success`; todos os passos, incluindo verificação do APKM, extracção DEX, auditoria e upload, concluíram com sucesso.
 - Os dois ZIPs têm os mesmos quatro ficheiros internos, byte-a-byte. O hash SHA-256 dos ZIPs difere devido a metadados/serialização do contentor; não são duas análises técnicas diferentes.
-- Artefacto analisado com Python: `mc210-run74-audit.zip`, 496.119 bytes, SHA-256 `c2536b82e50797f9a81c74371fa7c3e5e754b3535a9720474833804545087c2e`. Conteúdo: relatório TXT (2.208.075 bytes), callsites JSON (3.608.785), classes JSON (61.376), métodos JSON (517.863). O artefacto duplicado foi também descarregado e comparado; os quatro ficheiros internos são idênticos.
-- O relatório enumera 185 classes, 245 métodos seleccionados e 463 callsites, mas o contador de callsites é inflacionado pelo padrão genérico `AppContext;->`. A interpretação foi feita filtrando referências exactas aos métodos-alvo; não usar o total 463 como número de chamadores relevantes.
+- Artefacto analisado com Python: `mc210-run74-audit.zip`, 496.119 bytes, SHA-256 `c2536b82e50797f9a81c74371fa7c3e5e754b3535a9720474833804545087c2e`. Conteúdo: relatório TXT (2.208.075 bytes), callsites JSON (3.608.785), classes JSON (61.376), métodos JSON (517.863). O artefacto duplicado foi também descarregado e comparado; os quatro ficheiros internos são idênticos.- O relatório enumera 185 classes, 245 métodos seleccionados e 463 callsites, mas o contador de callsites é inflacionado pelo padrão genérico `AppContext;->`. A interpretação foi feita filtrando referências exactas aos métodos-alvo; não usar o total 463 como número de chamadores relevantes.
 
 **Novas conclusões verificadas**
 - `Ll90/d` estende `com.tplink.libbaseui.base.core.AppContext`. O método `Ll90/d.l(Application, TCAccountContext)` regista cinco tarefas no dispatcher `gc/f`, incluindo `Ll90/d$f` (identificada no código pelo nome `RestoreCachedDeviceListTask`), e depois chama `gc/f.m()` e `gc/f.b()` para iniciar/fechar a fase de despacho.
@@ -5831,3 +5817,13 @@ Portanto, **WifiCameraParam nulo é explicitamente aceite pela factory** e selec
 1. Confirmar testes e APK debug 0.11.15 na Run53324415595.
 2. Implementar adaptador de readiness sobre contexto e repositórios já inicializados; não carregar código MERCUSYS de outro APK nem contornar isolamento.
 3. Ligar a barreira ao coordenador de exportação e só depois integrar GetDownload/sessão/MediaMuxer, mantendo o fallback até teste end-to-end.
+
+**Fecho da build 0.11.15 (02-01-2027)**
+- Run `53324415595`, job `165140339526`: `completed/success`; todos os passos concluídos, incluindo testes unitários, build debug, preparação da chave, build release assinado e upload.
+- Artefacto debug `18475468635`, ZIP `mc210-alert-debug-apk`, 62.946 bytes, SHA-256 ZIP `afd215960b8088136237b71dbfa3cb33185ff7de6e5658d3992f8779e9c8a0dc`; APK extraída `/mnt/data/mc210-01115/app-debug.apk`, 66.734 bytes, SHA-256 `355857d91433e86e609baab7149b32fc8559fb48997e5476e83bcc527fc08258`.
+- Artefacto release `18476052749`, ZIP `mc210-alert-release-signed`, 51.816 bytes, SHA-256 ZIP `63647d1bd4985a28c0fb21f234a490858508d8e69f8c83be8b5c442bdab59a7b`; APK extraída `/mnt/data/mc210-01115-release/app-release.apk`, 54.908 bytes, SHA-256 `0dcf9fdf53d35b187f110579982b4e2b21e85494e036ea2d0b5c80139c7ad945`.
+- Os artefactos ZIP foram verificados contra os digests publicados pelo GitHub; os APKs foram extraídos e inspeccionados, confirmando a presença da classe `MercusysSdReadinessGate`. O passo de assinatura release terminou com sucesso no Gradle/Actions. `jarsigner` não valida assinatura APK v2/v3 e reporta unsigned por não encontrar assinatura JAR; não usar esse resultado para contradizer o sucesso da assinatura Android.
+- Os testes unitários `testDebugUnitTest` passaram. O teste cobre sucesso com identidade/capacidade correctas, rejeição de contexto diferente com três tentativas e rejeição de RECORD_DOWNLOAD versão 1.
+- **A 0.11.15 não foi instalada nem testada no Pixel.** A barreira está compilada e testada isoladamente, mas ainda não está ligada ao motor SD; não afirmar que já exporta gravações nativamente.
+- Run de referência e artefactos: `https://github.com/sergilva/MC210-Alert-Research/actions/runs/53324415595`.
+- O documento-mestre foi actualizado no commit `6291058b69a69f4757c8a0f96fce312836ab2616` antes do fecho da build; esta adenda regista o resultado final da Run53324415595.
