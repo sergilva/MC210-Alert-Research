@@ -1,0 +1,93 @@
+name: MC210 SD H3 Rx default error consumer audit
+on:
+  push:
+    branches:
+      - feature/mercusys-native-cloud-auth-0.11.0
+    paths:
+      - ".github/workflows/mc210-sd-rx-default-error-consumer-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Verify and extract official APKM
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "fbd8b8daad2272f345bfcc8c5940b2ae3700b3c67eb033ec2528d4ee062a92b2  com.mercusys.halo.apkm" | sha256sum -c -
+          mkdir -p work output
+          python3 - <<'PY'
+          import zipfile,io
+          from pathlib import Path
+          with zipfile.ZipFile("com.mercusys.halo.apkm") as z:
+              for i,n in enumerate(x for x in z.namelist() if x.lower().endswith(".apk")):
+                  with zipfile.ZipFile(io.BytesIO(z.read(n))) as a:
+                      for x in a.namelist():
+                          if x.startswith("classes") and x.endswith(".dex"):
+                              Path("work",f"split-{i}-{Path(x).name}").write_bytes(a.read(x))
+          print("DEX files",len(list(Path("work").glob("*.dex"))))
+          PY
+      - name: Audit Rx default error consumers and retry operators
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check androguard==4.1.3
+          python3 - <<'PY'
+          from androguard.core.dex import DEX
+          from pathlib import Path
+          import json
+          targets=("Ltv1/r;","Ltv1/a;","Lio/reactivex/internal/functions/Functions;",
+                   "Lio/reactivex/internal/observers/LambdaObserver;",
+                   "Lio/reactivex/internal/operators/observable/ObservableDoOnEach;",
+                   "Lio/reactivex/internal/operators/observable/ObservableMap;",
+                   "Lio/reactivex/internal/operators/observable/ObservableSubscribeOn;",
+                   "Lio/reactivex/internal/operators/observable/ObservableRetryPredicate;",
+                   "Lio/reactivex/internal/operators/observable/ObservableRetryBiPredicate;",
+                   "Lio/reactivex/internal/operators/observable/ObservableTimeout;",
+                   "Lcom/tplink/libtapocameraapi/repo/CommonCameraRepository;",
+                   "Lcom/tplink/libtapocameraapi/repo/hh;","Lcom/tplink/libtapocameraapi/repo/sh;",
+                   "Lcom/tplink/libiotcloud/repository/ThingCloudRepository;")
+          out=Path("output"); found={}; rows=[]
+          for dp in sorted(Path("work").glob("*.dex")):
+              d=DEX(dp.read_bytes())
+              for c in d.get_classes():
+                  cn=c.get_name()
+                  if cn not in targets and not any(cn.startswith(t[:-1]) for t in targets if t.endswith("$")):
+                      continue
+                  found[cn]={"dex":dp.name,"super":c.get_superclassname(),"interfaces":list(c.get_interfaces())}
+                  for m in c.get_methods():
+                      code=m.get_code(); ins=[]; calls=[]; off=0
+                      if code:
+                          for x in code.get_bc().get_instructions():
+                              op=x.get_name(); val=x.get_output()
+                              ins.append({"offset":off,"op":op,"out":val}); off+=x.get_length()
+                              if op.startswith("invoke-"): calls.append(val)
+                      rows.append({"class":cn,"name":m.get_name(),"descriptor":m.get_descriptor(),
+                                   "access":m.get_access_flags_string(),"instructions":ins,"calls":calls})
+          needles=("retry","timeout","onError","onSubscribe","LambdaObserver","Functions;->f",
+                   "Functions;->g","setErrorHandler","RxJavaPlugins","->h1(","->l1(")
+          selected=[m for m in rows if any(n.lower() in (m["name"]+m["descriptor"]+" ".join(m["calls"])).lower() for n in needles)
+                    or m["class"] in targets]
+          (out/"rx-default-error-classes.json").write_text(json.dumps(found,indent=2),encoding="utf-8")
+          (out/"rx-default-error-methods.json").write_text(json.dumps(selected,indent=2),encoding="utf-8")
+          lines=["MC210 SD H3 RX DEFAULT ERROR CONSUMER AUDIT","Static DEX analysis only.",
+                 f"classes={len(found)} methods={len(rows)} selected={len(selected)}"]
+          for m in selected:
+              lines += ["",f"### {m['class']}->{m['name']}{m['descriptor']} [{m['access']}]"]
+              lines += [f"{i['offset']:04x} {i['op']:<22} {i['out']}" for i in m["instructions"]]
+          (out/"rx-default-error-audit.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines[:30000]))
+          print("SUMMARY",json.dumps({"classes":len(found),"methods":len(rows),"selected":len(selected)}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc210-sd-rx-default-error-consumer-audit
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
