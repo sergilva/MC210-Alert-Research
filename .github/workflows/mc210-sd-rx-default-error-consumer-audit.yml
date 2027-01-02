@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/mc210-sd-rx-default-error-consumer-audit.yml"
   workflow_dispatch:
+# Re-run trigger: verify default Rx error consumer and retry behavior.
 permissions:
   contents: read
 jobs:
